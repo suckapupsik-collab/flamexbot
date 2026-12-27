@@ -21,6 +21,7 @@ const admin = SUPABASE_URL && SERVICE_ROLE_KEY ? createClient(SUPABASE_URL, SERV
 const telegramBanCache = new Map<string, { value: any; expiresAt: number }>();
 const channelMembershipCache = new Map<string, { value: boolean; expiresAt: number }>();
 const registeredProfileCache = new Map<string, { value: boolean; expiresAt: number }>();
+const commandProtectionCache = new Map<string, { value: boolean; expiresAt: number }>();
 // Tracks messages already removed by the ingress moderation fast path so the slower
 // archive/automation pass does not issue a duplicate delete request.
 const earlyMutedBusinessMessageKeys = new Set<string>();
@@ -37,6 +38,23 @@ function rememberEarlyMutedMessage(connectionId: unknown, chatId: unknown, messa
 }
 function consumeEarlyMutedMessage(connectionId: unknown, chatId: unknown, messageId: unknown) {
   return earlyMutedBusinessMessageKeys.delete(businessMessageKey(connectionId, chatId, messageId));
+}
+async function isBusinessCommandProtected(targetTelegramId: string) {
+  const cached = commandProtectionCache.get(targetTelegramId);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  const { data, error } = await admin.from("profiles")
+    .select("command_protection_expires_at,command_protection_disabled")
+    .eq("telegram_id", targetTelegramId).maybeSingle();
+  if (error) throw error;
+  const expiresAt = data?.command_protection_expires_at
+    ? new Date(data.command_protection_expires_at).getTime() : 0;
+  const protectedNow = expiresAt > Date.now() && data?.command_protection_disabled !== true;
+  commandProtectionCache.set(targetTelegramId, { value: protectedNow, expiresAt: Date.now() + 2000 });
+  if (commandProtectionCache.size > 1000) {
+    const oldest = commandProtectionCache.keys().next().value;
+    if (oldest !== undefined) commandProtectionCache.delete(oldest);
+  }
+  return protectedNow;
 }
 function isRetryableTelegramError(error: unknown) {
   const value = error as any;
@@ -1039,6 +1057,10 @@ async function saveBusinessMessage(message: any, connectionOverride?: any, captu
       .eq("profile_id", connection.profile_id).eq("business_chat_id", chat.id).maybeSingle();
     if (chatSettingsError) throw chatSettingsError;
     const isFounderChat = chatId === FOUNDER_TELEGRAM_ID;
+    if (consumeEarlyMutedMessage(connection.connection_id, chatId, message.message_id)) {
+      // The message was already deleted by the ingress fast path.
+      return chat.id;
+    }
     const hasCommandAutomations = Boolean(
       chatPrefs?.is_muted || chatPrefs?.auto_flood_muted || chatPrefs?.antimut_enabled || chatPrefs?.afk_enabled ||
       chatPrefs?.autoread_enabled || chatPrefs?.autotyping_enabled || chatPrefs?.autovoice_enabled ||
@@ -1053,10 +1075,6 @@ async function saveBusinessMessage(message: any, connectionOverride?: any, captu
       if (protectedUntil > Date.now() && targetProtection?.command_protection_disabled !== true) return;
     }
     const shouldHardMute = !isFounderChat && Boolean(chatPrefs?.is_muted || chatPrefs?.auto_flood_muted);
-    if (consumeEarlyMutedMessage(connection.connection_id, chatId, message.message_id)) {
-      // The message was already deleted by the ingress fast path.
-      return chat.id;
-    }
     const shouldDeleteSticker = media.type === "sticker" && Boolean(chatPrefs?.mutestick_enabled);
     const shouldDeleteProfanity = Boolean(chatPrefs?.antimat_enabled) && containsBusinessProfanity(content);
     const shouldFilter = shouldDeleteSticker || shouldDeleteProfanity;
@@ -1411,13 +1429,7 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
   }
   if (String(message.from.id) !== FOUNDER_TELEGRAM_ID) {
     const targetTelegramId = String(message.chat.id);
-    const { data: protection, error: protectionError } = await admin.from("profiles")
-      .select("command_protection_expires_at,command_protection_disabled")
-      .eq("telegram_id", targetTelegramId).maybeSingle();
-    if (protectionError) throw protectionError;
-    const protectionExpiresAt = protection?.command_protection_expires_at
-      ? new Date(protection.command_protection_expires_at).getTime() : 0;
-    if (protectionExpiresAt > Date.now() && protection?.command_protection_disabled !== true) {
+    if (await isBusinessCommandProtected(targetTelegramId)) {
       await reply(`${tgEmoji("lock")} <b>Защита от команд включена</b>\nВладелец этого аккаунта запретил применение команд FLAMEXBOT. Использовать команды на защищённом аккаунте может только Основатель проекта.`, "HTML");
       return true;
     }
@@ -3720,9 +3732,14 @@ async function processTelegramUpdate(update: any) {
           message_id: earlyBusinessMessage.message_id, update_id: update.update_id ?? null,
         }));
         try {
+          const commandStartedAt = Date.now();
           const earlyHandled = await handleBusinessChatCommand(
             earlyBusinessMessage, earlyBusinessMessage.business_connection_id, earlyConnection,
           );
+          console.log("FLAMEXBOT_COMMAND_DURATION", JSON.stringify({
+            command: earlyCommandName, duration_ms: Date.now() - commandStartedAt,
+            handled: Boolean(earlyHandled),
+          }));
           if (earlyHandled) {
             // Remove only the owner's command after it runs; never remove the bot's reply.
             if (earlyConnection.rights?.can_delete_sent_messages === true) {
