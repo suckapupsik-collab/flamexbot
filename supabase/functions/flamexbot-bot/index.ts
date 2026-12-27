@@ -3758,7 +3758,7 @@ async function processTelegramUpdate(update: any) {
       } catch (accessError) {
         console.error("Required channel membership check failed:", String((accessError as any)?.message ?? accessError));
         // Access must be verified; fail closed and let Telegram retry later.
-        return new Response("Temporary access check failure", { status: 503 });
+        return new Response("Temporary channel membership check failure", { status: 503 });
       }
       if (!registered) {
         const targetChat = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id ?? accessTelegramUserId;
