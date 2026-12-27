@@ -1433,12 +1433,12 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
         }
 
         if (existingSet) {
-          await telegram("setStickerSetTitle", { name: setName, title: expectedTitle });
           try {
+            await telegram("setStickerSetTitle", { name: setName, title: expectedTitle });
             await stickerUpload("addStickerToSet");
-          } catch (addError) {
-            const addMessage = String((addError as any)?.message ?? addError);
-            if (!/STICKERSET_INVALID|sticker.?set.*not found/i.test(addMessage)) throw addError;
+          } catch (packError) {
+            const packMessage = String((packError as any)?.message ?? packError);
+            if (!/STICKERSET_INVALID|sticker.?set.*not found/i.test(packMessage)) throw packError;
             await stickerUpload("createNewStickerSet");
           }
         } else {
