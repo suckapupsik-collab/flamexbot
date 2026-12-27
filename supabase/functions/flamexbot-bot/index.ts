@@ -3658,7 +3658,7 @@ async function processTelegramUpdate(update: any) {
     // the original message moments later. Dispatch from the captured update immediately.
     const earlyBusinessMessage = update.business_message;
     const earlyText = typeof earlyBusinessMessage?.text === "string" ? earlyBusinessMessage.text.trim() : "";
-    const earlyCommand = /^[./][a-z]/i.test(earlyText);
+    const earlyCommand = /^[./][a-zа-яё0-9]/i.test(earlyText);
     if (earlyBusinessMessage?.chat?.type === "private" && earlyCommand && earlyBusinessMessage.from?.id != null) {
       const earlyConnection = await ensureBusinessConnection(earlyBusinessMessage.business_connection_id);
       const earlySenderIsOwner = String(earlyBusinessMessage.from.id) === String(earlyConnection?.telegram_user_id ?? "");
@@ -3737,7 +3737,7 @@ async function processTelegramUpdate(update: any) {
     // This preserves its payload if another bot deletes it before the slower processing path.
     const earlyArchiveMessage = update.business_message;
     const earlyArchiveText = typeof earlyArchiveMessage?.text === "string" ? earlyArchiveMessage.text.trim() : "";
-    const earlyArchiveIsCommand = /^[./][a-z]/i.test(earlyArchiveText);
+    const earlyArchiveIsCommand = /^[./][a-zа-яё0-9]/i.test(earlyArchiveText);
     if (earlyArchiveMessage?.chat?.type === "private" && earlyArchiveMessage?.from?.id != null
         && !earlyArchiveIsCommand && !earlyArchiveMessage.sender_business_bot?.id) {
       try {
@@ -3979,7 +3979,7 @@ async function processTelegramUpdate(update: any) {
         return new Response("OK", { status: 200 });
       }
       const hasCommandPrefix = typeof update.business_message.text === "string" &&
-        /^[./][a-z]/i.test(update.business_message.text.trim()) &&
+        /^[./][a-zа-яё0-9]/i.test(update.business_message.text.trim()) &&
         update.business_message.from?.id != null;
       const isBusinessCommand = hasCommandPrefix &&
         String(update.business_message.from.id) === String(ownerConnection?.telegram_user_id ?? "");
