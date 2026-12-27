@@ -1582,37 +1582,33 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
   }
 
   if (command === "help" || command === "inf" || command === "commands") {
-    await reply(`${tgEmoji("sparkles")} <b>FLAMEXBOT · все команды</b>
+    await reply(`${tgEmoji("sparkles")} <b>FLAMEXBOT · команды</b>
 
-${tgEmoji("settings")} <b>Автоматизация текущего диалога</b>
-<code>.afk причина</code> / <code>.afk</code> повторно — автоответ только в этом диалоге
-<code>.autoread</code> — переключатель автопрочтения (повтори для выключения)
-<code>.autotyping</code> — переключатель статуса набора (повтори для выключения)
-<code>.autovoice</code> — переключатель статуса записи (повтори для выключения)
-<code>.mutestick</code> — переключатель фильтра стикеров (повтори для выключения)\n<code>.antimat</code> — переключатель фильтра мата (повтори для выключения)
+<b>Основные</b>
+<code>.ping</code> — проверить связь
+<code>.mute</code> — включить/выключить мут
+<code>.afk причина</code> — автоответ при отсутствии
+<code>.autoread</code> / <code>.autotyping</code> — статусы
+<code>.monitor</code> / <code>.stopmonitor</code> — журнал активности
+<code>.monitorlog</code> — показать журнал
 
-${tgEmoji("lock")} <b>Текущий диалог</b>
-<code>.ping</code> / <code>/ping</code> — проверить ответы Business-команд\n<code>.help</code> / <code>/help</code> / <code>.commands</code> — полный список команд\n<code>.streak 1-3650</code> — мгновенно установить серию (только администрация)\n<code>.music название</code> — найти трек и открыть 30-секундный фрагмент\n<code>.mute</code> / <code>/mute</code> — включить или выключить мут (повтори команду)
-<code>.antimute</code> / <code>.antimute</code> — переключатель повторной отправки от имени подключённого Telegram Business-аккаунта
-<code>.warn N</code> — включить автомут; повтори ту же команду или отправь .warn без числа, чтобы выключить
-<code>.panic</code> — удаление истории у обоих после подтверждения (доступны последние 48 часов)
-<code>.history</code> — опубликовать фото/видео из ответа в историю (нужны права Business)\n<code>.clone</code> — копировать сообщение собеседника с пометкой об источнике
-<code>.advertising</code> — персональная реферальная ссылка с бонусом Premium на 3 дня
-<code>.profile</code> — расширенная анимированная карточка собеседника
+<b>Медиа</b>
+<code>.sticker</code> — стикер из фото
+<code>.stories</code> — история 3×3
+<code>.wanted</code> — постер «Розыск»
+<code>.audio</code> / <code>.voice</code> — формат аудио
+<code>.crop</code> / <code>.round</code> / <code>.compress</code> — обработка фото
 
-${tgEmoji("edit")} <b>Дополнительно</b>
-<code>.timeprofile +N</code> — установить часовой пояс FLAMEXBOT (например, +3 или -5)
-<code>.time</code> — добавить или убрать московское время в имени подключённого Telegram Business-профиля (повтори команду)
-<code>.bold текст</code> / <code>.dumb текст</code> — изменить оформление текста
-<code>.link текст</code> — создать ссылку на этот диалог\n<code>.copyp</code> — скопировать имя, описание и доступную аватарку Business-профиля собеседника\n<code>.uncopyp</code> — восстановить исходные имя, описание и аватарку\n<code>.qr текст</code> — создать QR-код для текста или ссылки\n<code>.id</code> / <code>.chatid</code> — ID собеседника и чата\n<code>.date</code> — дата и время по Москве\n<code>.calc выражение</code> — калькулятор со скобками\n<code>.upper</code> / <code>.lower</code> / <code>.reverse</code> / <code>.title</code> / <code>.leet</code> / <code>.zalgo</code> / <code>.binary</code> / <code>.morse</code> / <code>.anagram</code> / <code>.fixlayout</code> — изменяют исходное сообщение\n<code>.base64</code> / <code>.hash</code> / <code>.random</code> / <code>.password</code> / <code>.nickname</code> — инструменты текста\n<code>.count</code> / <code>.wordcount</code> — подсчёт символов и слов\n<code>.choose A | B</code> — случайный выбор\n<code>.roll 100</code> — случайное число от 1 до 100\n<code>.coin</code> — подбросить монетку\n<code>.8ball вопрос</code> — ответ магического шара\n<code>.ship</code> — шуточная совместимость с собеседником\n<code>.dice</code> / <code>.кубик</code> — бросить кубик с анимацией\n<code>.кнб камень</code> — камень, ножницы, бумага\n<code>.rate</code> — случайная оценка собеседника\n<code>.aura</code> / <code>.fortune</code> / <code>.mood</code> — Premium-развлечения
-<code>/premium</code> — счёт на FLAMEXBOT Premium на 30 дней
+<b>Оформление и утилиты</b>
+<code>.font текст</code> / <code>.bold текст</code> / <code>.dumb текст</code>
+<code>.qr текст</code> / <code>.calc выражение</code>
+<code>.id</code> / <code>.chatid</code> / <code>.date</code>
+<code>.upper</code> / <code>.lower</code> / <code>.reverse</code>
 
-${tgEmoji("sparkles")} <b>RP-команды с анимацией</b>\n<code>.обнять</code> <code>.поцеловать</code> <code>.расцеловать</code> <code>.прижать</code> <code>.погладить</code> <code>.положитьнаколени</code> <code>.укрыть</code> <code>.успокоить</code>\n<code>.подкормить</code> <code>.покормить</code> <code>.напоить</code> <code>.поздравить</code> <code>.поприветствовать</code> <code>.пожать</code> <code>.попрощаться</code>\n<code>.укусить</code> <code>.лизнуть</code> <code>.шлепнуть</code> <code>.испугать</code> <code>.ударить</code> <code>.врезать</code> <code>.пнуть</code> <code>.удушить</code> <code>.задушить</code>\n<code>.пырнуть</code> <code>.выстрелить</code> <code>.убить</code> <code>.закопать</code> <code>.отшлепать</code> <code>.связать</code> <code>.плюнуть</code> <code>.сжечь</code> <code>.послать</code> <code>.украсть</code> <code>.похоронить</code>\n<code>.love</code> <code>.dox</code> <code>.snos</code> <code>.hack</code> <code>.ddos</code> <code>.ban</code> <code>.burger</code>\nАнимации с Premium Emoji; сцены насилия — только мультяшные и постановочные.\n\n${tgEmoji("star")} <b>Подписка и тарифы · личный чат с ботом</b>
-Подписки оплачиваются разово через Telegram Stars и не продлеваются автоматически. Текущий тариф и срок действия смотри в Mini App → «Тарифы». Продление выполняется вручную командой <code>/premium</code>. 
+<b>Подписка</b>
+<code>/premium</code> — купить или продлить Premium
 
-${tgEmoji("lock")} <b>Административные команды · только персонал</b>\n<code>.adminhelp</code> — подробная справка для администрации\n<code>.stats</code> / <code>.botstats</code> — статистика бота\n<code>.user ID</code> / <code>.userinfo ID</code> — информация об аккаунте\n<code>.grantpremium ID ДНИ</code> / <code>.givepremium ID ДНИ</code> — выдать Premium\n<code>.revokepremium ID</code> / <code>.delpremium ID</code> — снять Premium\n<code>.banuser ID причина</code> / <code>.unbanuser ID</code> — блокировка аккаунта\n<code>.addadmin ID роль</code> / <code>.deladmin ID</code> — управление персоналом\n<code>.admins</code> — список персонала\n<code>.audit</code> — журнал действий администрации\n<code>.broadcast текст</code> — рассылка от Основателя\n<code>.setperm ID право on|off</code> — настройка прав сотрудника\n<code>.myrights</code> — мои права\n\n${tgEmoji("help")} <b>Как пользоваться</b>
-Отправляй команду прямо в переписке с нужным человеком. FLAMEXBOT сам определит текущий диалог — <b>@username и ID указывать не нужно</b>. Для команд включения Premium-функций нужна активная подписка; команды отключения доступны бесплатно.
-В Business-переписке можно использовать префикс <code>.</code> или <code>/</code>. В личном чате с ботом работают /ping, /status и /help.`, "HTML");
+Отправляй команды прямо в Business-переписке. Полный каталог команд и условия доступа доступны в Mini App → «Команды».`, "HTML");
     return true;
   }
   let profile = connectionOverride?.profile_id

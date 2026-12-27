@@ -37,3 +37,16 @@ test("authenticated time tick restores a missing Telegram webhook without droppi
   assert.match(tick, /getTelegramWebhookSecret\(\)/);
   assert.match(tick, /FLAMEXBOT_TELEGRAM_WEBHOOK_REPAIRED/);
 });
+
+
+test("Business .help response stays below Telegram's single-message limit", () => {
+  const helpStart = botWebhookSource.indexOf('if (command === "help" || command === "inf" || command === "commands")');
+  const helpEnd = botWebhookSource.indexOf('let profile = connectionOverride?.profile_id', helpStart);
+  assert.ok(helpStart >= 0 && helpEnd > helpStart, "Business help handler must exist");
+  const helpBlock = botWebhookSource.slice(helpStart, helpEnd);
+  const template = helpBlock.match(/await reply\(\x60([\s\S]*?)\x60, "HTML"\)/);
+  assert.ok(template, "help message must use a single HTML template");
+  assert.ok(template[1].length < 3800, "help template must leave room for entity markup and dynamic emoji");
+  assert.match(template[1], /\.stories/);
+  assert.match(template[1], /\.monitorlog/);
+});
