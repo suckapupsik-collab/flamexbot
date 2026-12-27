@@ -55,3 +55,35 @@ export function getAudioCommandSource(source) {
   }
   return null;
 }
+
+
+export function isBusinessCommandText(value) {
+  return /^[./][a-zа-яё0-9]/iu.test(String(value ?? "").trim());
+}
+
+export function getFlamexStickerSetName(userId, botUsername = "flamexgame") {
+  const ownerId = String(userId ?? "").trim();
+  const botName = String(botUsername ?? "").replace(/^@/, "").replace(/[^a-zA-Z0-9_]/g, "").toLowerCase();
+  if (!/^\d{1,20}$/.test(ownerId) || !botName) {
+    throw new TypeError("Invalid Telegram sticker-set owner or bot username.");
+  }
+  const suffix = "_by_" + botName;
+  const name = ("flamex_" + ownerId).slice(0, 64 - suffix.length) + suffix;
+  if (!/^[a-z][a-z0-9_]*$/i.test(name) || /__/.test(name) || name.length > 64) {
+    throw new RangeError("Generated Telegram sticker-set name is invalid.");
+  }
+  return name;
+}
+
+export function buildFlamexStickerSetTitle(user = {}) {
+  const username = String(user.username ?? "").replace(/^@/, "").trim();
+  const fullName = [user.first_name, user.last_name]
+    .map(value => String(value ?? "").trim())
+    .filter(Boolean)
+    .join(" ");
+  const displayName = username ? "@" + username : (fullName || "Пользователь");
+  const suffix = " Стикер пак | by @flamexgame";
+  const maxNameLength = 64 - Array.from(suffix).length;
+  const safeName = Array.from(displayName).slice(0, maxNameLength).join("").trimEnd() || "Пользователь";
+  return safeName + suffix;
+}
