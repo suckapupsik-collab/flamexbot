@@ -25,6 +25,15 @@ const commandProtectionCache = new Map<string, { value: boolean; expiresAt: numb
 // Tracks messages already removed by the ingress moderation fast path so the slower
 // archive/automation pass does not issue a duplicate delete request.
 const earlyMutedBusinessMessageKeys = new Set<string>();
+type PendingBusinessDeleteBatch = {
+  connectionId: string;
+  chatId: string;
+  messageIds: Set<number>;
+  waiters: Array<{ resolve: () => void; reject: (error: unknown) => void }>;
+  timer: ReturnType<typeof setTimeout> | null;
+  flushing: boolean;
+};
+const pendingBusinessDeleteBatches = new Map<string, PendingBusinessDeleteBatch>();
 function businessMessageKey(connectionId: unknown, chatId: unknown, messageId: unknown) {
   return `${String(connectionId ?? "")}:${String(chatId ?? "")}:${String(messageId ?? "")}`;
 }
@@ -38,6 +47,44 @@ function rememberEarlyMutedMessage(connectionId: unknown, chatId: unknown, messa
 }
 function consumeEarlyMutedMessage(connectionId: unknown, chatId: unknown, messageId: unknown) {
   return earlyMutedBusinessMessageKeys.delete(businessMessageKey(connectionId, chatId, messageId));
+}
+async function flushBusinessDeleteBatch(key: string) {
+  const batch = pendingBusinessDeleteBatches.get(key);
+  if (!batch || batch.flushing) return;
+  batch.flushing = true;
+  pendingBusinessDeleteBatches.delete(key);
+  if (batch.timer) clearTimeout(batch.timer);
+  try {
+    await telegram("deleteBusinessMessages", {
+      business_connection_id: batch.connectionId,
+      chat_id: batch.chatId,
+      message_ids: [...batch.messageIds],
+    });
+    for (const waiter of batch.waiters) waiter.resolve();
+  } catch (error) {
+    for (const waiter of batch.waiters) waiter.reject(error);
+  }
+}
+function deleteBusinessMessageBatched(connectionId: string, chatId: string, messageId: number) {
+  const key = businessMessageKey(connectionId, chatId, "batch");
+  let batch = pendingBusinessDeleteBatches.get(key);
+  if (!batch) {
+    batch = {
+      connectionId, chatId, messageIds: new Set<number>(), waiters: [],
+      timer: null, flushing: false,
+    };
+    pendingBusinessDeleteBatches.set(key, batch);
+  }
+  const promise = new Promise<void>((resolve, reject) => {
+    batch!.waiters.push({ resolve, reject });
+  });
+  batch.messageIds.add(messageId);
+  if (batch.messageIds.size >= 100) {
+    void flushBusinessDeleteBatch(key);
+  } else if (!batch.timer) {
+    batch.timer = setTimeout(() => { void flushBusinessDeleteBatch(key); }, 25);
+  }
+  return promise;
 }
 async function isBusinessCommandProtected(targetTelegramId: string) {
   const cached = commandProtectionCache.get(targetTelegramId);
@@ -977,11 +1024,9 @@ async function saveBusinessMessage(message: any, connectionOverride?: any, captu
         if (ingressPrefsError) throw ingressPrefsError;
         if (ingressPrefs?.is_muted || ingressPrefs?.auto_flood_muted) {
           try {
-            await telegram("deleteBusinessMessages", {
-              business_connection_id: connection.connection_id,
-              chat_id: chatId,
-              message_ids: [message.message_id],
-            });
+            await deleteBusinessMessageBatched(
+              connection.connection_id, chatId, Number(message.message_id),
+            );
             const deletedAt = new Date().toISOString();
             const [eventResult, markDeletedResult] = await Promise.all([
               admin.from("flamexbot_business_message_events").upsert({
@@ -1083,11 +1128,9 @@ async function saveBusinessMessage(message: any, connectionOverride?: any, captu
     if (ALLOW_BUSINESS_MESSAGE_DELETION && direction === "inbound" && !message.sender_business_bot?.id && senderId !== String(connection.telegram_user_id) && (shouldHardMute || shouldFilter)) {
       if (connection.rights?.can_delete_all_messages) {
         try {
-          await telegram("deleteBusinessMessages", {
-            business_connection_id: connection.connection_id,
-            chat_id: String(message.chat.id),
-            message_ids: [message.message_id],
-          });
+          await deleteBusinessMessageBatched(
+            connection.connection_id, String(message.chat.id), Number(message.message_id),
+          );
           const deletedAt = new Date().toISOString();
           const [eventResult,markDeletedResult] = await Promise.all([
             admin.from("flamexbot_business_message_events").upsert({
