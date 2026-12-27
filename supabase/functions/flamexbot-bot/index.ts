@@ -3695,15 +3695,18 @@ async function processTelegramUpdate(update: any) {
           if (earlyHandled) {
             // Remove only the owner's command after it runs; never remove the bot's reply.
             if (earlyConnection.rights?.can_delete_sent_messages === true) {
-              try {
-                await telegram("deleteBusinessMessages", {
-                  business_connection_id: earlyBusinessMessage.business_connection_id,
-                  chat_id: String(earlyBusinessMessage.chat.id),
-                  message_ids: [earlyBusinessMessage.message_id],
-                });
-              } catch (deleteCommandError) {
-                console.warn("Command message cleanup skipped:", (deleteCommandError as any)?.message ?? deleteCommandError);
-              }
+              // The reply has already been sent; do not make webhook completion wait for cleanup.
+              EdgeRuntime.waitUntil((async () => {
+                try {
+                  await telegram("deleteBusinessMessages", {
+                    business_connection_id: earlyBusinessMessage.business_connection_id,
+                    chat_id: String(earlyBusinessMessage.chat.id),
+                    message_ids: [earlyBusinessMessage.message_id],
+                  });
+                } catch (deleteCommandError) {
+                  console.warn("Command message cleanup skipped:", (deleteCommandError as any)?.message ?? deleteCommandError);
+                }
+              })());
             }
             console.log("business command processed from early capture", JSON.stringify({
               command: earlyCommandName, handled: true, message_id: earlyBusinessMessage.message_id,
@@ -4244,20 +4247,99 @@ Deno.serve(async (req: Request) => {
     const clock = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
     const suffix = " · " + clock;
     let updated = 0;
-    for (const row of clocks ?? []) {
-      if (!row.original_first_name || row.rights?.can_edit_name !== true) continue;
-      try {
-        await telegram("setBusinessAccountName", {
-          business_connection_id: row.connection_id,
-          first_name: String(row.original_first_name).slice(0, Math.max(1, 64 - suffix.length)) + suffix,
-          last_name: row.original_last_name ?? "",
-        });
-        updated++;
-      } catch (tickError) {
-        console.warn("time-tick skipped:", (tickError as any)?.message ?? tickError);
-      }
+    const clockRows = (clocks ?? []).filter((row: any) => row.original_first_name && row.rights?.can_edit_name === true);
+    for (let offset = 0; offset < clockRows.length; offset += 6) {
+      const batch = clockRows.slice(offset, offset + 6);
+      const results = await Promise.all(batch.map(async (row: any) => {
+        try {
+          await telegram("setBusinessAccountName", {
+            business_connection_id: row.connection_id,
+            first_name: String(row.original_first_name).slice(0, Math.max(1, 64 - suffix.length)) + suffix,
+            last_name: row.original_last_name ?? "",
+          });
+          return true;
+        } catch (tickError) {
+          console.warn("time-tick skipped:", (tickError as any)?.message ?? tickError);
+          return false;
+        }
+      }));
+      updated += results.filter(Boolean).length;
     }
-    return new Response(JSON.stringify({ ok: true, updated }), { status: 200, headers: { "content-type": "application/json" } });
+
+    // Sticker-pack titles are verified no more often than once every two minutes.
+    // The existing one-minute scheduler provides the wake-up; last_checked_at gates the interval.
+    const stickerCutoff = new Date(Date.now() - 120_000).toISOString();
+    const { data: dueStickerPacks, error: stickerPackQueryError } = await admin.from("flamexbot_sticker_packs")
+      .select("id,telegram_user_id,owner_username,owner_display_name,sticker_set_name,expected_title")
+      .eq("is_active", true)
+      .or(`last_checked_at.is.null,last_checked_at.lte.${stickerCutoff}`)
+      .order("last_checked_at", { ascending: true, nullsFirst: true })
+      .limit(25);
+    if (stickerPackQueryError) {
+      console.error("Sticker pack maintenance query failed:", stickerPackQueryError.message);
+    }
+
+    let stickerPacksChecked = 0;
+    let stickerPacksRepaired = 0;
+    let stickerPacksFailed = 0;
+    const packRows = dueStickerPacks ?? [];
+    for (let offset = 0; offset < packRows.length; offset += 5) {
+      const batch = packRows.slice(offset, offset + 5);
+      await Promise.all(batch.map(async (pack: any) => {
+        const checkedAt = new Date().toISOString();
+        try {
+          const liveSet = await telegram("getStickerSet", { name: pack.sticker_set_name });
+          const currentTitle = String(liveSet?.title ?? "").trim();
+          const hasFlamexAttribution = /\|\s*by\s+@flamexgame$/i.test(currentTitle);
+          let repaired = false;
+          if (!hasFlamexAttribution) {
+            await telegram("setStickerSetTitle", {
+              name: pack.sticker_set_name,
+              title: pack.expected_title,
+            });
+            repaired = true;
+          }
+          const updateValues: Record<string, unknown> = {
+            last_checked_at: checkedAt,
+            last_error: null,
+            updated_at: checkedAt,
+          };
+          if (repaired) updateValues.last_repaired_at = checkedAt;
+          const { error: saveCheckError } = await admin.from("flamexbot_sticker_packs")
+            .update(updateValues).eq("id", pack.id);
+          if (saveCheckError) throw saveCheckError;
+          stickerPacksChecked++;
+          if (repaired) stickerPacksRepaired++;
+        } catch (packError) {
+          const reason = String((packError as any)?.message ?? packError ?? "Unknown sticker-set error").slice(0, 300);
+          const { error: saveError } = await admin.from("flamexbot_sticker_packs")
+            .update({ last_checked_at: checkedAt, last_error: reason, updated_at: checkedAt })
+            .eq("id", pack.id);
+          if (saveError) console.error("Could not save sticker pack maintenance error:", saveError.message);
+          stickerPacksFailed++;
+          console.warn("Sticker pack title check failed:", JSON.stringify({
+            owner: String(pack.telegram_user_id),
+            sticker_set_name: pack.sticker_set_name,
+            error: reason,
+          }));
+        }
+      }));
+    }
+    if (stickerPacksChecked || stickerPacksFailed) {
+      console.log("FLAMEXBOT_STICKER_PACK_MAINTENANCE", JSON.stringify({
+        checked: stickerPacksChecked,
+        repaired: stickerPacksRepaired,
+        failed: stickerPacksFailed,
+      }));
+    }
+
+    return new Response(JSON.stringify({
+      ok: true,
+      updated,
+      sticker_packs_checked: stickerPacksChecked,
+      sticker_packs_repaired: stickerPacksRepaired,
+      sticker_packs_failed: stickerPacksFailed,
+    }), { status: 200, headers: { "content-type": "application/json" } });
   }
   const webhookHeader = req.headers.get("x-telegram-bot-api-secret-token") ?? "";
   if (!webhookHeader || webhookHeader.length > 256 || !admin) {
