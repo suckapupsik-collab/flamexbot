@@ -52,21 +52,32 @@ function isFounderTarget(chatId: unknown, userId?: unknown) {
   return String(chatId ?? "") === FOUNDER_TELEGRAM_ID || String(userId ?? "") === FOUNDER_TELEGRAM_ID;
 }
 
-async function getTelegramBan(telegramUserId: unknown) {
-  if (!admin || telegramUserId == null) return null;
+async function getTelegramProfileAccess(telegramUserId: unknown) {
+  if (!admin || telegramUserId == null) return { registered: false, ban: null };
   const key = String(telegramUserId);
-  const cached = telegramBanCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  const banCached = telegramBanCache.get(key);
+  const profileCached = registeredProfileCache.get(key);
+  const now = Date.now();
+  if (banCached && banCached.expiresAt > now && profileCached && profileCached.expiresAt > now) {
+    return { registered: profileCached.value, ban: banCached.value };
+  }
+
+  // Registration and moderation flags are on the same row, so read them together.
   const { data, error } = await admin.from("profiles")
-    .select("is_banned,ban_reason")
+    .select("id,is_banned,ban_reason")
     .eq("telegram_id", key)
     .maybeSingle();
   if (error) throw error;
-  const value = data?.is_banned ? {
+  const registered = Boolean(data?.id);
+  const ban = data?.is_banned ? {
     reason: data.ban_reason || "Этот аккаунт заблокирован администрацией FLAMEXBOT.",
   } : null;
-  rememberCacheValue(telegramBanCache, key, value, 10_000);
-  return value;
+  rememberCacheValue(registeredProfileCache, key, registered, registered ? 25_000 : 5_000);
+  rememberCacheValue(telegramBanCache, key, ban, 10_000);
+  return { registered, ban };
+}
+async function getTelegramBan(telegramUserId: unknown) {
+  return (await getTelegramProfileAccess(telegramUserId)).ban;
 }
 
 const answeredCallbackQueries = new Set<string>();
@@ -262,20 +273,10 @@ const PREMIUM_EMOJI: Record<string, { id: string; fallback: string }> = {
 };
 let premiumEmojiCheck: Promise<Set<string>> | null = null;
 async function getAvailablePremiumEmojiIds(): Promise<Set<string>> {
+  // Avoid a separate Telegram API round-trip on every cold isolate. Telegram validates
+  // the IDs on send; sendRichTelegramMessage/telegram retry with fallback emoji if needed.
   if (!premiumEmojiCheck) {
-    premiumEmojiCheck = (async () => {
-      try {
-        const stickers = await telegram("getCustomEmojiStickers", {
-          custom_emoji_ids: Object.values(PREMIUM_EMOJI).map(item => item.id),
-        });
-        return new Set((Array.isArray(stickers) ? stickers : [])
-          .map((sticker: any) => String(sticker?.custom_emoji_id ?? ""))
-          .filter(Boolean));
-      } catch (error) {
-        console.warn("Premium emoji validation unavailable; using standard emoji:", (error as any)?.message ?? error);
-        return new Set<string>();
-      }
-    })();
+    premiumEmojiCheck = Promise.resolve(new Set(Object.values(PREMIUM_EMOJI).map(item => item.id)));
   }
   return premiumEmojiCheck;
 }
@@ -3618,14 +3619,7 @@ async function isRequiredChannelMember(telegramUserId: string | number, forceRef
   return value;
 }
 async function hasRegisteredMiniAppProfile(telegramUserId: string | number) {
-  const key = String(telegramUserId);
-  const cached = registeredProfileCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached.value;
-  const { data, error } = await admin.from("profiles").select("id").eq("telegram_id", key).maybeSingle();
-  if (error) throw error;
-  const value = Boolean(data?.id);
-  rememberCacheValue(registeredProfileCache, key, value, value ? 25_000 : 5_000);
-  return value;
+  return (await getTelegramProfileAccess(telegramUserId)).registered;
 }
 async function sendMiniAppRegistrationPrompt(chatId: number | string) {
   await sendRichTelegramMessage(chatId, "✅ Подписка подтверждена. Для доступа к функциям FLAMEXBOT сначала создай аккаунт в Mini App.", "HTML", {
@@ -3665,22 +3659,25 @@ async function processTelegramUpdate(update: any) {
       if (earlySenderIsOwner && earlyConnection?.is_enabled) {
         const earlyOwnerId = String(earlyConnection.telegram_user_id);
         try {
-          if (!(await isRequiredChannelMember(earlyOwnerId))) {
+          const [isMember, ownerAccess] = await Promise.all([
+            isRequiredChannelMember(earlyOwnerId),
+            getTelegramProfileAccess(earlyOwnerId),
+          ]);
+          if (!isMember) {
             try { await sendRequiredSubscriptionPrompt(Number(earlyOwnerId)); } catch (sendError) { console.warn("Early Business subscription prompt failed:", String((sendError as any)?.message ?? sendError)); }
             return new Response("OK", { status: 200 });
           }
-          if (!(await hasRegisteredMiniAppProfile(earlyOwnerId))) {
+          if (!ownerAccess.registered) {
             try { await sendMiniAppRegistrationPrompt(Number(earlyOwnerId)); } catch (sendError) { console.warn("Early Business registration prompt failed:", String((sendError as any)?.message ?? sendError)); }
+            return new Response("OK", { status: 200 });
+          }
+          if (ownerAccess.ban) {
+            console.warn("Ignored Business command from banned FLAMEXBOT owner", earlyConnection.telegram_user_id);
             return new Response("OK", { status: 200 });
           }
         } catch (accessError) {
           console.error("Early Business access check failed:", String((accessError as any)?.message ?? accessError));
           try { await sendRequiredSubscriptionPrompt(Number(earlyOwnerId), true); } catch {}
-          return new Response("OK", { status: 200 });
-        }
-        const earlyBan = await getTelegramBan(earlyConnection.telegram_user_id);
-        if (earlyBan) {
-          console.warn("Ignored Business command from banned FLAMEXBOT owner", earlyConnection.telegram_user_id);
           return new Response("OK", { status: 200 });
         }
         const earlyCommandName = earlyText.slice(1).split(/\s+/)[0].replace(/@\w+$/, "").toLowerCase();
@@ -3805,22 +3802,15 @@ async function processTelegramUpdate(update: any) {
     }
     if (accessTelegramUserId != null && !isStartEntry && !isSubscriptionCheck && !update.business_connection && !update.message?.successful_payment) {
       let subscribed = false;
-      try {
-        subscribed = await isRequiredChannelMember(accessTelegramUserId);
-      } catch (subscriptionError) {
-        console.error("Required channel membership check failed:", String((subscriptionError as any)?.message ?? subscriptionError));
-        // Membership could not be verified; fail closed and let Telegram retry later.
-        return new Response("Temporary channel membership check failure", { status: 503 });
-      }
-      if (!subscribed) {
-        const targetChat = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id ?? accessTelegramUserId;
-        try { await sendRequiredSubscriptionPrompt(targetChat); } catch (sendError) { console.warn("Could not send subscription prompt:", String((sendError as any)?.message ?? sendError)); }
-        return new Response("OK", { status: 200 });
-      }
       let registered = false;
-      try { registered = await hasRegisteredMiniAppProfile(accessTelegramUserId); }
-      catch (registrationError) {
-        console.error("Mini App registration lookup failed:", String((registrationError as any)?.message ?? registrationError));
+      try {
+        [subscribed, registered] = await Promise.all([
+          isRequiredChannelMember(accessTelegramUserId),
+          hasRegisteredMiniAppProfile(accessTelegramUserId),
+        ]);
+      } catch (accessError) {
+        console.error("Required channel / Mini App access check failed:", String((accessError as any)?.message ?? accessError));
+        // Access must be verified; fail closed and let Telegram retry later.
         return new Response("Temporary access check failure", { status: 503 });
       }
       if (!registered) {
