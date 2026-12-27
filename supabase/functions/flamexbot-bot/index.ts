@@ -2167,21 +2167,8 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
       const simulationLabel = ["dox","snos","hack","ddos","ban"].includes(rpKey) ? "FLAMEXBOT · СИМУЛЯЦИЯ" : "FLAMEXBOT · RP-сценка";
       const targetName = [rpChat.first_name, rpChat.last_name].filter(Boolean).join(" ") || "собеседника";
       const mention = rpChat.telegram_user_id ? '<a href="tg://user?id=' + escapeHtml(String(rpChat.telegram_user_id)) + '">' + escapeHtml(targetName) + '</a>' : '<b>' + escapeHtml(targetName) + '</b>';
-      const progress = await sendBusinessReply(businessConnectionId, message.chat.id,
-        tgEmoji("sparkles") + " <b>" + simulationLabel + "</b>\\n\\n" + mention + " · " + escapeHtml(rpAction.title) + "\\n<code>▰▱▱▱▱▱▱▱▱▱ 10%</code>", "HTML");
-      const sequence = [
-        { icon: "search", text: "Подготовка реквизита и декораций…", percent: 25 },
-        { icon: "lightning", text: rpAction.frames[0], percent: 60 },
-        { icon: "sparkles", text: rpAction.frames.length > 2 ? rpAction.frames[1] : rpAction.frames[rpAction.frames.length - 1], percent: 85 },
-        { icon: "success", text: rpAction.frames[rpAction.frames.length - 1], percent: 100 },
-      ];
-      for (let i=0;i<sequence.length;i++) {
-        await new Promise(resolve => setTimeout(resolve, 220));
-        const frame = sequence[i];
-        const filled = Math.round(frame.percent / 10);
-        await telegram("editMessageText",{business_connection_id:businessConnectionId,chat_id:message.chat.id,message_id:progress.message_id,
-          text:tgEmoji(frame.icon as keyof typeof PREMIUM_EMOJI)+" <b>" + simulationLabel + "</b>\\n\\n"+mention+" · "+escapeHtml(rpAction.title)+"\\n<b>"+escapeHtml(frame.text)+"</b>\\n<code>"+ "▰".repeat(filled) + "▱".repeat(10-filled) + " " + frame.percent + "%</code>",parse_mode:"HTML"});
-      }
+      const finalFrame = rpAction.frames[rpAction.frames.length - 1];
+      await reply(tgEmoji("success") + " <b>" + simulationLabel + "</b>\\n\\n" + mention + " · " + escapeHtml(rpAction.title) + "\\n" + escapeHtml(finalFrame), "HTML");
       return true;
     }
   }
@@ -2189,12 +2176,7 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
   if (command === "dice" || command === "кубик") {
     const frames = ["⚀","⚁","⚂","⚃","⚄","⚅"];
     const result = Math.floor(Math.random()*6)+1;
-    const progress = await sendBusinessReply(businessConnectionId,message.chat.id,tgEmoji("sparkles")+" <b>FLAMEXBOT · бросок кубика</b>\\n\\nПодбрасываю… <code>0%</code>","HTML");
-    for (let i=0;i<3;i++) {
-      await new Promise(resolve=>setTimeout(resolve,160));
-      await telegram("editMessageText",{business_connection_id:businessConnectionId,chat_id:message.chat.id,message_id:progress.message_id,
-        text:tgEmoji(i===2?"success":"lightning")+" <b>FLAMEXBOT · бросок кубика</b>\\n\\n"+(i===2?"Выпало: <b>"+frames[result-1]+" · "+result+"</b>":"Кубик вращается… <code>"+(35+i*30)+"%</code>"),parse_mode:"HTML"});
-    }
+    await reply(tgEmoji("success")+" <b>FLAMEXBOT · бросок кубика</b>\\n\\nВыпало: <b>"+frames[result-1]+" · "+result+"</b>","HTML");
     return true;
   }
   if (command === "rps" || command === "кнб") {
@@ -2205,42 +2187,24 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
     const userChoice=map[choice]||choice;
     const botChoice=["камень","ножницы","бумага"][Math.floor(Math.random()*3)];
     const win=userChoice===botChoice?"Ничья!":((userChoice==="камень"&&botChoice==="ножницы")||(userChoice==="ножницы"&&botChoice==="бумага")||(userChoice==="бумага"&&botChoice==="камень"))?"Ты победил!":"Победил FLAMEXBOT!";
-    const progress=await sendBusinessReply(businessConnectionId,message.chat.id,tgEmoji("sparkles")+" <b>FLAMEXBOT · КНБ</b>\n\nВыбираю ход… <code>30%</code>","HTML");
-    await new Promise(resolve=>setTimeout(resolve,260));
-    await telegram("editMessageText",{business_connection_id:businessConnectionId,chat_id:message.chat.id,message_id:progress.message_id,
-      text:tgEmoji("success")+" <b>Камень · Ножницы · Бумага</b>\nТвой выбор: <b>"+userChoice+"</b>\nFLAMEXBOT: <b>"+botChoice+"</b>\n\n<b>"+win+"</b>","parse_mode":"HTML"});
+    await reply(tgEmoji("success")+" <b>Камень · Ножницы · Бумага</b>\\nТвой выбор: <b>"+userChoice+"</b>\\nFLAMEXBOT: <b>"+botChoice+"</b>\\n\\n<b>"+win+"</b>","HTML");
     return true;
   }
   if (command === "rate" || command === "оценить") {
     const value=Math.floor(Math.random()*101);
-    const progress=await sendBusinessReply(businessConnectionId,message.chat.id,tgEmoji("search")+" <b>FLAMEXBOT · анализ настроения</b>\n\nСчитаю шуточную оценку… <code>0%</code>","HTML");
-    for(let i=1;i<=3;i++){
-      await new Promise(resolve=>setTimeout(resolve,130));
-      const shown=i===3?value:Math.min(99,Math.floor(Math.random()*100));
-      const filled=Math.round(shown/10);
-      await telegram("editMessageText",{business_connection_id:businessConnectionId,chat_id:message.chat.id,message_id:progress.message_id,
-        text:tgEmoji(i===3?"success":"lightning")+" <b>Оценка собеседника</b>\n<code>"+"▰".repeat(filled)+"▱".repeat(10-filled)+"</code>\n<b>"+(i===3?value:shown)+"/100</b>"+(i===3?"\n<i>Результат шуточный, не серьёзный рейтинг.</i>":"\n<i>Подсчитываю…</i>"),parse_mode:"HTML"});
-    }
+    const filled=Math.round(value/10);
+    await reply(tgEmoji("success")+" <b>Оценка собеседника</b>\\n<code>"+"▰".repeat(filled)+"▱".repeat(10-filled)+"</code>\\n<b>"+value+"/100</b>\\n<i>Результат шуточный, не серьёзный рейтинг.</i>","HTML");
     return true;
   }
   if (command === "aura" || command === "fortune" || command === "mood") {
     const pools:Record<string,string[]>={aura:["Легендарная аура","Спокойная аура","Энергия лидера","Загадочная аура"],fortune:["Сегодня тебя ждёт приятный сюрприз","Не торопись с решениями","Удача на твоей стороне","Впереди интересное знакомство"],mood:["Отличное настроение","Немного грустное","На максимальной энергии","Спокойное и тёплое"]};
     const pool=pools[command]; const value=pool[Math.floor(Math.random()*pool.length)];
-    const label=command==="aura"?"Сканирую ауру":command==="fortune"?"Читаю предсказание":"Определяю настроение";
-    const progress=await sendBusinessReply(businessConnectionId,message.chat.id,tgEmoji("diamond")+" <b>FLAMEXBOT · "+command.toUpperCase()+"</b>\n\n"+label+"…","HTML");
-    await new Promise(resolve=>setTimeout(resolve,300));
-    await telegram("editMessageText",{business_connection_id:businessConnectionId,chat_id:message.chat.id,message_id:progress.message_id,
-      text:tgEmoji("success")+" <b>FLAMEXBOT · "+command.toUpperCase()+"</b>\n\n"+escapeHtml(value)+"\n\n<i>Шуточный результат для настроения.</i>",parse_mode:"HTML"});
+    await reply(tgEmoji("success")+" <b>FLAMEXBOT · "+command.toUpperCase()+"</b>\\n\\n"+escapeHtml(value)+"\\n\\n<i>Шуточный результат для настроения.</i>","HTML");
     return true;
   }
   if (command === "coin" || command === "монетка") {
     const side = Math.random() < 0.5 ? "Орёл" : "Решка";
-    const progress=await sendBusinessReply(businessConnectionId,message.chat.id,tgEmoji("sparkles")+" <b>FLAMEXBOT · монетка</b>\n\nПодбрасываю… <code>0%</code>","HTML");
-    for(let i=1;i<=3;i++){
-      await new Promise(resolve=>setTimeout(resolve,150));
-      await telegram("editMessageText",{business_connection_id:businessConnectionId,chat_id:message.chat.id,message_id:progress.message_id,
-        text:tgEmoji(i===3?"success":"lightning")+" <b>FLAMEXBOT · монетка</b>\n\n"+(i===3?"Выпало: <b>"+side+"</b>":"Монетка вращается… <code>"+(i*30)+"%</code>"),parse_mode:"HTML"});
-    }
+    await reply(tgEmoji("success")+" <b>FLAMEXBOT · монетка</b>\\n\\nВыпало: <b>"+side+"</b>","HTML");
     return true;
   }
   if (command === "8ball" || command === "шар") {
@@ -2248,23 +2212,13 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
     if (!question) { await reply("Формат: .8ball твой вопрос"); return true; }
     const answers = ["Определённо да","Похоже, да","Скорее всего","Пока неясно","Спроси позже","Скорее нет","Определённо нет"];
     const answer = answers[Math.floor(Math.random()*answers.length)];
-    const progress=await sendBusinessReply(businessConnectionId,message.chat.id,tgEmoji("search")+" <b>Магический шар</b>\n\nВопрос: "+escapeHtml(question)+"\n\nИщу ответ…","HTML");
-    await new Promise(resolve=>setTimeout(resolve,320));
-    await telegram("editMessageText",{business_connection_id:businessConnectionId,chat_id:message.chat.id,message_id:progress.message_id,
-      text:tgEmoji("diamond")+" <b>Магический шар отвечает</b>\n\n"+escapeHtml(question)+"\n\n<b>"+answer+"</b>","parse_mode":"HTML"});
+    await reply(tgEmoji("diamond")+" <b>Магический шар отвечает</b>\\n\\n"+escapeHtml(question)+"\\n\\n<b>"+answer+"</b>","HTML");
     return true;
   }
   if (command === "ship" || command === "совместимость") {
     const percent = Math.floor(Math.random()*101);
     const filled=Math.round(percent/10);
-    const progress=await sendBusinessReply(businessConnectionId,message.chat.id,tgEmoji("sparkles")+" <b>FLAMEXBOT · совместимость</b>\n\nСверяю две воображаемые звезды… <code>0%</code>","HTML");
-    for(let i=1;i<=3;i++){
-      await new Promise(resolve=>setTimeout(resolve,150));
-      const shown=i===3?percent:Math.min(99,Math.floor(Math.random()*100));
-      const count=Math.round(shown/10);
-      await telegram("editMessageText",{business_connection_id:businessConnectionId,chat_id:message.chat.id,message_id:progress.message_id,
-        text:tgEmoji(i===3?"success":"sparkles")+" <b>Совместимость</b>\n<code>"+"▰".repeat(count)+"▱".repeat(10-count)+"</code>\n<b>"+(i===3?percent:shown)+"%</b>"+(i===3?"\n<i>Результат исключительно шуточный.</i>":""),parse_mode:"HTML"});
-    }
+    await reply(tgEmoji("success")+" <b>Совместимость</b>\\n<code>"+"▰".repeat(filled)+"▱".repeat(10-filled)+"</code>\\n<b>"+percent+"%</b>\\n<i>Результат исключительно шуточный.</i>","HTML");
     return true;
   }
 
@@ -2695,20 +2649,13 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
         "",
       ].join("\n");
       if (command === "profile") {
-        const progress = await sendBusinessReply(businessConnectionId, message.chat.id,
-          `${tgEmoji("search")} <b>FLAMEXBOT · поиск профиля</b>\n\n① Определяю собеседника…`, "HTML");
-        const frames = [
-          `${tgEmoji("search")} <b>FLAMEXBOT · поиск профиля</b>\n\n✓ Собеседник определён\n② Проверяю публичные данные…`,
-          `${tgEmoji("search")} <b>FLAMEXBOT · поиск профиля</b>\n\n✓ Собеседник определён\n✓ Публичные данные проверены\n③ Формирую карточку…`,
-        ];
-        for (const frame of frames) {
-          await new Promise(resolve => setTimeout(resolve, 120));
-          await telegram("editMessageText", { business_connection_id: businessConnectionId, chat_id: message.chat.id,
-            message_id: progress.message_id, text: frame, parse_mode: "HTML" });
-        }
-        await telegram("editMessageText", { business_connection_id: businessConnectionId, chat_id: message.chat.id,
-          message_id: progress.message_id, text: report, parse_mode: "HTML",
-          link_preview_options: { is_disabled: true } });
+        await telegram("sendMessage", {
+          business_connection_id: businessConnectionId,
+          chat_id: message.chat.id,
+          text: report,
+          parse_mode: "HTML",
+          link_preview_options: { is_disabled: true },
+        });
       }
       return true;
     }
