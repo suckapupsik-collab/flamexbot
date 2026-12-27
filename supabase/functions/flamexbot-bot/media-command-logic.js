@@ -28,7 +28,8 @@ export function getAudioCommandSource(source) {
       fileId: String(source.audio.file_id),
       fileName,
       mimeType,
-      extension: fileName.toLowerCase().match(/\\.(mp3|m4a|ogg|oga)$/)?.[1] || (mimeType === "audio/mp4" ? "m4a" : mimeType.includes("ogg") || mimeType.includes("opus") ? "ogg" : "mp3")
+      extension: fileName.toLowerCase().match(/\.(mp3|m4a|ogg|oga)$/)?.[1] ||
+        (mimeType === "audio/mp4" ? "m4a" : mimeType.includes("ogg") || mimeType.includes("opus") ? "ogg" : "mp3")
     };
   }
   if (source?.voice?.file_id) {
@@ -44,7 +45,7 @@ export function getAudioCommandSource(source) {
   if (document?.file_id) {
     const fileName = String(document.file_name || "audio-file");
     const mimeType = String(document.mime_type || "").toLowerCase();
-    const extension = fileName.toLowerCase().match(/\\.(mp3|m4a|ogg|oga)$/)?.[1] || "";
+    const extension = fileName.toLowerCase().match(/\.(mp3|m4a|ogg|oga)$/)?.[1] || "";
     const supportedMime = ["audio/mpeg", "audio/mp4", "audio/ogg", "audio/opus", "application/ogg"].includes(mimeType);
     if (!extension && !supportedMime) return null;
     const inferredExtension = extension || (mimeType === "audio/mp4" ? "m4a" : mimeType.includes("ogg") || mimeType.includes("opus") ? "ogg" : "mp3");

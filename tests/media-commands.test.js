@@ -36,12 +36,13 @@ test("font converter transforms Latin characters without corrupting Cyrillic or 
 
 test("audio source detection separates Telegram audio, voice and supported audio documents", () => {
   assert.equal(getAudioCommandSource({ voice: { file_id: "voice-id" } }).kind, "voice");
-  assert.equal(getAudioCommandSource({ audio: { file_id: "audio-id" } }).kind, "audio");
+  assert.equal(getAudioCommandSource({ audio: { file_id: "audio-id", file_name: "talk.ogg", mime_type: "audio/ogg" } }).extension, "ogg");
   assert.deepEqual(
     getAudioCommandSource({ document: { file_id: "doc-id", file_name: "track.mp3", mime_type: "audio/mpeg" } }),
     { kind: "document", fileId: "doc-id", fileName: "track.mp3", mimeType: "audio/mpeg", extension: "mp3" }
   );
   assert.equal(getAudioCommandSource({ document: { file_id: "doc-id", file_name: "manual.pdf", mime_type: "application/pdf" } }), null);
+  assert.equal(getAudioCommandSource({ document: { file_id: "doc-id", file_name: "voice.ogg", mime_type: "application/octet-stream" } }).extension, "ogg");
 });
 
 const botSource = await readFile(new URL("../supabase/functions/flamexbot-bot/index.ts", import.meta.url), "utf8");
@@ -52,10 +53,11 @@ test("photo story fragments are encoded to Telegram's required 1080×1920 size",
   assert.doesNotMatch(botSource, /\.resize\(720, 1280\)/);
 });
 
-test("static stickers use compressed WebP and stay within Telegram's 512 KB limit", () => {
-  assert.match(botSource, /image\.encodeWebP\(\{ quality, alphaQuality: 100, effort: 5 \}\)/);
+test("static stickers use alpha-preserving quantized PNG encoding under the size guard", () => {
+  assert.match(botSource, /image\.encodePNG\(\{ colors, compression: 9, dither: "none" \}\)/);
   assert.match(botSource, /stickerBytes\.byteLength > 512 \* 1024/);
-  assert.match(botSource, /flamex-sticker\.webp/);
+  assert.match(botSource, /flamex-sticker\.png/);
+  assert.doesNotMatch(botSource, /image\.encodeWebP/);
 });
 
 test("monitor commands are included in the dispatch allow-list", () => {
@@ -67,7 +69,8 @@ test("font command sends escaped styled text without the default emoji prefix", 
   assert.match(botSource, /await reply\(formatted, "HTML"\)/);
 });
 
-test("audio command blocks an invalid voice-to-music file_id conversion", () => {
-  assert.match(botSource, /command === "audio" && audioSource\.kind === "voice"/);
-  assert.match(botSource, /Для \.audio отправь MP3 или M4A/);
+test("audio command converts OGG/Opus voice notes to MP3 for music playback", () => {
+  assert.match(botSource, /const \{ convertOpusToMp3 \} = await import\("\.\/audio-convert\.js"\)/);
+  assert.match(botSource, /shouldConvertOpus = command === "audio" && isOpusSource/);
+  assert.match(botSource, /outputName = outputName\.replace\(\/\\\.\[\^\.\]\+\$\//);
 });

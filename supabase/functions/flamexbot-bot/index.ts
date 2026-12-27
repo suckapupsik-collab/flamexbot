@@ -1361,18 +1361,18 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
         const side = Math.min(image.width, image.height);
         image.crop(Math.floor((image.width-side)/2), Math.floor((image.height-side)/2), side, side).resize(512, 512);
         let stickerBytes = new Uint8Array();
-        for (const quality of [90, 85, 80, 75, 70, 65, 60]) {
-          stickerBytes = await image.encodeWebP({ quality, alphaQuality: 100, effort: 5 });
+        for (const colors of [256, 192, 128, 96, 64, 48, 32, 16]) {
+          stickerBytes = await image.encodePNG({ colors, compression: 9, dither: "none" });
           if (stickerBytes.byteLength <= 512 * 1024) break;
         }
         if (!stickerBytes.byteLength || stickerBytes.byteLength > 512 * 1024) {
-          throw new Error("Не удалось сжать стикер до лимита Telegram 512 КБ.");
+          throw new Error("Не удалось уменьшить PNG до 512 КБ. Попробуй другое фото.");
         }
         const stickerUpload = async (method: string) => {
           const form = new FormData();
           form.set("user_id", String(ownerId));
           form.set("name", setName);
-          form.set("sticker_file", new File([stickerBytes], "flamex-sticker.webp", { type: "image/webp" }));
+          form.set("sticker_file", new File([stickerBytes], "flamex-sticker.png", { type: "image/png" }));
           if (method === "createNewStickerSet") {
             form.set("title", "FLAMEXBOT · " + ownerId);
             form.set("stickers", JSON.stringify([{ sticker: "attach://sticker_file", format: "static", emoji_list: ["✨"] }]));
@@ -1486,20 +1486,30 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
     }
     const audioSource = getAudioCommandSource(source);
     if (!audioSource) {
-      await reply("Поддерживаются аудиотреки MP3/M4A и голосовые OGG/Opus. Видео и другие документы не подходят.");
+      await reply("Поддерживаются MP3/M4A и голосовые OGG/Opus. Видео и другие документы не подходят.");
       return true;
     }
-    if (command === "audio" && audioSource.kind === "voice") {
-      await reply("Это голосовое OGG/Opus. Telegram не позволяет превратить его в музыкальный трек через file_id. Для .audio отправь MP3 или M4A; для исходного голосового используй .voice.");
+    const extension = String(audioSource.extension || "").toLowerCase();
+    const isOpusSource = audioSource.kind === "voice" ||
+      ["ogg", "oga"].includes(extension) ||
+      audioSource.mimeType.includes("opus") ||
+      audioSource.mimeType === "audio/ogg";
+    if (command === "audio" && !isOpusSource && !["mp3", "m4a"].includes(extension)) {
+      await reply("Для музыкального аудио нужен MP3 или M4A. Голосовые OGG/Opus я конвертирую автоматически.");
+      return true;
+    }
+    if (command === "voice" && !["mp3", "m4a", "ogg", "oga"].includes(extension)) {
+      await reply("Для голосового поддерживаются OGG/Opus, MP3 или M4A.");
       return true;
     }
     try {
+      const shouldConvertOpus = command === "audio" && isOpusSource;
       const method = command === "audio" ? "sendAudio" : "sendVoice";
       const field = command === "audio" ? "audio" : "voice";
       const caption = String(source.caption || "").slice(0, 1024);
-      const shouldUpload = command === "voice"
-        ? audioSource.kind !== "voice"
-        : audioSource.kind === "document";
+      const shouldUpload = shouldConvertOpus ||
+        (command === "voice" && audioSource.kind !== "voice") ||
+        (command === "audio" && audioSource.kind === "document");
       if (!shouldUpload) {
         await telegram(method, {
           business_connection_id: businessConnectionId,
@@ -1508,48 +1518,49 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
           ...(caption ? { caption } : {}),
         });
       } else {
-        const extension = String(audioSource.extension || audioSource.fileName.split(".").pop() || "").toLowerCase();
-        const allowed = command === "audio"
-          ? ["mp3", "m4a"].includes(extension)
-          : ["mp3", "m4a", "ogg", "oga"].includes(extension);
-        if (!allowed) {
-          throw new Error(command === "audio"
-            ? "Для музыкального аудио нужен файл MP3 или M4A."
-            : "Для голосового нужен OGG/Opus, MP3 или M4A.");
-        }
         const fileInfo = await getTelegramFileInfo(audioSource.fileId);
-        if (!fileInfo?.file_path || Number(fileInfo.file_size || 0) > 50 * 1024 * 1024) {
-          throw new Error("Аудиофайл отсутствует или превышает лимит Telegram 50 МБ.");
+        if (!fileInfo?.file_path || Number(fileInfo.file_size || 0) > 20 * 1024 * 1024) {
+          throw new Error("Файл отсутствует или превышает лимит загрузки Telegram 20 МБ.");
         }
-        const download = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${fileInfo.file_path}`, {
+        const download = await fetch("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + fileInfo.file_path, {
           signal: AbortSignal.timeout(20000),
         });
         if (!download.ok) throw new Error("Не удалось скачать исходный аудиофайл из Telegram.");
-        const bytes = await download.arrayBuffer();
-        if (!bytes.byteLength || bytes.byteLength > 50 * 1024 * 1024) {
-          throw new Error("Аудиофайл пустой или превышает лимит Telegram 50 МБ.");
+        const inputBytes = new Uint8Array(await download.arrayBuffer());
+        if (!inputBytes.byteLength || inputBytes.byteLength > 20 * 1024 * 1024) {
+          throw new Error("Аудиофайл пустой или превышает лимит 20 МБ.");
         }
-        const mimeType = audioSource.mimeType || (extension === "m4a" ? "audio/mp4" : extension === "ogg" || extension === "oga" ? "audio/ogg" : "audio/mpeg");
-        const safeName = audioSource.fileName.replace(/[^\p{L}\p{N}._-]/gu, "_").slice(0, 120) || "flamex-audio." + extension;
+        let outputBytes = inputBytes;
+        let outputName = audioSource.fileName.replace(/[^\p{L}\p{N}._-]/gu, "_").slice(0, 120) || "flamex-audio";
+        let mimeType = audioSource.mimeType;
+        if (shouldConvertOpus) {
+          const { convertOpusToMp3 } = await import("./audio-convert.js");
+          outputBytes = await convertOpusToMp3(inputBytes);
+          outputName = outputName.replace(/\.[^.]+$/, "") + ".mp3";
+          mimeType = "audio/mpeg";
+        }
+        if (command === "audio" && !shouldConvertOpus && !["mp3", "m4a"].includes(extension)) {
+          throw new Error("Telegram принимает как музыкальный трек только MP3 или M4A.");
+        }
         const form = new FormData();
         form.set("business_connection_id", businessConnectionId);
         form.set("chat_id", String(message.chat.id));
-        form.set(field, new File([bytes], safeName, { type: mimeType }));
+        form.set(field, new File([outputBytes], outputName, { type: mimeType }));
         if (caption) form.set("caption", caption);
         if (command === "audio") {
-          form.set("title", safeName.replace(/\.[^.]+$/, "").slice(0, 64));
+          form.set("title", outputName.replace(/\.[^.]+$/, "").slice(0, 64));
         }
-        const response = await fetch(`${API}/${method}`, {
-          method: "POST", body: form, signal: AbortSignal.timeout(30000),
+        const response = await fetch(API + "/" + method, {
+          method: "POST", body: form, signal: AbortSignal.timeout(40000),
         });
         const result = await response.json();
         if (!response.ok || !result.ok) {
           throw new Error(String(result.description || "Telegram не принял аудиофайл."));
         }
       }
-      await reply(command === "audio" ? "Отправлено как аудиотрек." : "Отправлено как голосовое сообщение.");
+      await reply(command === "audio" ? "Голосовое преобразовано в MP3 и отправлено как аудиотрек." : "Отправлено как голосовое сообщение.");
     } catch (error) {
-      await reply("Не удалось отправить медиа в нужном формате: " + String((error as any)?.message || error).slice(0, 180));
+      await reply("Не удалось обработать аудио: " + String((error as any)?.message || error).slice(0, 180));
     }
     return true;
   }
