@@ -24,3 +24,16 @@ test('subscriptions remain Premium-only in the Mini App', () => {
   assert.match(miniAppSource, /function planLabel\(\) \{ return isPremium\(\)\?'PREMIUM':'FREE'; \}/);
   assert.doesNotMatch(miniAppSource, /state\.subscription\?\.plan\s*===\s*['"]pro['"]/);
 });
+
+
+test("authenticated time tick restores a missing Telegram webhook without dropping pending updates", () => {
+  const tickAt = botWebhookSource.indexOf('if (req.headers.get("x-flamexbot-job") === "time-tick")');
+  const tickEnd = botWebhookSource.indexOf('const webhookHeader = req.headers.get("x-telegram-bot-api-secret-token")', tickAt);
+  assert.ok(tickAt >= 0 && tickEnd > tickAt, "time-tick route must be defined before Telegram webhook authorization");
+  const tick = botWebhookSource.slice(tickAt, tickEnd);
+  assert.match(tick, /telegram\("getWebhookInfo", \{\}\)/);
+  assert.match(tick, /telegram\("setWebhook", \{/);
+  assert.match(tick, /drop_pending_updates:\s*false/);
+  assert.match(tick, /getTelegramWebhookSecret\(\)/);
+  assert.match(tick, /FLAMEXBOT_TELEGRAM_WEBHOOK_REPAIRED/);
+});

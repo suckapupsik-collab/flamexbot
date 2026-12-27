@@ -4135,6 +4135,29 @@ Deno.serve(async (req: Request) => {
       return new Response("Service unavailable", { status: 503 });
     }
     if (tickAuthorized !== true) return new Response("Unauthorized", { status: 401 });
+
+    // Keep Telegram's webhook attached after accidental removal or bot API resets.
+    // Never discard pending updates: Telegram must deliver its queued messages once the URL is restored.
+    try {
+      const currentWebhook = await telegram("getWebhookInfo", {});
+      if (String(currentWebhook?.url ?? "") !== WEBHOOK_URL) {
+        const webhookSecret = await getTelegramWebhookSecret();
+        await telegram("setWebhook", {
+          url: WEBHOOK_URL,
+          secret_token: webhookSecret,
+          allowed_updates: ["message", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
+          drop_pending_updates: false,
+        });
+        console.warn("FLAMEXBOT_TELEGRAM_WEBHOOK_REPAIRED", JSON.stringify({
+          previous_url_set: Boolean(currentWebhook?.url),
+          pending_update_count: Number(currentWebhook?.pending_update_count ?? 0),
+        }));
+      }
+    } catch (webhookRepairError) {
+      // Preserve scheduled profile updates even if Telegram is temporarily unavailable.
+      console.error("time-tick webhook self-repair failed:", String((webhookRepairError as any)?.message ?? webhookRepairError));
+    }
+
     // Called every minute by the flamexbot-time-tick pg_cron job.
     const { data: clocks, error: clocksError } = await admin.from("flamexbot_business_connections")
       .select("connection_id,original_first_name,original_last_name,rights")
