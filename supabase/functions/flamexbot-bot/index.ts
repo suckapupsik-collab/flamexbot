@@ -21,6 +21,31 @@ const admin = SUPABASE_URL && SERVICE_ROLE_KEY ? createClient(SUPABASE_URL, SERV
 const telegramBanCache = new Map<string, { value: any; expiresAt: number }>();
 const channelMembershipCache = new Map<string, { value: boolean; expiresAt: number }>();
 const registeredProfileCache = new Map<string, { value: boolean; expiresAt: number }>();
+// Tracks messages already removed by the ingress moderation fast path so the slower
+// archive/automation pass does not issue a duplicate delete request.
+const earlyMutedBusinessMessageKeys = new Set<string>();
+function businessMessageKey(connectionId: unknown, chatId: unknown, messageId: unknown) {
+  return `${String(connectionId ?? "")}:${String(chatId ?? "")}:${String(messageId ?? "")}`;
+}
+function rememberEarlyMutedMessage(connectionId: unknown, chatId: unknown, messageId: unknown) {
+  const key = businessMessageKey(connectionId, chatId, messageId);
+  earlyMutedBusinessMessageKeys.add(key);
+  if (earlyMutedBusinessMessageKeys.size > 2000) {
+    const oldest = earlyMutedBusinessMessageKeys.values().next().value;
+    if (oldest) earlyMutedBusinessMessageKeys.delete(oldest);
+  }
+}
+function consumeEarlyMutedMessage(connectionId: unknown, chatId: unknown, messageId: unknown) {
+  return earlyMutedBusinessMessageKeys.delete(businessMessageKey(connectionId, chatId, messageId));
+}
+function isRetryableTelegramError(error: unknown) {
+  const value = error as any;
+  const code = Number(value?.telegramErrorCode ?? 0);
+  const retryAfter = Number(value?.retryAfterSeconds ?? 0);
+  const message = String(value?.message ?? error ?? "").toLowerCase();
+  return retryAfter > 0 || code === 429 || code >= 500 ||
+    /fetch failed|network error|connection reset|timed? out|timeout|temporarily unavailable|worker exceeded/i.test(message);
+}
 function rememberCacheValue<T>(cache: Map<string, { value: T; expiresAt: number }>, key: string, value: T, ttlMs: number) {
   cache.set(key, { value, expiresAt: Date.now() + ttlMs });
   if (cache.size > 1000) {
@@ -222,11 +247,23 @@ async function telegram(method: string, body: Record<string, unknown>) {
       });
       const fallbackData = await fallbackResponse.json();
       if (!fallbackResponse.ok || !fallbackData.ok) {
-        throw new Error(fallbackData.description ?? `Telegram API ${method} failed`);
+        const fallbackError = new Error(fallbackData.description ?? `Telegram API ${method} failed`);
+        Object.assign(fallbackError, {
+          telegramErrorCode: Number(fallbackData.error_code ?? fallbackResponse.status),
+          retryAfterSeconds: Number(fallbackData.parameters?.retry_after ?? 0),
+          telegramMethod: method,
+        });
+        throw fallbackError;
       }
       return fallbackData.result;
     }
-    throw new Error(message);
+    const telegramError = new Error(message);
+    Object.assign(telegramError, {
+      telegramErrorCode: Number(data.error_code ?? response.status),
+      retryAfterSeconds: Number(data.parameters?.retry_after ?? 0),
+      telegramMethod: method,
+    });
+    throw telegramError;
   }
   return data.result;
 }
@@ -910,7 +947,49 @@ async function saveBusinessMessage(message: any, connectionOverride?: any, captu
         .eq("business_chat_id", chat.id).eq("telegram_message_id", message.message_id);
       if (markLateDeleteError) throw markLateDeleteError;
     }
-    if (captureOnly) return chat.id;
+    if (captureOnly) {
+      // Apply an already-enabled mute immediately at webhook ingress. Do not wait for
+      // the later subscription/notification/automation pipeline to reach moderation.
+      if (direction === "inbound" && !isFounderTarget(chatId) &&
+          senderId !== String(connection.telegram_user_id) &&
+          ALLOW_BUSINESS_MESSAGE_DELETION && connection.rights?.can_delete_all_messages === true) {
+        const { data: ingressPrefs, error: ingressPrefsError } = await admin.from("flamexbot_business_chat_settings")
+          .select("is_muted,auto_flood_muted")
+          .eq("profile_id", connection.profile_id).eq("business_chat_id", chat.id).maybeSingle();
+        if (ingressPrefsError) throw ingressPrefsError;
+        if (ingressPrefs?.is_muted || ingressPrefs?.auto_flood_muted) {
+          try {
+            await telegram("deleteBusinessMessages", {
+              business_connection_id: connection.connection_id,
+              chat_id: chatId,
+              message_ids: [message.message_id],
+            });
+            const deletedAt = new Date().toISOString();
+            const [eventResult, markDeletedResult] = await Promise.all([
+              admin.from("flamexbot_business_message_events").upsert({
+                profile_id: connection.profile_id, business_chat_id: chat.id,
+                telegram_message_id: message.message_id, event_type: "deleted",
+                original_content: content, message_type: media.type,
+                media_file_id: media.fileId, media_url: null, original_raw: message,
+                occurred_at: deletedAt,
+              }, { onConflict: "business_chat_id,telegram_message_id,event_type,occurred_at", ignoreDuplicates: true }),
+              admin.from("flamexbot_business_messages").update({ deleted_at: deletedAt })
+                .eq("business_chat_id", chat.id).eq("telegram_message_id", message.message_id),
+            ]);
+            if (eventResult.error) throw eventResult.error;
+            if (markDeletedResult.error) throw markDeletedResult.error;
+            rememberEarlyMutedMessage(connection.connection_id, chatId, message.message_id);
+            console.info("FLAMEXBOT_MUTE_INGRESS_DELETE", JSON.stringify({
+              chat_id: chatId, message_id: message.message_id,
+            }));
+          } catch (deleteError) {
+            console.warn("Business ingress mute deletion failed:", (deleteError as any)?.message ?? deleteError);
+            if (isRetryableTelegramError(deleteError)) throw deleteError;
+          }
+        }
+      }
+      return chat.id;
+    }
     const { data: currentPrefs, error: currentPrefsError } = await admin.from("flamexbot_business_chat_settings")
       .select("is_muted,auto_flood_muted,warn_enabled,warn_threshold,warn_count").eq("profile_id", connection.profile_id).eq("business_chat_id", chat.id).maybeSingle();
     if (currentPrefsError) throw currentPrefsError;
@@ -974,6 +1053,10 @@ async function saveBusinessMessage(message: any, connectionOverride?: any, captu
       if (protectedUntil > Date.now() && targetProtection?.command_protection_disabled !== true) return;
     }
     const shouldHardMute = !isFounderChat && Boolean(chatPrefs?.is_muted || chatPrefs?.auto_flood_muted);
+    if (consumeEarlyMutedMessage(connection.connection_id, chatId, message.message_id)) {
+      // The message was already deleted by the ingress fast path.
+      return chat.id;
+    }
     const shouldDeleteSticker = media.type === "sticker" && Boolean(chatPrefs?.mutestick_enabled);
     const shouldDeleteProfanity = Boolean(chatPrefs?.antimat_enabled) && containsBusinessProfanity(content);
     const shouldFilter = shouldDeleteSticker || shouldDeleteProfanity;
@@ -1017,6 +1100,10 @@ async function saveBusinessMessage(message: any, connectionOverride?: any, captu
           return;
         } catch (deleteError) {
           console.warn("Business incoming message deletion failed:", deleteError?.message ?? deleteError);
+          // A Telegram 429/5xx/network failure must fail the webhook update so Telegram
+          // can redeliver it. Previously this was swallowed and the update was marked
+          // complete, silently leaving muted messages visible.
+          if (isRetryableTelegramError(deleteError)) throw deleteError;
         }
       } else {
         console.warn("Mute/filter is enabled but can_delete_all_messages permission is missing");
@@ -3705,6 +3792,7 @@ async function processTelegramUpdate(update: any) {
           message_id: earlyArchiveMessage.message_id,
           error: String((archiveError as any)?.message ?? archiveError).slice(0, 240),
         }));
+        if (isRetryableTelegramError(archiveError)) throw archiveError;
       }
     }
 
