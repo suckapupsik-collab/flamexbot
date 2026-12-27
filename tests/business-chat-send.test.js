@@ -54,7 +54,11 @@ test("ordinary Business messages are archived before slower webhook processing",
   assert.ok(archiveAt >= 0, "early Business message archive must exist");
   assert.ok(archiveAt < normalProcessingAt, "message must be archived before unrelated webhook work");
   assert.match(botWebhookSource, /saveBusinessMessage\(earlyArchiveMessage, archiveConnection, true\)/);
-  assert.match(botWebhookSource, /if \(captureOnly\) return chat\.id;/);
+  assert.match(botWebhookSource, /if \(captureOnly\) \{/);
+  assert.match(botWebhookSource, /FLAMEXBOT_MUTE_INGRESS_DELETE/);
+  assert.match(botWebhookSource, /deleteBusinessMessageBatched\(/);
+  assert.match(botWebhookSource, /consumeEarlyMutedMessage\(/);
+  assert.match(botWebhookSource, /if \(isRetryableTelegramError\(deleteError\)\) throw deleteError;/);
 });
 
 test("Antimut restores owner messages only after Telegram reports deletion", () => {
