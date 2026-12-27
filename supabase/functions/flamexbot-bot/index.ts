@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { convertFlamexFont, getAudioCommandSource, getStoryTileBounds } from "./media-command-logic.js";
 
 const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -1359,13 +1360,19 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
         const setName = "flamex_" + ownerId + "_by_" + botUsername.toLowerCase();
         const side = Math.min(image.width, image.height);
         image.crop(Math.floor((image.width-side)/2), Math.floor((image.height-side)/2), side, side).resize(512, 512);
-        const stickerBytes = await image.encodePNG();
-        if (stickerBytes.byteLength > 512 * 1024) throw new Error("PNG превышает лимит стикера 512 КБ.");
+        let stickerBytes = new Uint8Array();
+        for (const quality of [90, 85, 80, 75, 70, 65, 60]) {
+          stickerBytes = await image.encodeWebP({ quality, alphaQuality: 100, effort: 5 });
+          if (stickerBytes.byteLength <= 512 * 1024) break;
+        }
+        if (!stickerBytes.byteLength || stickerBytes.byteLength > 512 * 1024) {
+          throw new Error("Не удалось сжать стикер до лимита Telegram 512 КБ.");
+        }
         const stickerUpload = async (method: string) => {
           const form = new FormData();
           form.set("user_id", String(ownerId));
           form.set("name", setName);
-          form.set("sticker_file", new File([stickerBytes], "flamex-sticker.png", { type: "image/png" }));
+          form.set("sticker_file", new File([stickerBytes], "flamex-sticker.webp", { type: "image/webp" }));
           if (method === "createNewStickerSet") {
             form.set("title", "FLAMEXBOT · " + ownerId);
             form.set("stickers", JSON.stringify([{ sticker: "attach://sticker_file", format: "static", emoji_list: ["✨"] }]));
@@ -1385,19 +1392,30 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
       }
       if (command === "stories") {
         if (image.width < 3 || image.height < 3) throw new Error("Фото слишком маленькое для нарезки.");
-        const tileW = Math.floor(image.width / 3), tileH = Math.floor(image.height / 3);
+        let published = 0;
         for (let row = 0; row < 3; row++) {
           for (let col = 0; col < 3; col++) {
-            const tile = image.clone().crop(col * tileW, row * tileH, tileW, tileH).resize(720, 1280);
-            const bytes = await tile.encodeJPEG(88);
+            const index = row * 3 + col + 1;
+            const bounds = getStoryTileBounds(image.width, image.height, row, col);
+            const tile = image.clone()
+              .crop(bounds.x, bounds.y, bounds.width, bounds.height)
+              .resize(1080, 1920);
+            let bytes = await tile.encodeJPEG(88);
+            if (bytes.byteLength > 10 * 1024 * 1024) bytes = await tile.encodeJPEG(72);
+            if (bytes.byteLength > 10 * 1024 * 1024) {
+              throw new Error("Фрагмент " + index + " превышает лимит Telegram 10 МБ даже после сжатия. Уже опубликовано: " + published + " из 9.");
+            }
             const form = new FormData();
             form.set("business_connection_id", businessConnectionId);
             form.set("active_period", "86400");
             form.set("content", JSON.stringify({ type: "photo", photo: "attach://story_photo" }));
-            form.set("story_photo", new File([bytes], "flamex-story-" + (row * 3 + col + 1) + ".jpg", { type: "image/jpeg" }));
+            form.set("story_photo", new File([bytes], "flamex-story-" + index + ".jpg", { type: "image/jpeg" }));
             const response = await fetch(`${API}/postStory`, { method: "POST", body: form, signal: AbortSignal.timeout(25000) });
             const data = await response.json();
-            if (!response.ok || !data.ok) throw new Error(String(data.description || "Telegram не принял фрагмент " + (row * 3 + col + 1) + ". Уже опубликовано: " + (row * 3 + col)));
+            if (!response.ok || !data.ok) {
+              throw new Error(String(data.description || "Telegram не принял фрагмент " + index) + ". Уже опубликовано: " + published + " из 9.");
+            }
+            published++;
           }
         }
         await reply("Опубликовано 9 фрагментов истории. Они складываются в одну картинку 3×3 в профиле.");
@@ -1411,14 +1429,14 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
       form.set("chat_id", String(message.chat.id));
       if (command === "wanted") {
         const who = source.from?.username ? "@" + source.from.username : String([source.from?.first_name, source.from?.last_name].filter(Boolean).join(" ") || "НЕИЗВЕСТНЫЙ");
-        form.set("caption", "<b>🚨 РАЗЫСКИВАЕТСЯ 🚨</b>\n" + who + "\n<b>Награда:</b> 1 000 000 печенек");
+        form.set("caption", "<b>🚨 РОЗЫСК 🚨</b>\n" + who + "\n<b>Награда:</b> 1 000 000 печенек");
         form.set("parse_mode", "HTML");
       }
       form.set("photo", new File([output], isRound ? "flamexbot-round.png" : "flamexbot-edit.jpg", { type: isRound ? "image/png" : "image/jpeg" }));
       const sent = await fetch(`${API}/sendPhoto`, { method: "POST", body: form, signal: AbortSignal.timeout(20000) });
       const sentData = await sent.json();
       if (!sent.ok || !sentData.ok) throw new Error(String(sentData.description || "Telegram не принял обработанное фото."));
-      await reply(command === "compress" ? "Фото сжато и отправлено." : command === "crop" ? "Фото обрезано по центру в квадрат." : command === "round" ? "Готово: круглое фото с прозрачным фоном." : command === "wanted" ? "Постер «Разыскивается» готов." : command === "rotate" ? "Фото повёрнуто." : "Размер фото изменён.");
+      await reply(command === "compress" ? "Фото сжато и отправлено." : command === "crop" ? "Фото обрезано по центру в квадрат." : command === "round" ? "Готово: круглое фото с прозрачным фоном." : command === "wanted" ? "Постер «Розыск» готов." : command === "rotate" ? "Фото повёрнуто." : "Размер фото изменён.");
     } catch (error) {
       await reply("Не удалось обработать фото: " + String((error as any)?.message ?? error).slice(0, 220));
     }
@@ -1462,24 +1480,76 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
 
   if (command === "audio" || command === "voice") {
     const source = message.reply_to_message;
-    if (!source) { await reply("Ответь на аудио или голосовое сообщение командой ." + command + "."); return true; }
-    const media = messageMedia(source);
-    if (!["audio","voice","document","video"].includes(media.type) || !media.fileId) {
-      await reply("Нужно ответить на аудио, голосовое или видеофайл.");
+    if (!source) {
+      await reply("Ответь на аудиотрек, голосовое или аудиофайл командой ." + command + ".");
       return true;
     }
-    const method = command === "audio" ? "sendAudio" : "sendVoice";
-    const field = command === "audio" ? "audio" : "voice";
+    const audioSource = getAudioCommandSource(source);
+    if (!audioSource) {
+      await reply("Поддерживаются аудиотреки MP3/M4A и голосовые OGG/Opus. Видео и другие документы не подходят.");
+      return true;
+    }
+    if (command === "audio" && audioSource.kind === "voice") {
+      await reply("Это голосовое OGG/Opus. Telegram не позволяет превратить его в музыкальный трек через file_id. Для .audio отправь MP3 или M4A; для исходного голосового используй .voice.");
+      return true;
+    }
     try {
-      await telegram(method, {
-        business_connection_id: businessConnectionId,
-        chat_id: message.chat.id,
-        [field]: media.fileId,
-        ...(source.caption ? { caption: String(source.caption).slice(0, 900) } : {}),
-      });
+      const method = command === "audio" ? "sendAudio" : "sendVoice";
+      const field = command === "audio" ? "audio" : "voice";
+      const caption = String(source.caption || "").slice(0, 1024);
+      const shouldUpload = command === "voice"
+        ? audioSource.kind !== "voice"
+        : audioSource.kind === "document";
+      if (!shouldUpload) {
+        await telegram(method, {
+          business_connection_id: businessConnectionId,
+          chat_id: message.chat.id,
+          [field]: audioSource.fileId,
+          ...(caption ? { caption } : {}),
+        });
+      } else {
+        const extension = String(audioSource.extension || audioSource.fileName.split(".").pop() || "").toLowerCase();
+        const allowed = command === "audio"
+          ? ["mp3", "m4a"].includes(extension)
+          : ["mp3", "m4a", "ogg", "oga"].includes(extension);
+        if (!allowed) {
+          throw new Error(command === "audio"
+            ? "Для музыкального аудио нужен файл MP3 или M4A."
+            : "Для голосового нужен OGG/Opus, MP3 или M4A.");
+        }
+        const fileInfo = await getTelegramFileInfo(audioSource.fileId);
+        if (!fileInfo?.file_path || Number(fileInfo.file_size || 0) > 50 * 1024 * 1024) {
+          throw new Error("Аудиофайл отсутствует или превышает лимит Telegram 50 МБ.");
+        }
+        const download = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${fileInfo.file_path}`, {
+          signal: AbortSignal.timeout(20000),
+        });
+        if (!download.ok) throw new Error("Не удалось скачать исходный аудиофайл из Telegram.");
+        const bytes = await download.arrayBuffer();
+        if (!bytes.byteLength || bytes.byteLength > 50 * 1024 * 1024) {
+          throw new Error("Аудиофайл пустой или превышает лимит Telegram 50 МБ.");
+        }
+        const mimeType = audioSource.mimeType || (extension === "m4a" ? "audio/mp4" : extension === "ogg" || extension === "oga" ? "audio/ogg" : "audio/mpeg");
+        const safeName = audioSource.fileName.replace(/[^\p{L}\p{N}._-]/gu, "_").slice(0, 120) || "flamex-audio." + extension;
+        const form = new FormData();
+        form.set("business_connection_id", businessConnectionId);
+        form.set("chat_id", String(message.chat.id));
+        form.set(field, new File([bytes], safeName, { type: mimeType }));
+        if (caption) form.set("caption", caption);
+        if (command === "audio") {
+          form.set("title", safeName.replace(/\.[^.]+$/, "").slice(0, 64));
+        }
+        const response = await fetch(`${API}/${method}`, {
+          method: "POST", body: form, signal: AbortSignal.timeout(30000),
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) {
+          throw new Error(String(result.description || "Telegram не принял аудиофайл."));
+        }
+      }
       await reply(command === "audio" ? "Отправлено как аудиотрек." : "Отправлено как голосовое сообщение.");
     } catch (error) {
-      await reply("Не удалось отправить медиа в этом формате: " + String((error as any)?.message || error).slice(0,180));
+      await reply("Не удалось отправить медиа в нужном формате: " + String((error as any)?.message || error).slice(0, 180));
     }
     return true;
   }
@@ -1487,12 +1557,11 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
   if (command === "font") {
     const input = text.slice(text.indexOf(rawCommand) + rawCommand.length).trim();
     if (!input) { await reply("Напиши текст после команды: .font Привет, мир!"); return true; }
-    const styles: Record<string, string> = {
-      "A":"𝔸","B":"𝔹","C":"ℂ","D":"𝔻","E":"𝔼","F":"𝔽","G":"𝔾","H":"ℍ","I":"𝕀","J":"𝕁","K":"𝕂","L":"𝕃","M":"𝕄","N":"ℕ","O":"𝕆","P":"ℙ","Q":"ℚ","R":"ℝ","S":"𝕊","T":"𝕋","U":"𝕌","V":"𝕍","W":"𝕎","X":"𝕏","Y":"𝕐","Z":"ℤ",
-      "a":"𝕒","b":"𝕓","c":"𝕔","d":"𝕕","e":"𝕖","f":"𝕗","g":"𝕘","h":"𝕙","i":"𝕚","j":"𝕛","k":"𝕜","l":"𝕝","m":"𝕞","n":"𝕟","o":"𝕠","p":"𝕡","q":"𝕢","r":"𝕣","s":"𝕤","t":"𝕥","u":"𝕦","v":"𝕧","w":"𝕨","x":"𝕩","y":"𝕪","z":"𝕫"
-    };
-    const converted = Array.from(input).map((char) => styles[char] || char).join("");
-    await reply(converted);
+    const converted = convertFlamexFont(input);
+    const formatted = /[А-Яа-яЁё]/.test(converted)
+      ? "<b>" + escapeHtml(converted) + "</b>"
+      : escapeHtml(converted);
+    await reply(formatted, "HTML");
     return true;
   }
 
@@ -2284,7 +2353,7 @@ ${tgEmoji("lock")} <b>Административные команды · тол�
       : "Исходное имя Telegram-профиля восстановлено.");
     return true;
   }
-  if (["mute","copyp","uncopyp","profile","qr","id","chatid","date","calc","upper","lower","reverse","count","wordcount","choose","roll"].includes(command)) {
+  if (["mute","monitor","stopmonitor","monitorlog","copyp","uncopyp","profile","qr","id","chatid","date","calc","upper","lower","reverse","count","wordcount","choose","roll"].includes(command)) {
     if (!businessConnectionId) { await reply("Эту команду нужно писать в личной переписке с собеседником."); return true; }
     const { data: chat, error: chatError } = await admin.from("flamexbot_business_chats")
       .select("id,telegram_chat_id,telegram_user_id,business_connection_id,username,first_name,last_name,photo_url")
