@@ -3760,6 +3760,11 @@ async function processTelegramUpdate(update: any) {
         // Access must be verified; fail closed and let Telegram retry later.
         return new Response("Temporary channel membership check failure", { status: 503 });
       }
+      if (!subscribed) {
+        const targetChat = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id ?? accessTelegramUserId;
+        try { await sendRequiredSubscriptionPrompt(targetChat); } catch (sendError) { console.warn("Could not send subscription prompt:", String((sendError as any)?.message ?? sendError)); }
+        return new Response("OK", { status: 200 });
+      }
       if (!registered) {
         const targetChat = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id ?? accessTelegramUserId;
         try { await sendMiniAppRegistrationPrompt(targetChat); } catch (sendError) { console.warn("Could not send registration prompt:", String((sendError as any)?.message ?? sendError)); }
