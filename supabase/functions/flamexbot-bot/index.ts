@@ -87,6 +87,7 @@ function deleteBusinessMessageBatched(connectionId: string, chatId: string, mess
   return promise;
 }
 async function isBusinessCommandProtected(targetTelegramId: string) {
+  if (!admin) return false;
   const cached = commandProtectionCache.get(targetTelegramId);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
   const { data, error } = await admin.from("profiles")
@@ -3053,7 +3054,7 @@ async function handleBusinessActionCallback(query: any) {
   }]] };
   const body = action === "mute"
     ? (enabled
-      ? `${tgEmoji("lock")} <b>Мут включён</b>\nАвтоматическое удаление сообщений отключено защитой FLAMEXBOT. Переписка остаётся на месте.`
+      ? `${tgEmoji("lock")} <b>Мут включён</b>\nНовые входящие сообщения в этом диалоге будут удаляться. Уже сохранённая переписка не затрагивается.`
       : `${tgEmoji("success")} <b>Размут выполнен</b>\nОграничение обработки сообщений снято.`)
     : (enabled
       ? `${tgEmoji("success")} <b>Антимут включён</b>\nЕсли Telegram сообщит об удалении сообщения владельца, FLAMEXBOT повторно отправит его. Сам FLAMEXBOT не удаляет сообщения.`
