@@ -22,6 +22,8 @@ const telegramBanCache = new Map<string, { value: any; expiresAt: number }>();
 const channelMembershipCache = new Map<string, { value: boolean; expiresAt: number }>();
 const registeredProfileCache = new Map<string, { value: boolean; expiresAt: number }>();
 const commandProtectionCache = new Map<string, { value: boolean; expiresAt: number }>();
+const businessConnectionCache = new Map<string, { value: any; expiresAt: number }>();
+const BUSINESS_CONNECTION_CACHE_TTL_MS = 3_000;
 // Tracks messages already removed by the ingress moderation fast path so the slower
 // archive/automation pass does not issue a duplicate delete request.
 const earlyMutedBusinessMessageKeys = new Set<string>();
@@ -554,6 +556,7 @@ async function ensureTelegramChatMenuButton(chatId: number | string) {
 
 async function saveBusinessConnection(connection: any) {
   if (!admin || !connection?.user?.id || !connection?.id) throw new Error("Business connection payload is incomplete or Supabase service is unavailable");
+  businessConnectionCache.delete(String(connection.id));
   const telegramUserId = String(connection.user.id);
   const { data: profile, error: profileError } = await admin.from("profiles")
     .select("id").eq("telegram_id", telegramUserId).maybeSingle();
@@ -820,18 +823,29 @@ async function archiveBusinessMedia(fileId: string, profileId: string, chatId: s
 
 async function ensureBusinessConnection(connectionId: string) {
   if (!admin || !connectionId) throw new Error("Business connection id is missing");
+  const now = Date.now();
+  const cached = businessConnectionCache.get(connectionId);
+  if (cached && cached.expiresAt > now) return cached.value;
   const selectConnection = () => admin.from("flamexbot_business_connections")
     .select("profile_id,telegram_user_id,connection_id,is_enabled,rights")
     .eq("connection_id", connectionId).maybeSingle();
   const { data: existing, error } = await selectConnection();
   if (error) throw error;
-  if (existing) return existing;
+  if (existing) {
+    businessConnectionCache.set(connectionId, { value: existing, expiresAt: now + BUSINESS_CONNECTION_CACHE_TTL_MS });
+    if (businessConnectionCache.size > 500) {
+      const oldest = businessConnectionCache.keys().next().value;
+      if (oldest !== undefined) businessConnectionCache.delete(oldest);
+    }
+    return existing;
+  }
   // Telegram may deliver business_message without a preceding business_connection update.
   // Resolve and persist it only for this first-message fallback.
   const connection = await telegram("getBusinessConnection", { business_connection_id: connectionId });
   await saveBusinessConnection(connection);
   const { data: saved, error: savedError } = await selectConnection();
   if (savedError) throw savedError;
+  if (saved) businessConnectionCache.set(connectionId, { value: saved, expiresAt: Date.now() + BUSINESS_CONNECTION_CACHE_TTL_MS });
   return saved;
 }
 function containsBusinessProfanity(value: string) {
