@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { convertFlamexFont, getAudioCommandSource, getStoryTileBounds } from "./media-command-logic.js";
+import { buildFlamexStickerSetTitle, convertFlamexFont, getAudioCommandSource, getFlamexStickerSetName, getStoryTileBounds } from "./media-command-logic.js";
 
 const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -15,6 +15,20 @@ const ALLOW_BUSINESS_MESSAGE_DELETION = true;
 // Full-conversation panic delete stays locked: destructive and outside the moderation rules.
 const ALLOW_PANIC_DELETION = false;
 const admin = SUPABASE_URL && SERVICE_ROLE_KEY ? createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { autoRefreshToken: false, persistSession: false } }) : null;
+
+// Small per-isolate caches remove repeated membership/profile lookups on rapid Business commands.
+// Negative authorization results use shorter TTLs so new subscriptions/registrations take effect quickly.
+const telegramBanCache = new Map<string, { value: any; expiresAt: number }>();
+const channelMembershipCache = new Map<string, { value: boolean; expiresAt: number }>();
+const registeredProfileCache = new Map<string, { value: boolean; expiresAt: number }>();
+function rememberCacheValue<T>(cache: Map<string, { value: T; expiresAt: number }>, key: string, value: T, ttlMs: number) {
+  cache.set(key, { value, expiresAt: Date.now() + ttlMs });
+  if (cache.size > 1000) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) cache.delete(oldestKey);
+  }
+  return value;
+}
 
 let telegramWebhookSecretCache: string | null = null;
 async function getTelegramWebhookSecret() {
@@ -40,14 +54,19 @@ function isFounderTarget(chatId: unknown, userId?: unknown) {
 
 async function getTelegramBan(telegramUserId: unknown) {
   if (!admin || telegramUserId == null) return null;
+  const key = String(telegramUserId);
+  const cached = telegramBanCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
   const { data, error } = await admin.from("profiles")
     .select("is_banned,ban_reason")
-    .eq("telegram_id", String(telegramUserId))
+    .eq("telegram_id", key)
     .maybeSingle();
   if (error) throw error;
-  return data?.is_banned ? {
+  const value = data?.is_banned ? {
     reason: data.ban_reason || "Этот аккаунт заблокирован администрацией FLAMEXBOT.",
   } : null;
+  rememberCacheValue(telegramBanCache, key, value, 10_000);
+  return value;
 }
 
 const answeredCallbackQueries = new Set<string>();
@@ -1352,12 +1371,17 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
         image.rotate(angle);
       }
       if (command === "sticker") {
-        const ownerId = Number(message.from?.id);
+        const owner = message.from ?? {};
+        const ownerId = Number(owner.id);
         if (!Number.isSafeInteger(ownerId) || ownerId <= 0) throw new Error("Не удалось определить владельца набора.");
-        const botInfo = await telegram("getMe", {});
-        const botUsername = String(botInfo?.username || "").replace(/[^a-zA-Z0-9_]/g, "");
-        if (!botUsername) throw new Error("Не удалось определить username бота.");
-        const setName = "flamex_" + ownerId + "_by_" + botUsername.toLowerCase();
+        const ownerUsername = String(owner.username ?? "").replace(/^@/, "").trim();
+        const ownerDisplayName = [owner.first_name, owner.last_name].filter(Boolean).join(" ").trim() || "Пользователь";
+        const setName = getFlamexStickerSetName(ownerId, "flamexgame");
+        const expectedTitle = buildFlamexStickerSetTitle({
+          username: ownerUsername,
+          first_name: owner.first_name,
+          last_name: owner.last_name,
+        });
         const side = Math.min(image.width, image.height);
         image.crop(Math.floor((image.width-side)/2), Math.floor((image.height-side)/2), side, side).resize(512, 512);
         let stickerBytes = new Uint8Array();
@@ -1368,26 +1392,78 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
         if (!stickerBytes.byteLength || stickerBytes.byteLength > 512 * 1024) {
           throw new Error("Не удалось уменьшить PNG до 512 КБ. Попробуй другое фото.");
         }
-        const stickerUpload = async (method: string) => {
+
+        const { data: registeredPack, error: registeredPackError } = await admin.from("flamexbot_sticker_packs")
+          .select("sticker_set_name,expected_title").eq("telegram_user_id", String(ownerId)).maybeSingle();
+        if (registeredPackError) throw registeredPackError;
+        if (registeredPack && registeredPack.sticker_set_name !== setName) {
+          throw new Error("Для этого аккаунта уже зарегистрирован другой стикер-пак. Обратись в поддержку FLAMEXBOT.");
+        }
+
+        const stickerUpload = async (method: "createNewStickerSet" | "addStickerToSet") => {
           const form = new FormData();
           form.set("user_id", String(ownerId));
           form.set("name", setName);
           form.set("sticker_file", new File([stickerBytes], "flamex-sticker.png", { type: "image/png" }));
           if (method === "createNewStickerSet") {
-            form.set("title", "FLAMEXBOT · " + ownerId);
+            form.set("title", expectedTitle);
             form.set("stickers", JSON.stringify([{ sticker: "attach://sticker_file", format: "static", emoji_list: ["✨"] }]));
           } else {
             form.set("sticker", JSON.stringify({ sticker: "attach://sticker_file", format: "static", emoji_list: ["✨"] }));
           }
-          const response = await fetch(`${API}/${method}`, { method: "POST", body: form, signal: AbortSignal.timeout(20000) });
-          return await response.json();
+          const response = await fetch(`${API}/${method}`, {
+            method: "POST", body: form, signal: AbortSignal.timeout(20000),
+          });
+          const result = await response.json();
+          if (!response.ok || !result.ok) {
+            throw new Error(String(result.description || `Telegram не выполнил ${method}.`));
+          }
+          return result.result;
         };
-        let stickerResult = await stickerUpload("createNewStickerSet");
-        if (!stickerResult.ok && /STICKERSET_INVALID|already exists|name is already occupied/i.test(String(stickerResult.description || ""))) {
-          stickerResult = await stickerUpload("addStickerToSet");
+
+        let existingSet = Boolean(registeredPack);
+        if (!existingSet) {
+          try {
+            await telegram("getStickerSet", { name: setName });
+            existingSet = true;
+          } catch (lookupError) {
+            const lookupMessage = String((lookupError as any)?.message ?? lookupError);
+            if (!/STICKERSET_INVALID|sticker.?set.*not found/i.test(lookupMessage)) throw lookupError;
+          }
         }
-        if (!stickerResult.ok) throw new Error(String(stickerResult.description || "Telegram не создал стикер."));
-        await reply("Стикер создан и добавлен в набор: https://t.me/addstickers/" + setName);
+
+        if (existingSet) {
+          await telegram("setStickerSetTitle", { name: setName, title: expectedTitle });
+          try {
+            await stickerUpload("addStickerToSet");
+          } catch (addError) {
+            const addMessage = String((addError as any)?.message ?? addError);
+            if (!/STICKERSET_INVALID|sticker.?set.*not found/i.test(addMessage)) throw addError;
+            await stickerUpload("createNewStickerSet");
+          }
+        } else {
+          await stickerUpload("createNewStickerSet");
+        }
+
+        const now = new Date().toISOString();
+        const { error: registryError } = await admin.from("flamexbot_sticker_packs").upsert({
+          telegram_user_id: String(ownerId),
+          owner_username: ownerUsername || null,
+          owner_display_name: ownerDisplayName,
+          sticker_set_name: setName,
+          expected_title: expectedTitle,
+          is_active: true,
+          last_checked_at: now,
+          last_error: null,
+          updated_at: now,
+        }, { onConflict: "telegram_user_id" });
+        if (registryError) {
+          console.error("Sticker pack registry update failed:", registryError.message);
+          await reply("Стикер создан, но не удалось включить автоматическую защиту названия. Обратись в поддержку FLAMEXBOT.");
+          return true;
+        }
+
+        await reply("Стикер добавлен в твой персональный набор: https://t.me/addstickers/" + setName);
         return true;
       }
       if (command === "stories") {
@@ -3529,17 +3605,27 @@ async function refreshBusinessConnectionByTelegramId(telegramUserId: string) {
   if (latestError) throw latestError;
   return latest ?? current;
 }
-async function isRequiredChannelMember(telegramUserId: string | number) {
+async function isRequiredChannelMember(telegramUserId: string | number, forceRefresh = false) {
   if (!telegramUserId || !/^\d+$/.test(String(telegramUserId))) return false;
+  const key = String(telegramUserId);
+  const cached = !forceRefresh ? channelMembershipCache.get(key) : null;
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
   const member = await telegram("getChatMember", { chat_id: "@flamexbot1", user_id: Number(telegramUserId) });
   const status = String(member?.status ?? "");
-  return ["creator", "administrator", "member"].includes(status) ||
+  const value = ["creator", "administrator", "member"].includes(status) ||
     (status === "restricted" && member?.is_member === true);
+  rememberCacheValue(channelMembershipCache, key, value, value ? 25_000 : 5_000);
+  return value;
 }
 async function hasRegisteredMiniAppProfile(telegramUserId: string | number) {
-  const { data, error } = await admin.from("profiles").select("id").eq("telegram_id", String(telegramUserId)).maybeSingle();
+  const key = String(telegramUserId);
+  const cached = registeredProfileCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  const { data, error } = await admin.from("profiles").select("id").eq("telegram_id", key).maybeSingle();
   if (error) throw error;
-  return Boolean(data?.id);
+  const value = Boolean(data?.id);
+  rememberCacheValue(registeredProfileCache, key, value, value ? 25_000 : 5_000);
+  return value;
 }
 async function sendMiniAppRegistrationPrompt(chatId: number | string) {
   await sendRichTelegramMessage(chatId, "✅ Подписка подтверждена. Для доступа к функциям FLAMEXBOT сначала создай аккаунт в Mini App.", "HTML", {
@@ -3574,11 +3660,7 @@ async function processTelegramUpdate(update: any) {
     const earlyText = typeof earlyBusinessMessage?.text === "string" ? earlyBusinessMessage.text.trim() : "";
     const earlyCommand = /^[./][a-z]/i.test(earlyText);
     if (earlyBusinessMessage?.chat?.type === "private" && earlyCommand && earlyBusinessMessage.from?.id != null) {
-      await ensureBusinessConnection(earlyBusinessMessage.business_connection_id);
-      const { data: earlyConnection, error: earlyConnectionError } = await admin.from("flamexbot_business_connections")
-        .select("profile_id,telegram_user_id,connection_id,is_enabled,rights")
-        .eq("connection_id", earlyBusinessMessage.business_connection_id).maybeSingle();
-      if (earlyConnectionError) throw earlyConnectionError;
+      const earlyConnection = await ensureBusinessConnection(earlyBusinessMessage.business_connection_id);
       const earlySenderIsOwner = String(earlyBusinessMessage.from.id) === String(earlyConnection?.telegram_user_id ?? "");
       if (earlySenderIsOwner && earlyConnection?.is_enabled) {
         const earlyOwnerId = String(earlyConnection.telegram_user_id);
