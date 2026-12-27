@@ -42,8 +42,8 @@ test("sticker command registers per-user packs and restores the title on schedul
   assert.match(botSource, /FLAMEXBOT_STICKER_PACK_MAINTENANCE/);
 });
 
-test("Russian aliases enter the Business fast path instead of being archived as normal messages", () => {
-  assert.match(botSource, /const earlyCommand = \/\^\[\.\/\]\[a-zа-яё0-9\]/);
-  assert.match(botSource, /const earlyArchiveIsCommand = \/\^\[\.\/\]\[a-zа-яё0-9\]/);
-  assert.match(botSource, /hasCommandPrefix = typeof update\.business_message\.text === "string" &&\s*\/\^\[\.\/\]\[a-zа-яё0-9\]/);
+test("Russian aliases use one shared command classifier across Business dispatch and archiving", () => {
+  assert.match(botSource, /const earlyCommand = isBusinessCommandText\(earlyText\)/);
+  assert.match(botSource, /const earlyArchiveIsCommand = isBusinessCommandText\(earlyArchiveText\)/);
+  assert.match(botSource, /hasCommandPrefix = typeof update\.business_message\.text === "string" &&\s*isBusinessCommandText\(update\.business_message\.text\)/);
 });
