@@ -3756,7 +3756,7 @@ async function processTelegramUpdate(update: any) {
           hasRegisteredMiniAppProfile(accessTelegramUserId),
         ]);
       } catch (accessError) {
-        console.error("Required channel / Mini App access check failed:", String((accessError as any)?.message ?? accessError));
+        console.error("Required channel membership check failed:", String((accessError as any)?.message ?? accessError));
         // Access must be verified; fail closed and let Telegram retry later.
         return new Response("Temporary access check failure", { status: 503 });
       }
