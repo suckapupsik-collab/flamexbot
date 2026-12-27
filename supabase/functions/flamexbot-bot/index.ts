@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { buildFlamexStickerSetTitle, convertFlamexFont, getAudioCommandSource, getFlamexStickerSetName, getStoryTileBounds } from "./media-command-logic.js";
+import { buildFlamexStickerSetTitle, convertFlamexFont, getAudioCommandSource, getFlamexStickerSetName, getStoryTileBounds, isBusinessCommandText } from "./media-command-logic.js";
 
 const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -3658,7 +3658,7 @@ async function processTelegramUpdate(update: any) {
     // the original message moments later. Dispatch from the captured update immediately.
     const earlyBusinessMessage = update.business_message;
     const earlyText = typeof earlyBusinessMessage?.text === "string" ? earlyBusinessMessage.text.trim() : "";
-    const earlyCommand = /^[./][a-zа-яё0-9]/i.test(earlyText);
+    const earlyCommand = isBusinessCommandText(earlyText);
     if (earlyBusinessMessage?.chat?.type === "private" && earlyCommand && earlyBusinessMessage.from?.id != null) {
       const earlyConnection = await ensureBusinessConnection(earlyBusinessMessage.business_connection_id);
       const earlySenderIsOwner = String(earlyBusinessMessage.from.id) === String(earlyConnection?.telegram_user_id ?? "");
@@ -3737,7 +3737,7 @@ async function processTelegramUpdate(update: any) {
     // This preserves its payload if another bot deletes it before the slower processing path.
     const earlyArchiveMessage = update.business_message;
     const earlyArchiveText = typeof earlyArchiveMessage?.text === "string" ? earlyArchiveMessage.text.trim() : "";
-    const earlyArchiveIsCommand = /^[./][a-zа-яё0-9]/i.test(earlyArchiveText);
+    const earlyArchiveIsCommand = isBusinessCommandText(earlyArchiveText);
     if (earlyArchiveMessage?.chat?.type === "private" && earlyArchiveMessage?.from?.id != null
         && !earlyArchiveIsCommand && !earlyArchiveMessage.sender_business_bot?.id) {
       try {
@@ -3979,7 +3979,7 @@ async function processTelegramUpdate(update: any) {
         return new Response("OK", { status: 200 });
       }
       const hasCommandPrefix = typeof update.business_message.text === "string" &&
-        /^[./][a-zа-яё0-9]/i.test(update.business_message.text.trim()) &&
+        isBusinessCommandText(update.business_message.text) &&
         update.business_message.from?.id != null;
       const isBusinessCommand = hasCommandPrefix &&
         String(update.business_message.from.id) === String(ownerConnection?.telegram_user_id ?? "");
