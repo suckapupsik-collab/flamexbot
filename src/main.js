@@ -2702,8 +2702,10 @@ async function renderStickerPack(host) {
           webApp.HapticFeedback?.impactOccurred?.('light');
           webApp.openInvoice(invoice.invoice_url, status => {
             if (status === 'paid') {
-              toast('Оплата прошла. Подпись удалена.');
+              toast('Telegram подтвердил оплату. Обновляю статус покупки…');
               load();
+              window.setTimeout(() => { if (host.isConnected) load(); }, 1500);
+              window.setTimeout(() => { if (host.isConnected) load(); }, 4000);
             } else if (status === 'cancelled') {
               toast('Оплата отменена');
               button.disabled = false; button.textContent = 'Убрать · 30 ⭐';
