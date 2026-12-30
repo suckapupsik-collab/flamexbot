@@ -4336,6 +4336,18 @@ async function answerFlamexInlineQuery(query: any) {
           [[{ text: "Открыть Sticker Studio", url: miniAppUrl + "stickers" }]],
         ),
         buildFlamexInlineArticle(
+          "flamex_create_sticker", "🎨 Создать стикер",
+          "Загрузи изображение в Sticker Studio и создай свой набор.",
+          "<b>Создание стикера</b>\nОткрой Sticker Studio, выбери изображение и создай новый набор или добавь стикер в существующий.",
+          [[{ text: "Создать стикер", url: miniAppUrl + "stickers" }]],
+        ),
+        buildFlamexInlineArticle(
+          "flamex_settings", "⚙️ Настройки аккаунта",
+          "Профиль, тема, приватность и параметры.",
+          "<b>Настройки FLAMEXBOT</b>\nУправляй профилем, внешним видом и настройками аккаунта.",
+          [[{ text: "Открыть настройки", url: miniAppUrl + "profile" }]],
+        ),
+        buildFlamexInlineArticle(
           "flamex_open_app", "⚙️ Открыть FLAMEXBOT",
           "Профиль, настройки, команды и техподдержка.",
           "<b>FLAMEXBOT</b>\nОткрой Mini App для управления аккаунтом и функциями.",
