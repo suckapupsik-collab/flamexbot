@@ -15,13 +15,118 @@ const supabase = SUPABASE_URL && SUPABASE_KEY && !SUPABASE_KEY.startsWith('YOUR_
   ? createClient(SUPABASE_URL, SUPABASE_KEY)
   : null;
 
-const state = { access: null, session: null, profile: null, profileBadges: [], subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
+const state = { access: null, session: null, profile: null, profileBadges: [], subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
 const app = document.querySelector('#app');
 const esc = (v = '') => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials = name => (name || 'F').trim().slice(0, 1).toUpperCase();
 let toastTimer = null;
 const toast = message => { const el = document.querySelector('.toast'); if (!el) return; clearTimeout(toastTimer); el.textContent = String(message || ''); el.classList.toggle('show', Boolean(message)); if (!message) return; toastTimer = setTimeout(() => { el.classList.remove('show'); el.textContent = ''; }, 3000); };
 const applyTheme = theme => { document.documentElement.dataset.theme = ['orange','blue','green','red','violet'].includes(theme) ? theme : 'orange'; };
+
+function stopNewYearSnow() {
+  if (state.newYearSnowFrame) cancelAnimationFrame(state.newYearSnowFrame);
+  state.newYearSnowFrame = null;
+  state.newYearSnowCanvas?.remove();
+  state.newYearSnowCanvas = null;
+  document.documentElement.classList.remove('new-year-active');
+}
+function startNewYearSnow() {
+  if (state.newYearSnowCanvas || !state.newYearEvent?.active) return;
+  const canvas = document.createElement('canvas');
+  canvas.id = 'flamex-new-year-snow';
+  canvas.setAttribute('aria-hidden', 'true');
+  Object.assign(canvas.style, {
+    position: 'fixed', inset: '0', width: '100%', height: '100%',
+    pointerEvents: 'none', zIndex: '899', opacity: '0.68',
+  });
+  document.body.appendChild(canvas);
+  state.newYearSnowCanvas = canvas;
+  const context = canvas.getContext('2d', { alpha: true });
+  if (!context) { canvas.remove(); state.newYearSnowCanvas = null; return; }
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  const cores = Number(navigator.hardwareConcurrency || 4);
+  const memory = Number(navigator.deviceMemory || 4);
+  const lowPower = cores <= 4 || memory <= 4 || window.innerWidth < 430;
+  const count = reducedMotion ? 18 : (lowPower ? 22 : 46);
+  let width = 0, height = 0;
+  const flakes = [];
+  const resize = () => {
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+    width = Math.max(1, window.innerWidth);
+    height = Math.max(1, window.innerHeight);
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  };
+  const makeFlake = (initial = false) => ({
+    x: Math.random() * width,
+    y: initial ? Math.random() * height : -8 - Math.random() * 30,
+    radius: 0.7 + Math.random() * (lowPower ? 1.7 : 2.4),
+    speed: 0.35 + Math.random() * (lowPower ? 0.9 : 1.55),
+    drift: (Math.random() - 0.5) * 0.65,
+    phase: Math.random() * Math.PI * 2,
+    alpha: 0.25 + Math.random() * 0.55,
+  });
+  resize();
+  for (let i = 0; i < count; i++) flakes.push(makeFlake(true));
+  const draw = () => {
+    if (!canvas.isConnected || !state.newYearEvent?.active) { stopNewYearSnow(); return; }
+    context.clearRect(0, 0, width, height);
+    for (const flake of flakes) {
+      context.beginPath();
+      context.fillStyle = 'rgba(238,247,255,' + flake.alpha + ')';
+      context.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+      context.fill();
+      if (!reducedMotion) {
+        flake.y += flake.speed;
+        flake.x += flake.drift + Math.sin(flake.phase + flake.y / 70) * 0.22;
+        if (flake.y > height + 10) Object.assign(flake, makeFlake(false));
+        if (flake.x < -10) flake.x = width + 10;
+        if (flake.x > width + 10) flake.x = -10;
+      }
+    }
+    if (!reducedMotion) state.newYearSnowFrame = requestAnimationFrame(draw);
+  };
+  window.addEventListener('resize', resize, { passive: true });
+  draw();
+}
+function applyNewYearEventUI() {
+  const active = state.newYearEvent?.active === true;
+  document.documentElement.classList.toggle('new-year-active', active);
+  const banner = document.querySelector('#new-year-event-banner');
+  if (banner) {
+    banner.hidden = !active;
+    banner.innerHTML = active
+      ? '<div class="new-year-banner-mark" aria-hidden="true">❄</div><div><b>С Новым 2027 годом! 🎄</b><p>Команда FLAMEXBOT поздравляет тебя с Новым годом! Желаем удачи, новых достижений и отличного настроения!</p><small>NEW YEAR EVENT · 31.12.2026 — 03.01.2027</small></div><span class="new-year-banner-spark" aria-hidden="true">✦</span>'
+      : '';
+  }
+  if (active) startNewYearSnow();
+  else stopNewYearSnow();
+}
+async function refreshNewYearEventStatus() {
+  if (!supabase) return;
+  const { data, error } = await supabase.rpc('flamexbot_new_year_event_status');
+  if (error) {
+    console.warn('New Year event status:', error.message);
+    return;
+  }
+  state.newYearEvent = data || { active: false };
+  applyNewYearEventUI();
+}
+function startNewYearEventStatusPolling() {
+  if (state.newYearTimer) clearInterval(state.newYearTimer);
+  refreshNewYearEventStatus();
+  state.newYearTimer = setInterval(refreshNewYearEventStatus, 60_000);
+}
+function getTelegramGroupContext(initData) {
+  if (!initData) return null;
+  const params = new URLSearchParams(initData);
+  const chatType = params.get('chat_type');
+  const chatInstance = params.get('chat_instance');
+  if (!['group', 'supergroup'].includes(chatType || '') || !/^[0-9]{1,128}$/.test(chatInstance || '')) return null;
+  return { chatType, chatInstance };
+}
+
 const renderRightsChips = rightsChips;
 const avatarHue = name => { let h=0; for(const c of String(name||'F')) h=(h*31+c.charCodeAt(0))%360; return h; };
 const avatarFallback = (name,size='') => `<span class="avatar avatar-fallback ${size}" style="--ah:${avatarHue(name)}" aria-label="Аватар пользователя">${esc((name||'F').trim().slice(0,1).toUpperCase())}</span>`;
@@ -273,7 +378,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
   }
 }
 const PAGE_LABELS = {
-  home:'Обзор', support:'Техподдержка', sticker_pack:'Стикер пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
+  home:'Обзор', support:'Техподдержка', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
   missions:'Ежедневные задания', wallet:'Баланс', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
   stats:'Статистика', commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
 };
@@ -326,6 +431,7 @@ function closeProfileMenu() {
   if(trigger)trigger.setAttribute('aria-expanded','false');
 }
 function navigateTo(page) {
+  if(page==='group_stickers'&&!state.groupStickerContext){toast('Открой FLAMEXBOT по ссылке из нужной группы Telegram.');return;}
   if(!PAGE_LABELS[page] || (['users','admin','banners','inbox','support'].includes(page)&&!state.isAdmin) || (['season_admin','season_events_admin','promo_admin','wheel_admin','payments_admin'].includes(page)&&!isFounderProfile()))return;
   if(state.page==='messages'&&page!=='messages'){
     if(state.businessChatChannel){supabase.removeChannel(state.businessChatChannel);state.businessChatChannel=null;}
@@ -354,6 +460,7 @@ function renderApp() {
     ['home','⌂','Обзор','Главная'],
     ['messages','✉','Переписки','Telegram Business'],
     ['sticker_pack','✧','Стикер пак','Настройка персональных стикеров'],
+    ...(state.groupStickerContext?[['group_stickers','👥','Групповой пак','Совместный набор текущего чата']]:[]),
     ['friends','👥','Друзья','Заявки и совместные огоньки'],
     ['streaks','🔥','Огоньки','Общие серии'],
     ['missions','⚡','Ежедневные задания','Новые задания каждый день'],
@@ -392,6 +499,7 @@ function renderApp() {
             </div>
           </div>
         </header>
+        <section id="new-year-event-banner" class="new-year-event-banner" hidden></section>
         <section class="page-content page-view" id="page-content"></section>
       </main>
     </div>
@@ -416,6 +524,7 @@ function renderApp() {
     document.addEventListener('keydown',event=>{if(event.key==='Escape')closeProfileMenu();});
     state.menuListenersBound=true;
   }
+  applyNewYearEventUI();
   loadPage();
   if(state.profileClockTimer)clearInterval(state.profileClockTimer);
   state.profileClockTimer=setInterval(()=>{if(state.profile?.show_profile_time!==false)updateHeaderProfile();},60000);
@@ -3582,6 +3691,10 @@ async function clearUserScopedState() {
   state.streaks=[];
   state.businessChats=[];
   state.activeBusinessChat=null;
+  state.groupStickerContext=null;
+  for (const url of state.groupStickerPreviewUrls.values()) URL.revokeObjectURL(url);
+  state.groupStickerPreviewUrls.clear();
+  state.page='home';
   state.businessMessages=[];
   state.businessMessagesHasMore=false;
   state.businessMessagesLoadingOlder=false;
@@ -3623,8 +3736,19 @@ async function boot(session) {
     renderAuth({ registration: access.registered !== true });
     return;
   }
-  if(nextUserId===currentUserId&&document.querySelector('.app-layout'))return;
-  const telegramInitData = window.Telegram?.WebApp?.initData;
+  const telegramInitData = window.Telegram?.WebApp?.initData || '';
+  state.groupStickerContext = getTelegramGroupContext(telegramInitData);
+  const telegramInitParams = telegramInitData ? new URLSearchParams(telegramInitData) : new URLSearchParams();
+  const startParam = telegramInitParams.get('start_param') || new URLSearchParams(window.location.search).get('tgWebAppStartParam') || '';
+  if (startParam === 'group_stickers' && state.groupStickerContext) state.page = 'group_stickers';
+  else if (startParam === 'stickers') state.page = 'sticker_pack';
+  else if (startParam === 'support') state.page = 'support';
+  else if (startParam === 'profile') state.page = 'profile';
+  if(nextUserId===currentUserId&&document.querySelector('.app-layout')) {
+    if (state.page === 'group_stickers' && state.groupStickerContext) navigateTo('group_stickers');
+    else if (startParam === 'stickers' || startParam === 'support' || startParam === 'profile') navigateTo(state.page);
+    return;
+  }
   if (telegramInitData && session?.access_token) {
     const { error: profileSyncError } = await supabase.functions.invoke('flamexbot-profile-sync', {
       body: { initData: telegramInitData },
@@ -3671,6 +3795,7 @@ async function boot(session) {
   applyTheme(state.profile.theme);
   state.isAdmin=!adminResult.error&&adminResult.data===true;
   renderApp();
+  startNewYearEventStatusPolling();
   Promise.all([
     supabase.rpc('sync_flamexbot_achievements').then(({error})=>{if(error)console.warn('Achievement sync:',error.message);}),
     startPresence(session),startNotificationRealtime(session),startModerationRealtime(session)
