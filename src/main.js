@@ -2428,6 +2428,8 @@ async function renderCommands(host) {
     {syntax:'.location широта долгота',title:'Отправить геопозицию',description:'Отправляет точку на карте по указанным координатам.',access:'free',group:'Telegram'},
     {syntax:'.venue широта долгота | место | адрес',title:'Карточка места',description:'Отправляет место с названием, адресом и точкой на карте.',access:'free',group:'Telegram'},
     {syntax:'.contact телефон | имя | фамилия',title:'Отправить контакт',description:'Формирует и отправляет контакт по указанным данным.',access:'free',group:'Telegram'},
+    {syntax:'.pin',title:'Закрепить сообщение',description:'Ответь командой на сообщение, чтобы закрепить его в подключённом Business-чате.',access:'free',group:'Telegram'},
+    {syntax:'.unpin',title:'Открепить сообщение',description:'Ответь командой на закреплённое сообщение, чтобы убрать закрепление.',access:'free',group:'Telegram'},
     {syntax:'.calc выражение',title:'Калькулятор',description:'Считает выражения со скобками и операциями +, −, ×, ÷, %.',access:'free',group:'Утилиты'},
     {syntax:'.upper текст',title:'В верхний регистр',description:'Преобразует текст в заглавные буквы.',access:'free',group:'Работа с текстом'},
     {syntax:'.lower текст',title:'В нижний регистр',description:'Преобразует текст в строчные буквы.',access:'free',group:'Работа с текстом'},
