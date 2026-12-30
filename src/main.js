@@ -3106,6 +3106,11 @@ async function renderUserSupport(host) {
   const priorityLabels={normal:'Обычный',high:'Высокий'};
   const renderMessages=messages=>(messages||[]).map(msg=>'<article class="support-message '+(msg.direction==='outgoing'?'outgoing':'incoming')+'"><p>'+esc(msg.content||'')+'</p><time>'+formatMskDateTime(msg.created_at,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</time></article>').join('')||'<div class="empty-state">Сообщений пока нет.</div>';
   const createTicketForm=(chat,messages)=>{
+    const previousSubject=thread.querySelector('input[name="subject"]')?.value||'';
+    const previousDescription=thread.querySelector('textarea[name="description"]')?.value||'';
+    const previousCategory=thread.querySelector('select[name="category"]')?.value||'other';
+    const previousPriority=thread.querySelector('select[name="priority"]')?.value||'normal';
+    const focusedName=document.activeElement?.getAttribute?.('name')||'';
     const history=chat?'<div class="support-closed-ticket"><div><b>'+esc(chat.subject||'Предыдущее обращение')+'</b><small>Предыдущий тикет закрыт · '+esc(categoryLabels[chat.category]||'Другое')+'</small></div><div class="support-message-list">'+renderMessages(messages)+'</div></div>':'';
     thread.innerHTML='<div class="support-ticket-intro"><span class="support-ticket-icon">＋</span><div><h2>Новое обращение</h2><p>Заполни короткую анкету. Чем точнее описание, тем быстрее команда сможет разобраться.</p></div></div>'+history+
       '<form class="support-ticket-form" id="support-ticket-form">'+
@@ -3114,6 +3119,16 @@ async function renderUserSupport(host) {
       '<label>Приоритет<select name="priority"><option value="normal" selected>Обычный</option><option value="high">Высокий</option></select></label></div>'+
       '<label>Подробное описание<textarea name="description" rows="6" minlength="20" maxlength="4000" placeholder="Что произошло? Что ты уже пробовал сделать? Укажи шаги, после которых появляется проблема." required></textarea><small>От 20 до 4000 символов. Не отправляй пароли, коды входа и токены.</small></label>'+
       '<button class="primary" type="submit">Создать обращение ↗</button></form>';
+    const subjectInput=thread.querySelector('input[name="subject"]');
+    const descriptionInput=thread.querySelector('textarea[name="description"]');
+    const categoryInput=thread.querySelector('select[name="category"]');
+    const priorityInput=thread.querySelector('select[name="priority"]');
+    if(subjectInput)subjectInput.value=previousSubject;
+    if(descriptionInput)descriptionInput.value=previousDescription;
+    if(categoryInput)categoryInput.value=previousCategory;
+    if(priorityInput)priorityInput.value=previousPriority;
+    const restoreFocus=thread.querySelector('[name="'+focusedName+'"]');
+    if(focusedName&&restoreFocus)restoreFocus.focus({preventScroll:true});
     thread.querySelector('#support-ticket-form')?.addEventListener('submit',async event=>{
       event.preventDefault();
       const form=event.currentTarget;
