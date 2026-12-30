@@ -62,7 +62,7 @@ Deno.serve(async (req: Request) => {
     });
     const settingsResult = await settingsResponse.json();
     if (!settingsResponse.ok || !settingsResult.ok) {
-      throw new Error(settingsResult.description ?? "Could not enable Telegram inline mode");
+      throw new Error(settingsResult.description ?? "Could not enable Telegram Guest Mode and Inline Mode");
     }
 
     const [currentBotInfoResponse, currentWebhookResponse] = await Promise.all([
@@ -73,6 +73,9 @@ Deno.serve(async (req: Request) => {
     const currentWebhookInfo = await currentWebhookResponse.json();
     if (!currentBotInfoResponse.ok || !currentBotInfo?.ok) {
       throw new Error(currentBotInfo?.description ?? "Could not verify bot settings before webhook setup");
+    }
+    if (!currentWebhookResponse.ok || !currentWebhookInfo?.ok) {
+      throw new Error(currentWebhookInfo?.description ?? "Could not inspect current webhook subscriptions; refusing to replace them blindly");
     }
     const requiredUpdates = [
       "message", "inline_query", "guest_message", "callback_query",
