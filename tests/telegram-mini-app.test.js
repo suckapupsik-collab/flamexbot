@@ -23,7 +23,7 @@ test("viewport, safe-area and theme changes are tracked using Telegram WebApp ev
   assert.match(main, /viewportStableHeight/);
   assert.match(main, /contentSafeAreaInset/);
   assert.match(main, /themeParams/);
-  assert.match(main, /data\.telegramScheme/);
+  assert.match(main, /root\.dataset\.telegramScheme/);
 });
 
 test("Mini App opts into edge-to-edge viewport and CSS reads stable Telegram viewport height", () => {
