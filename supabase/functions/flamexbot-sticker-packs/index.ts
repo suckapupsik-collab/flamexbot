@@ -359,23 +359,46 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "preview") {
-      const set = await telegram("getStickerSet", { name: registry.sticker_set_name });
       const fileId = String(body?.file_id ?? "");
-      const sticker = (set.stickers ?? []).find((item: any) => item.file_id === fileId);
-      if (!sticker || !fileId) return json({ error: "Стикер не найден в выбранном наборе." }, 404);
-      // TGS/WEBM files cannot be rendered by an HTML image element. Telegram supplies a WEBP/JPG thumbnail for these formats.
-      const previewFileId = (sticker.is_animated || sticker.is_video)
-        ? String(sticker.thumbnail?.file_id ?? "")
-        : fileId;
-      if (!previewFileId) return json({ error: "Telegram не предоставил миниатюру этого анимированного стикера." }, 404);
-      const file = await telegram("getFile", { file_id: previewFileId });
-      if (!file?.file_path || Number(file.file_size || 0) > 5 * 1024 * 1024) return json({ error: "Файл превью стикера недоступен или слишком большой." }, 413);
-      const response = await fetch("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + file.file_path, { signal: AbortSignal.timeout(15000) });
-      if (!response.ok) return json({ error: "Не удалось получить изображение из Telegram." }, 502);
+      const fileUniqueId = String(body?.file_unique_id ?? "");
+      if (!fileId && !fileUniqueId) return json({ error: "Не передан идентификатор стикера." }, 400);
+      const set = await telegram("getStickerSet", { name: registry.sticker_set_name });
+      const sticker = (set.stickers ?? []).find((item: any) =>
+        (fileUniqueId && item.file_unique_id === fileUniqueId) || (fileId && item.file_id === fileId)
+      );
+      if (!sticker) {
+        console.warn("FLAMEXBOT_STICKER_PREVIEW_NOT_IN_SET", JSON.stringify({
+          pack_id: registry.id,
+          set_name: registry.sticker_set_name,
+          has_file_id: Boolean(fileId),
+          has_file_unique_id: Boolean(fileUniqueId),
+        }));
+        return json({ error: "Стикер больше не входит в этот набор. Обнови список стикеров." }, 404);
+      }
+
+      // Serve original Telegram media: WEBP as image, TGS as Lottie data, WEBM as video.
+      const currentFileId = String(sticker.file_id ?? "");
+      if (!currentFileId) return json({ error: "Telegram не вернул file_id стикера." }, 502);
+      const file = await telegram("getFile", { file_id: currentFileId });
+      if (!file?.file_path || Number(file.file_size || 0) > 20 * 1024 * 1024) {
+        return json({ error: "Файл стикера недоступен или превышает лимит Telegram." }, 413);
+      }
+      const response = await fetch("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + file.file_path, {
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!response.ok) return json({ error: "Telegram не смог отдать файл стикера. Повтори загрузку." }, 502);
+
+      const path = String(file.file_path).toLowerCase();
+      const contentType = sticker.is_video ? "video/webm"
+        : sticker.is_animated ? "application/x-tgsticker"
+        : safeMime(response, file.file_path);
       const headers = new Headers(cors);
-      headers.set("Content-Type", safeMime(response, file.file_path));
+      headers.set("Content-Type", contentType);
       headers.set("Cache-Control", "private, max-age=300");
-      headers.set("Content-Disposition", "inline; filename=flamex-sticker");
+      headers.set("Content-Disposition", "inline; filename=flamex-sticker-" + (path.endsWith(".webm") ? "sticker.webm" : path.endsWith(".tgs") ? "sticker.tgs" : "sticker.webp"));
+      headers.set("X-Content-Type-Options", "nosniff");
+      headers.set("X-FLAMEX-Sticker-Format", sticker.is_video ? "video" : sticker.is_animated ? "animated" : "static");
+      headers.set("Vary", "Authorization, Origin");
       return new Response(response.body, { status: 200, headers });
     }
 
