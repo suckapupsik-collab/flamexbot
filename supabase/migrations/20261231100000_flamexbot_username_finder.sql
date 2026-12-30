@@ -119,6 +119,7 @@ declare
   current_count integer;
 begin
   if tg_op = 'INSERT' then
+    perform pg_advisory_xact_lock(hashtext(new.user_id::text));
     select count(*) into current_count
     from public.flamexbot_username_watches
     where user_id = new.user_id;
