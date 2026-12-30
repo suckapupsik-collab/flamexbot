@@ -509,12 +509,14 @@ Deno.serve(async (req: Request) => {
         .eq("workspace_id", workspace.id).eq("sticker_file_unique_id", fileUniqueId);
       if (deleteError) throw deleteError;
       const refreshed = await telegram("getStickerSet", { name: workspace.sticker_set_name });
-      const currentIds = new Set((refreshed.stickers ?? []).map((item: any) => item.file_unique_id));
+      const currentPosition = new Map((refreshed.stickers ?? []).map((item: any, index: number) => [item.file_unique_id, index]));
       const { data: remaining, error: remainingError } = await admin.from("flamexbot_group_sticker_files")
         .select("id,sticker_file_unique_id").eq("workspace_id", workspace.id);
       if (remainingError) throw remainingError;
-      await Promise.all((remaining ?? []).map((item: any, index: number) =>
-        admin.from("flamexbot_group_sticker_files").update({ position: index }).eq("id", item.id)));
+      await Promise.all((remaining ?? []).map((item: any) => {
+        const position = currentPosition.get(item.sticker_file_unique_id);
+        return admin.from("flamexbot_group_sticker_files").update({ position: Number(position ?? 0) }).eq("id", item.id);
+      }));
       const now = new Date().toISOString();
       await admin.from("flamexbot_group_sticker_workspaces").update({
         revision: Number(workspace.revision || 0) + 1,
@@ -582,7 +584,9 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "rename_pack") {
-      if (!isPackManager || !workspace.sticker_set_name) return json({ error: "Переименовывать стикер-пак может его владелец, создатель или редактор." }, 403);
+      if ((!isWorkspaceCreator && !isPackOwner) || !workspace.sticker_set_name) {
+        return json({ error: "Переименовывать стикер-пак может только создатель пространства или владелец пака." }, 403);
+      }
       const title = normalizePackTitle(body?.title);
       await telegram("setStickerSetTitle", { name: workspace.sticker_set_name, title });
       const { error: renameError } = await admin.from("flamexbot_group_sticker_workspaces").update({
