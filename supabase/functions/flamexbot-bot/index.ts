@@ -2239,9 +2239,114 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
   }
 
   if (command === "dice" || command === "кубик") {
-    const frames = ["⚀","⚁","⚂","⚃","⚄","⚅"];
-    const result = Math.floor(Math.random()*6)+1;
-    await reply(tgEmoji("success")+" <b>FLAMEXBOT · бросок кубика</b>\\n\\nВыпало: <b>"+frames[result-1]+" · "+result+"</b>","HTML");
+    const allowedDice = ["🎲", "🎯", "🏀", "⚽", "🎳", "🎰"];
+    const diceEmoji = allowedDice.includes(String(args[0] || "")) ? String(args[0]) : "🎲";
+    try {
+      await telegram("sendDice", {
+        business_connection_id: businessConnectionId,
+        chat_id: message.chat.id,
+        emoji: diceEmoji,
+      });
+    } catch (error) {
+      await reply("Telegram не смог отправить анимированный кубик: " + String((error as any)?.message || error));
+    }
+    return true;
+  }
+
+  if (command === "poll") {
+    const parts = args.join(" ").split("|").map((part) => part.trim());
+    const question = parts.shift() || "";
+    const options = parts.filter(Boolean);
+    if (question.length < 1 || question.length > 300 || options.length < 2 || options.length > 12 ||
+        options.some((option) => Array.from(option).length > 100)) {
+      await reply("Формат: .poll Вопрос | Вариант 1 | Вариант 2. Вопрос — до 300 символов, вариантов — от 2 до 12.");
+      return true;
+    }
+    try {
+      await telegram("sendPoll", {
+        business_connection_id: businessConnectionId,
+        chat_id: message.chat.id,
+        question,
+        options: options.map((option) => ({ text: option })),
+        is_anonymous: true,
+        type: "regular",
+        allows_multiple_answers: false,
+        allows_revoting: true,
+      });
+    } catch (error) {
+      await reply("Не удалось создать опрос: " + String((error as any)?.message || error));
+    }
+    return true;
+  }
+
+  if (command === "checklist") {
+    const parts = args.join(" ").split("|").map((part) => part.trim());
+    const title = parts.shift() || "";
+    const tasks = parts.filter(Boolean);
+    if (title.length < 1 || Array.from(title).length > 255 || tasks.length < 1 || tasks.length > 30 ||
+        tasks.some((task) => Array.from(task).length > 100)) {
+      await reply("Формат: .checklist Покупки | Хлеб | Молоко | Яйца. Название — до 255 символов, задач — от 1 до 30.");
+      return true;
+    }
+    try {
+      await telegram("sendChecklist", {
+        business_connection_id: businessConnectionId,
+        chat_id: message.chat.id,
+        checklist: {
+          title,
+          tasks: tasks.map((text, index) => ({ id: index + 1, text })),
+          others_can_add_tasks: false,
+          others_can_mark_tasks_as_done: true,
+        },
+      });
+    } catch (error) {
+      await reply("Не удалось отправить список дел: " + String((error as any)?.message || error));
+    }
+    return true;
+  }
+
+  if (command === "location") {
+    const latitude = Number(args[0]);
+    const longitude = Number(args[1]);
+    if (args.length !== 2 || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+        latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+      await reply("Формат: .location 52.3676 4.9041 — широта от −90 до 90, долгота от −180 до 180.");
+      return true;
+    }
+    try {
+      await telegram("sendLocation", {
+        business_connection_id: businessConnectionId,
+        chat_id: message.chat.id,
+        latitude,
+        longitude,
+      });
+    } catch (error) {
+      await reply("Не удалось отправить геопозицию: " + String((error as any)?.message || error));
+    }
+    return true;
+  }
+
+  if (command === "contact") {
+    const parts = args.join(" ").split("|").map((part) => part.trim());
+    const phone = parts[0] || "";
+    const firstName = parts[1] || "";
+    const lastName = parts[2] || "";
+    if (!/^\\+?[0-9][0-9\\s()\\-]{5,19}$/.test(phone) || firstName.length < 1 || firstName.length > 64 ||
+        lastName.length > 64 || parts.length > 3) {
+      await reply("Формат: .contact +79991234567 | Имя | Фамилия. Имя обязательно; телефон и имя проверь перед отправкой.");
+      return true;
+    }
+    try {
+      await telegram("sendContact", {
+        business_connection_id: businessConnectionId,
+        chat_id: message.chat.id,
+        phone_number: phone.replace(/[\\s()\\-]/g, ""),
+        first_name: firstName,
+        ...(lastName ? { last_name: lastName } : {}),
+      });
+    } catch (error) {
+      await reply("Не удалось отправить контакт: " + String((error as any)?.message || error));
+    }
     return true;
   }
   if (command === "rps" || command === "кнб") {
