@@ -33,7 +33,7 @@ async function telegram(method: string, payload: Record<string, unknown> = {}) {
 function normalizeTitle(value: unknown) {
   const suffix = " Стикер пак | by @flamexgame";
   let title = String(value ?? "").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
-  title = title.replace(/\s*\|\s*by\s+@flamexgame$/i, "").trim();
+  title = title.replace(/\s*\|\s*by\s+@flamexgame$/i, "").replace(/\s+Стикер пак$/i, "").trim();
   const maxPrefix = 64 - Array.from(suffix).length;
   title = Array.from(title).slice(0, maxPrefix).join("").trim();
   if (title.length < 1) throw new Error("Название набора не может быть пустым.");
