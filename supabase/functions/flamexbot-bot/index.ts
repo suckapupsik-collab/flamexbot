@@ -4398,6 +4398,12 @@ Deno.serve(async (req: Request) => {
       }));
       updated += results.filter(Boolean).length;
     }
+    console.log("FLAMEXBOT_TIME_TICK", JSON.stringify({
+      eligible: clockRows.length,
+      updated,
+      failed: clockRows.length - updated,
+      clock,
+    }));
 
     // Sticker-pack titles are verified no more often than once every two minutes.
     // The existing one-minute scheduler provides the wake-up; last_checked_at gates the interval.
