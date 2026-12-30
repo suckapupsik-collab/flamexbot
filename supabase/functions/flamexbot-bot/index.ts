@@ -4393,9 +4393,10 @@ async function answerFlamexInlineQuery(query: any) {
           "<b>FLAMEXBOT</b>\nОткрой Mini App для управления аккаунтом и функциями.",
           [[{ text: "Открыть приложение", url: miniAppUrl + "home" }]],
         ),
+        buildFlamexInlineArticle(
           "flamex_usernames", "⌕ Поиск юзернеймов",
           "Автономный генератор кандидатов и статусы проверки.",
-          "<b>Username Finder</b>\nОткрой поиск. Исходный username вводить не нужно.",
+          "<b>Username Finder</b>\\nОткрой поиск. Исходный username вводить не нужно.",
           [[{ text: "Открыть Username Finder", url: miniAppUrl + "usernames" }]],
         ),
         buildFlamexInlineArticle(
