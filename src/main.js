@@ -2413,6 +2413,7 @@ async function renderCommands(host) {
     {syntax:'.poll вопрос | вариант 1 | вариант 2',title:'Опрос Telegram',description:'Создаёт нативный опрос в текущем чате. От 2 до 12 вариантов.',access:'free',group:'Telegram'},
     {syntax:'.checklist название | задача 1 | задача 2',title:'Список дел Telegram',description:'Отправляет интерактивный список дел, который участники могут отмечать выполненным.',access:'free',group:'Telegram'},
     {syntax:'.location широта долгота',title:'Отправить геопозицию',description:'Отправляет точку на карте по указанным координатам.',access:'free',group:'Telegram'},
+    {syntax:'.venue широта долгота | место | адрес',title:'Карточка места',description:'Отправляет место с названием, адресом и точкой на карте.',access:'free',group:'Telegram'},
     {syntax:'.contact телефон | имя | фамилия',title:'Отправить контакт',description:'Формирует и отправляет контакт по указанным данным.',access:'free',group:'Telegram'},
     {syntax:'.calc выражение',title:'Калькулятор',description:'Считает выражения со скобками и операциями +, −, ×, ÷, %.',access:'free',group:'Утилиты'},
     {syntax:'.upper текст',title:'В верхний регистр',description:'Преобразует текст в заглавные буквы.',access:'free',group:'Работа с текстом'},
