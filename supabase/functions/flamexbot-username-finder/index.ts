@@ -7,6 +7,10 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "
 const MTPROTO_WORKER_URL = Deno.env.get("USERNAME_MTPROTO_WORKER_URL") ?? "";
 const MTPROTO_WORKER_KEY = Deno.env.get("USERNAME_MTPROTO_WORKER_KEY") ?? "";
 
+const supabaseAdmin = SUPABASE_SERVICE_ROLE_KEY
+  ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+  : null;
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -217,15 +221,23 @@ Deno.serve(async (request: Request) => {
     if (!USERNAME_RE.test(username)) return reply({ ok: false, status: "invalid", error_code: "USERNAME_INVALID" }, 200);
     if (!health.configured) {
       return reply({
-        ok: false,
-        status: "unknown",
-        error_code: health.code,
-        message: health.reason,
-        checked_at: null,
+        ok: false, status: "unknown", error_code: health.code,
+        message: health.reason, checked_at: null,
       }, 503);
     }
+    if (!supabaseAdmin) return reply({ ok: false, status: "unknown", error_code: "SERVER_STORAGE_NOT_CONFIGURED" }, 503);
+    const { data: allowed, error: rateError } = await supabaseAdmin.rpc("claim_flamexbot_username_check_slot", {
+      p_user_id: userId, p_limit: 10,
+    });
+    if (rateError) return reply({ ok: false, status: "error", error_code: "RATE_LIMIT_CHECK_FAILED" }, 503);
+    if (allowed !== true) return reply({
+      ok: false, status: "error", error_code: "USERNAME_CHECK_RATE_LIMIT",
+      message: "Лимит проверок достигнут. Подожди минуту перед следующими запросами.",
+      retry_after_seconds: 60,
+    }, 429);
+
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12_000);
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
       const response = await fetch(new URL("/v1/username/check", MTPROTO_WORKER_URL), {
         method: "POST",
@@ -234,14 +246,25 @@ Deno.serve(async (request: Request) => {
         signal: controller.signal,
       });
       const result = await response.json().catch(() => ({}));
+      const code = String(result?.error_code || result?.code || "");
       const status = statusForWorker(result);
       const checkedAt = new Date().toISOString();
-      await supabase.from("flamexbot_username_checks").insert({
+      const { error: historyError } = await supabaseAdmin.from("flamexbot_username_checks").insert({
         user_id: userId, username, status,
-        error_code: result?.error_code || result?.code || null,
-        checked_at: checkedAt,
+        error_code: code || null, checked_at: checkedAt,
       });
-      return reply({ ok: response.ok && status !== "error", status, error_code: result?.error_code || result?.code || null, checked_at: checkedAt });
+      if (historyError) console.error("USERNAME_CHECK_HISTORY_WRITE_FAILED", historyError.code || "DB_ERROR");
+      await supabaseAdmin.from("flamexbot_username_watches")
+        .update({ status, last_checked_at: checkedAt, last_error_code: code || null, updated_at: checkedAt })
+        .eq("user_id", userId).eq("username", username);
+
+      const floodWait = code.startsWith("FLOOD_WAIT");
+      return reply({
+        ok: response.ok && status !== "error",
+        status, error_code: code || null, checked_at: checkedAt,
+        retry_after_seconds: floodWait ? clampInt(result?.retry_after_seconds, 30, 1, 86400) : null,
+        message: floodWait ? "Telegram временно ограничил проверки. Повтори позже." : undefined,
+      }, floodWait ? 429 : response.ok ? 200 : 502);
     } catch (error) {
       return reply({ ok: false, status: "error", error_code: "MTPROTO_CHECK_FAILED", message: "Не удалось проверить username. Повтори попытку позже.", checked_at: null }, 502);
     } finally {
