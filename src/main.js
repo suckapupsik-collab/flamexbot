@@ -15,7 +15,7 @@ const supabase = SUPABASE_URL && SUPABASE_KEY && !SUPABASE_KEY.startsWith('YOUR_
   ? createClient(SUPABASE_URL, SUPABASE_KEY)
   : null;
 
-const state = { access: null, session: null, profile: null, profileBadges: [], subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, avatarRefreshAttempted: new Set(), webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
+const state = { access: null, session: null, profile: null, profileBadges: [], subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
 const app = document.querySelector('#app');
 const esc = (v = '') => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials = name => (name || 'F').trim().slice(0, 1).toUpperCase();
@@ -273,7 +273,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
   }
 }
 const PAGE_LABELS = {
-  home:'Обзор', support:'Техподдержка', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
+  home:'Обзор', support:'Техподдержка', sticker_pack:'Стикер пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
   missions:'Ежедневные задания', wallet:'Баланс', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
   stats:'Статистика', commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
 };
@@ -353,6 +353,7 @@ function renderApp() {
   const items=[
     ['home','⌂','Обзор','Главная'],
     ['messages','✉','Переписки','Telegram Business'],
+    ['sticker_pack','✧','Стикер пак','Настройка персональных стикеров'],
     ['friends','👥','Друзья','Заявки и совместные огоньки'],
     ['streaks','🔥','Огоньки','Общие серии'],
     ['missions','⚡','Ежедневные задания','Новые задания каждый день'],
@@ -495,6 +496,7 @@ async function loadPage() {
       if(refCodeError||refCountError)console.warn('Referral panel load:',refCodeError?.message||refCountError?.message);
     } else if(state.page==='tariffs') await renderTariffs(host);
     else if(state.page==='messages') await renderBusinessMessages(host);
+    else if(state.page==='sticker_pack') await renderStickerPack(host);
     else if(state.page==='friends') await renderFriends(host);
     else if(state.page==='streaks') await renderStreaks(host);
     else if(state.page==='missions') await renderDailyMissions(host);
@@ -533,19 +535,34 @@ async function loadPage() {
 }
 
 function refreshMissingBusinessAvatars(host) {
-  const missing=state.businessChats.filter(chat=>!chat.photo_url&&!state.avatarRefreshAttempted.has(chat.id)).slice(0,40);
-  if(!missing.length)return;
-  missing.forEach(chat=>state.avatarRefreshAttempted.add(chat.id));
-  Promise.all(missing.map(async chat=>{
-    const {data,error}=await supabase.functions.invoke('business-chat-send',{body:{action:'refresh_avatar',chat_id:chat.id}});
-    if(error||data?.error)return null;
-    return {id:chat.id,url:data.photo_url||null};
+  const now=Date.now();
+  const due=state.businessChats.filter(chat=>{
+    if(state.avatarRefreshAttempted.has(chat.id))return false;
+    const refreshed=chat.avatar_refreshed_at?Date.parse(chat.avatar_refreshed_at):0;
+    return !Number.isFinite(refreshed)||!refreshed||now-refreshed>=60*60*1000;
+  }).slice(0,12);
+  if(!due.length)return;
+  due.forEach(chat=>state.avatarRefreshAttempted.add(chat.id));
+  Promise.all(due.map(async chat=>{
+    try{
+      const {data,error}=await supabase.functions.invoke('business-chat-send',{body:{action:'refresh_avatar',chat_id:chat.id}});
+      if(error||data?.error)throw new Error(data?.error||error?.message||'Avatar refresh failed');
+      return {id:chat.id,url:data.photo_url||null,refreshedAt:data.avatar_refreshed_at||new Date().toISOString()};
+    }catch(error){
+      console.warn('Business avatar refresh failed:',chat.id,error?.message||error);
+      setTimeout(()=>state.avatarRefreshAttempted.delete(chat.id),5*60*1000);
+      return null;
+    }
   })).then(results=>{
     let changed=false;
     results.forEach(result=>{
-      if(!result?.url)return;
+      if(!result)return;
       const chat=state.businessChats.find(item=>item.id===result.id);
-      if(chat){chat.photo_url=result.url;changed=true;}
+      if(chat){
+        chat.avatar_refreshed_at=result.refreshedAt;
+        if(result.url&&chat.photo_url!==result.url){chat.photo_url=result.url;changed=true;}
+      }
+      state.avatarRefreshAttempted.delete(result.id);
     });
     if(changed&&host.isConnected){
       const list=host.querySelector('.chat-list');
@@ -555,10 +572,12 @@ function refreshMissingBusinessAvatars(host) {
       if(active&&head)head.innerHTML=avatar(active.photo_url,[active.first_name,active.last_name].filter(Boolean).join(' ')||active.username,'chat-avatar')+head.querySelector('div')?.outerHTML;
       if(state.activeBusinessChat)scheduleBusinessMessagesRefresh(state.activeBusinessChat,120);
     }
-       if(host.isConnected&&state.businessChats.some(chat=>!chat.photo_url&&!state.avatarRefreshAttempted.has(chat.id))){
-       refreshMissingBusinessAvatars(host);
-     }
-   }).catch(error=>console.warn('Business avatar refresh skipped:',error?.message||error));
+    const moreDue=state.businessChats.some(chat=>{
+      const refreshed=chat.avatar_refreshed_at?Date.parse(chat.avatar_refreshed_at):0;
+      return !state.avatarRefreshAttempted.has(chat.id)&&(!refreshed||now-refreshed>=60*60*1000);
+    });
+    if(host.isConnected&&moreDue)setTimeout(()=>refreshMissingBusinessAvatars(host),1200);
+  }).catch(error=>console.warn('Business avatar refresh skipped:',error?.message||error));
 }
 
 function renderBusinessChatChoices(chats) {
@@ -2547,6 +2566,140 @@ async function renderCommands(host) {
   draw();
 }
 
+
+
+async function requestStickerPack(action, body = {}) {
+  const { data, error } = await supabase.functions.invoke('flamexbot-sticker-packs', { body: { action, ...body } });
+  if (error || data?.error) throw new Error(data?.error || error?.message || 'Не удалось выполнить действие со стикер-паком.');
+  return data;
+}
+async function fetchStickerPreview(fileId, accessToken) {
+  const cached = state.stickerPreviewUrls.get(fileId);
+  if (cached) return cached;
+  const response = await fetch(SUPABASE_URL + '/functions/v1/flamexbot-sticker-packs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + accessToken },
+    body: JSON.stringify({ action: 'preview', file_id: fileId })
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.error || 'Не удалось загрузить превью стикера.');
+  }
+  const url = URL.createObjectURL(await response.blob());
+  state.stickerPreviewUrls.set(fileId, url);
+  return url;
+}
+async function renderStickerPack(host) {
+  if (state.stickerPackRefreshTimer) clearInterval(state.stickerPackRefreshTimer);
+  host.innerHTML = '<div class="page-heading"><div class="eyebrow">FLAMEXBOT · STICKER STUDIO</div><h1>Стикер пак <span>✧</span></h1><p class="muted">Управляй своим персональным набором. Стикеры, добавленные командой <code>.sticker</code>, автоматически появятся здесь.</p></div><div class="sticker-pack-loading"><span class="loader-mark"><i></i><b></b></span><b>Загружаем твой набор…</b></div>';
+  let loading = false;
+  let refreshQueued = false;
+  const load = async () => {
+    if (!host.isConnected || state.page !== 'sticker_pack') return;
+    if (loading) { refreshQueued = true; return; }
+    loading = true;
+    try {
+      const result = await requestStickerPack('get');
+      const pack = result.pack;
+      const stickers = result.stickers || [];
+      if (!pack) {
+        host.innerHTML = '<div class="page-heading"><div class="eyebrow">FLAMEXBOT · STICKER STUDIO</div><h1>Стикер пак <span>✧</span></h1><p class="muted">Управляй персональными стикерами в одном месте.</p></div><section class="sticker-empty-state"><div class="sticker-empty-icon">✧</div><h2>Твой набор пока пуст</h2><p>Открой Telegram Business, отправь фотографию в нужный диалог и ответь на неё командой <code>.sticker</code>. Бот создаст твой личный набор и добавит первый стикер.</p><div class="sticker-command-hint"><code>.sticker</code><span>Ответом на фотографию</span></div><button class="outline" type="button" id="sticker-pack-refresh">Проверить ещё раз</button></section>';
+        host.querySelector('#sticker-pack-refresh')?.addEventListener('click', load);
+        return;
+      }
+      const cards = stickers.map((sticker, index) => {
+        const emoji = (sticker.emoji_list || [sticker.emoji || '✨']).join(' ');
+        const keywords = (sticker.keywords || []).join(', ');
+        return '<article class="sticker-manager-card" data-sticker-card="' + esc(sticker.file_id) + '">' +
+          '<div class="sticker-preview-stage"><img class="sticker-preview-image" data-sticker-preview="' + esc(sticker.file_id) + '" alt="Стикер ' + (index + 1) + '" loading="lazy"><span class="sticker-preview-placeholder">✧</span><small>#' + (index + 1) + '</small></div>' +
+          '<form class="sticker-settings-form" data-sticker-edit="' + esc(sticker.file_id) + '">' +
+          '<label>Эмодзи<input name="emoji_list" maxlength="160" value="' + esc(emoji) + '" placeholder="✨ 😎"></label>' +
+          '<label>Ключевые слова<input name="keywords" maxlength="64" value="' + esc(keywords) + '" placeholder="огонь, flame"></label>' +
+          '<button class="primary small" type="submit">Сохранить</button></form>' +
+          '<div class="sticker-card-actions"><button class="outline small" type="button" data-sticker-move="-1" data-sticker-id="' + esc(sticker.file_id) + '" data-position="' + index + '" ' + (index === 0 ? 'disabled' : '') + '>←</button>' +
+          '<button class="outline small" type="button" data-sticker-move="1" data-sticker-id="' + esc(sticker.file_id) + '" data-position="' + index + '" ' + (index === stickers.length - 1 ? 'disabled' : '') + '>→</button>' +
+          '<button class="danger small" type="button" data-sticker-delete="' + esc(sticker.file_id) + '">Удалить</button></div></article>';
+      }).join('');
+      host.innerHTML = '<div class="page-heading sticker-page-heading"><div><div class="eyebrow">FLAMEXBOT · STICKER STUDIO</div><h1>Стикер пак <span>✧</span></h1><p class="muted">Набор синхронизирован с командой <code>.sticker</code>. Новые стикеры подгружаются автоматически.</p></div><button class="outline small" type="button" id="sticker-pack-refresh">↻ Обновить</button></div>' +
+        '<section class="sticker-pack-overview"><div class="sticker-pack-identity"><div class="sticker-pack-icon">✧</div><div><span class="eyebrow">ТВОЙ TELEGRAM НАБОР</span><h2>' + esc(pack.title) + '</h2><small>' + Number(pack.sticker_count || stickers.length) + ' стикеров · обновлено автоматически</small></div></div>' +
+        '<div class="sticker-pack-overview-actions"><a class="outline small" href="' + esc(pack.link) + '" target="_blank" rel="noopener noreferrer">Открыть в Telegram ↗</a></div>' +
+        '<form id="sticker-pack-title-form" class="sticker-pack-title-form"><label>Название набора<input name="title" maxlength="48" value="' + esc(String(pack.title || '').replace(/\s*\|\s*by\s+@flamexgame$/i, '').replace(/\s*Стикер пак$/i, '')) + '" required></label><button class="primary small" type="submit">Переименовать</button></form></section>' +
+        '<div class="section-heading sticker-section-heading"><div><div class="eyebrow">STICKER COLLECTION</div><h3>Стикеры <span>' + stickers.length + '</span></h3></div><small>Редактирование применяется сразу в Telegram</small></div>' +
+        '<div class="sticker-manager-grid">' + (cards || '<div class="empty-state">В наборе пока нет стикеров.</div>') + '</div>' +
+        '<p class="sticker-pack-footnote">Добавление новых изображений по-прежнему выполняется командой <code>.sticker</code> в Telegram Business. Удаление, порядок, эмодзи и ключевые слова синхронизируются с тем же самым набором.</p>';
+      host.querySelector('#sticker-pack-refresh')?.addEventListener('click', load);
+      host.querySelector('#sticker-pack-title-form')?.addEventListener('submit', async event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const button = form.querySelector('button[type="submit"]');
+        const title = String(new FormData(form).get('title') || '').trim();
+        if (!title) return;
+        button.disabled = true;
+        button.textContent = 'Сохраняем…';
+        try { await requestStickerPack('rename', { title }); toast('Название набора обновлено'); await load(); }
+        catch (error) { toast(error.message || 'Не удалось переименовать набор'); }
+        finally { if (button.isConnected) { button.disabled = false; button.textContent = 'Переименовать'; } }
+      });
+      host.querySelectorAll('[data-sticker-edit]').forEach(form => form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const target = event.currentTarget;
+        const button = target.querySelector('button[type="submit"]');
+        const values = new FormData(target);
+        const emojiList = String(values.get('emoji_list') || '').split(/[\s,]+/).map(value => value.trim()).filter(Boolean);
+        const keywords = String(values.get('keywords') || '').split(',').map(value => value.trim()).filter(Boolean);
+        button.disabled = true; button.textContent = 'Сохраняем…';
+        try { await requestStickerPack('edit', { file_id: target.dataset.stickerEdit, emoji_list: emojiList, keywords }); toast('Настройки стикера сохранены'); await load(); }
+        catch (error) { toast(error.message || 'Не удалось сохранить стикер'); }
+        finally { if (button.isConnected) { button.disabled = false; button.textContent = 'Сохранить'; } }
+      }));
+      host.querySelectorAll('[data-sticker-move]').forEach(button => button.addEventListener('click', async () => {
+        const position = Number(button.dataset.position) + Number(button.dataset.stickerMove);
+        button.disabled = true;
+        try { await requestStickerPack('move', { file_id: button.dataset.stickerId, position }); await load(); }
+        catch (error) { toast(error.message || 'Не удалось изменить порядок'); }
+        finally { if (button.isConnected) button.disabled = false; }
+      }));
+      host.querySelectorAll('[data-sticker-delete]').forEach(button => button.addEventListener('click', async () => {
+        if (!confirm('Удалить этот стикер из набора Telegram?')) return;
+        button.disabled = true;
+        try { await requestStickerPack('delete', { file_id: button.dataset.stickerDelete }); toast('Стикер удалён'); await load(); }
+        catch (error) { toast(error.message || 'Не удалось удалить стикер'); }
+        finally { if (button.isConnected) button.disabled = false; }
+      }));
+      loading = false;
+      const sessionResult = await supabase.auth.getSession();
+      const accessToken = sessionResult.data?.session?.access_token;
+      const previewTargets = stickers.slice(0, 36);
+      let previewIndex = 0;
+      const workers = Array.from({ length: Math.min(4, previewTargets.length) }, async () => {
+        while (previewIndex < previewTargets.length && host.isConnected) {
+          const item = previewTargets[previewIndex++];
+          const image = host.querySelector('[data-sticker-preview="' + CSS.escape(item.file_id) + '"]');
+          if (!image || !accessToken) continue;
+          try {
+            const url = await fetchStickerPreview(item.file_id, accessToken);
+            if (image.isConnected) { image.src = url; image.classList.add('loaded'); image.closest('.sticker-preview-stage')?.classList.add('has-preview'); }
+          } catch (error) { console.warn('Sticker preview skipped:', error?.message || error); }
+        }
+      });
+      await Promise.all(workers);
+    } catch (error) {
+      host.innerHTML = '<div class="page-heading"><div class="eyebrow">FLAMEXBOT · STICKER STUDIO</div><h1>Стикер пак</h1></div><section class="empty-state"><b>Не удалось загрузить набор</b><p>' + esc(error.message || 'Проверь соединение и попробуй снова.') + '</p><button class="outline" type="button" id="sticker-pack-retry">Повторить</button></section>';
+      host.querySelector('#sticker-pack-retry')?.addEventListener('click', load);
+    } finally {
+      loading = false;
+      if (refreshQueued) { refreshQueued = false; queueMicrotask(() => load()); }
+    }
+  };
+  await load();
+  state.stickerPackRefreshTimer = setInterval(() => {
+    if (!host.isConnected || state.page !== 'sticker_pack') {
+      clearInterval(state.stickerPackRefreshTimer); state.stickerPackRefreshTimer = null; return;
+    }
+    const editing = host.querySelector('input:focus, textarea:focus');
+    if (!document.hidden && !editing) load();
+  }, 30000);
+}
 
 async function renderWallet(host) {
   const uid=state.session.user.id;
