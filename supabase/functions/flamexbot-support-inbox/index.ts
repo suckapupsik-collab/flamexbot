@@ -317,8 +317,7 @@ Deno.serve(async (req: Request) => {
         last_message_preview: content.slice(0, 240),
         last_message_at: createdAt,
         updated_at: new Date().toISOString(),
-        status: "waiting_user",
-        closed_at: null,
+                closed_at: null,
       }).eq("id", chatId);
       if (updateError) throw updateError;
       return response({ ok: true, message: { telegram_message_id: sent.message_id, direction: "outgoing", content, message_type: "text", created_at: createdAt } });
