@@ -29,17 +29,15 @@
 }
 
 /* FLAMEXBOT 3.0: dynamic wheel and PIN keypad */
-.wheel-host{display:grid;place-items:center;padding:24px 0 18px;min-height:280px}
-.wheel3{position:relative;width:min(320px,82vw);aspect-ratio:1;border-radius:50%;filter:drop-shadow(0 18px 28px rgba(0,0,0,.38))}
-.wheel3-svg{width:100%;height:100%;display:block;overflow:visible}
+.wheel-host{display:grid;place-items:center;justify-items:center;padding:24px 0 18px;min-height:280px;width:100%;box-sizing:border-box}
+.wheel3{position:relative;display:block;place-self:center;width:min(320px,82vw);max-width:100%;aspect-ratio:1;margin-inline:auto;border-radius:50%;filter:drop-shadow(0 18px 28px rgba(0,0,0,.38))}
+.wheel3-svg{width:100%;height:100%;display:block;overflow:visible;aspect-ratio:1}
 .wheel3 .wrot{will-change:transform}
-.wheel3-pointer{position:absolute;z-index:2;left:50%;top:-12px;transform:translateX(-50%);width:0;height:0;border-left:15px solid transparent;border-right:15px solid transparent;border-top:36px solid #f2b93b;filter:drop-shadow(0 3px 4px #0008)}
-.wheel3-hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:19%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#30394c,#10141d);border:3px solid #f2b93b;color:#f2b93b;font-size:24px;pointer-events:none}
+.wheel3-pointer{position:absolute;z-index:3;left:50%;top:-12px;transform:translateX(-50%);width:0;height:0;border-left:15px solid transparent;border-right:15px solid transparent;border-top:36px solid #f2b93b;filter:drop-shadow(0 3px 4px #0008);pointer-events:none}
+.wheel3-hub-mark{fill:#f2b93b;font-size:15px;pointer-events:none;user-select:none}
 .wheel3.is-waiting .wheel3-svg{filter:drop-shadow(0 0 12px #f2b93b88)}
-.wheel3.is-spinning .wheel3-hub{animation:fx-wheel-pulse .7s ease-in-out infinite}
 .wheel3.is-landed{animation:fx-wheel-land .45s ease-out}
 .wsec.win path:first-child{filter:brightness(1.35)}
-@keyframes fx-wheel-pulse{50%{transform:translate(-50%,-50%) scale(1.13)}}
 @keyframes fx-wheel-land{40%{transform:scale(1.04)}}
 .pin-dialog-backdrop{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:18px;background:#05070bd9;backdrop-filter:blur(10px)}
 .pin-dialog{width:min(360px,100%);padding:24px 20px 18px;border:1px solid var(--line);border-radius:26px;background:var(--panel);box-shadow:0 24px 70px #0008;text-align:center;animation:fx-pin-in .28s ease-out}

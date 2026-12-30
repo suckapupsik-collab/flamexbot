@@ -1721,14 +1721,8 @@ async function renderUsers(host) {
   try { connectionMap=await loadBusinessStatuses(supabase,users); }
   catch(connectionError){ console.warn('Admin Business status:',connectionError.message); }
   users.forEach(user=>{user.business_status=connectionMap.get(user.id)||null;user.business_connected=user.business_status?.is_enabled===true;});
-  const actorOwner=state.session.user.id===FOUNDER_PROFILE_ID;
   const total=users[0]?.total_count||0;
-  const roleOptions=[
-    ...(actorOwner?[['developer','Разработчик'],['administrator','Администратор']]:[]),
-    ['moderator','Модератор'],['designer','Дизайнер'],['creator','Создатель'],['supporter','Поддержка'],
-    ['beta_tester','Бета-тестер'],['community_manager','Комьюнити'],['partner','Партнёр']
-  ];
-  host.innerHTML=`<div class="page-heading"><div class="eyebrow">COMMUNITY DIRECTORY</div><h1>Управление пользователями <span>👥</span></h1><p class="muted">Открой карточку участника для отдельного управления. На каждом аккаунте может быть только один значок роли; новый заменяет предыдущий.</p></div>
+  host.innerHTML=`<div class="page-heading"><div class="eyebrow">COMMUNITY DIRECTORY</div><h1>Управление пользователями <span>👥</span></h1><p class="muted">Открой карточку участника для управления статусом, Premium и подключением Business.</p></div>
     <section class="users-toolbar-card">
       <form id="users-filter-form" class="users-filter-form">
         <label class="users-search-field"><span>⌕</span><input name="search" value="${esc(filters.search)}" placeholder="Имя, никнейм или Telegram ID"/></label>
@@ -1756,14 +1750,11 @@ async function renderUsers(host) {
           <button class="admin-action premium" data-user-action="premium_grant" data-user-id="${u.id}" ${locked?'disabled':''}>✦ ${u.is_premium?'Продлить Premium':'Выдать Premium'}</button>
           <button class="admin-action" data-user-action="premium_revoke" data-user-id="${u.id}" ${!u.is_premium||locked?'disabled':''}>Снять Premium</button>
         </div>
-        <div class="admin-role-controls"><label>Заменить значок<div class="role-picker" data-role-picker><button type="button" class="role-picker-trigger" data-role-picker-toggle ${locked?'disabled':''}>${esc(roleOptions.find(([code])=>code===currentRole)?.[1]||'Выбрать значок…')} <span>⌄</span></button><div class="role-picker-menu" hidden>${roleOptions.map(([code,label])=>`<button type="button" data-role-option="${code}">${esc(label)}${currentRole===code?' · текущий':''}</button>`).join('')}</div><input type="hidden" data-role-select="${u.id}" value="${esc(currentRole)}"/></div></label><button class="outline small" data-user-action="badge_grant" data-user-id="${u.id}" ${locked?'disabled':''} title="${locked?'Аккаунт администрации защищён от других администраторов':'Заменить значок роли'}">Заменить значок</button><label>Снять значок<div class="role-picker" data-role-picker><button type="button" class="role-picker-trigger" data-role-picker-toggle ${locked?'disabled':''}>Выбрать значок… <span>⌄</span></button><div class="role-picker-menu" hidden>${badges.filter(x=>x!=='verified'&&x!=='founder'&&x!=='premium').map(code=>`<button type="button" data-role-option="${code}">${esc(BADGE_META[code]?.label||code)}</button>`).join('')}</div><input type="hidden" data-role-remove="${u.id}" value=""/></div></label><button class="outline small" data-user-action="badge_revoke" data-user-id="${u.id}" ${locked?'disabled':''} title="${locked?'Аккаунт администрации защищён от других администраторов':'Снять значок'}">Снять</button>
-        </div>
+        
       </article>`;
     }).join('')||'<div class="empty-state">По заданным фильтрам никого не найдено.</div>'}</div>
     <div class="users-pagination"><button class="outline small" id="users-prev" ${(filters.offset||0)<=0?'disabled':''}>← Назад</button><span>Страница ${Math.floor((filters.offset||0)/50)+1} из ${Math.max(1,Math.ceil(total/50))}</span><button class="outline small" id="users-next" ${(filters.offset||0)+50>=total?'disabled':''}>Дальше →</button></div>
     ${error?'<p class="business-warning">Не удалось загрузить пользователей: '+esc(error.message)+'</p>':''}`;
-  host.querySelectorAll('[data-role-picker]').forEach(picker=>{const trigger=picker.querySelector('[data-role-picker-toggle]');const menu=picker.querySelector('.role-picker-menu');const hidden=picker.querySelector('input[type=hidden]');trigger?.addEventListener('click',()=>{host.querySelectorAll('.role-picker-menu').forEach(other=>{if(other!==menu)other.hidden=true;});if(menu)menu.hidden=!menu.hidden;});picker.querySelectorAll('[data-role-option]').forEach(option=>option.addEventListener('click',()=>{if(hidden)hidden.value=option.dataset.roleOption||'';if(trigger)trigger.innerHTML=esc(option.textContent.trim())+' <span>⌄</span>';if(menu)menu.hidden=true;}));});
-  host.addEventListener('click',event=>{if(!event.target.closest('[data-role-picker]'))host.querySelectorAll('.role-picker-menu').forEach(menu=>menu.hidden=true);});
   host.querySelectorAll('[data-admin-open]').forEach(btn=>btn.addEventListener('click',()=>{state.selectedAdminUserId=btn.dataset.adminOpen;navigateTo('admin_user');}));
   host.querySelectorAll('[data-admin-message]').forEach(btn=>btn.addEventListener('click',()=>{state.pendingBotInboxUserId=btn.dataset.adminMessage;navigateTo('inbox');}));
   host.querySelector('#users-prev')?.addEventListener('click',()=>{state.userFilters.offset=Math.max(0,(filters.offset||0)-50);renderUsers(host);});
@@ -1779,16 +1770,13 @@ async function renderUsers(host) {
     let reason=null,days=30,badgeCode=null;
     if(action==='ban'){reason=prompt('Причина блокировки (будет сохранена в карточке пользователя):','Нарушение правил сообщества');if(reason===null)return;}
     if(action==='premium_grant'){const label='Premium';const raw=prompt('На сколько дней выдать или продлить '+label+'? Введи 0 для бессрочной подписки.','30');if(raw===null)return;days=Number(raw);if(!Number.isInteger(days)||days<0||days>3650){toast('Укажи число от 0 до 3650');return;}reason=prompt('Комментарий к выдаче '+label+' (будет виден в уведомлении):','Подарок от администрации');if(reason===null)return;reason=reason.trim()||'Выдано администрацией FLAMEXBOT';}
-    if(action==='badge_grant')badgeCode=card?.querySelector('[data-role-select]')?.value||null;
-    if(action==='badge_revoke')badgeCode=card?.querySelector('[data-role-remove]')?.value||null;
-    if(['badge_grant','badge_revoke'].includes(action)&&!badgeCode){toast('Сначала выбери значок');return;}
-    if(['unban','premium_revoke','unverify','badge_revoke'].includes(action)&&!confirm('Подтвердить это действие?'))return;
+    if(['unban','premium_revoke','unverify'].includes(action)&&!confirm('Подтвердить это действие?'))return;
     btn.disabled=true;
     const {data, error:actionError}=await supabase.rpc('admin_manage_flamexbot_user',{
       p_user_id:userId,p_action:action,p_badge_code:badgeCode,p_reason:reason,p_days:days
     });
     if(actionError){toast('Не удалось выполнить действие: '+actionError.message);btn.disabled=false;return;}
-    toast(({ban:'Пользователь заблокирован',unban:'Блокировка снята',verify:'Синяя галочка выдана',unverify:'Галочка снята',premium_grant:'Premium выдан или продлён',premium_revoke:'Premium отключён',badge_grant:'Значок выдан',badge_revoke:'Значок снят'})[action]||'Изменения сохранены');
+    toast(({ban:'Пользователь заблокирован',unban:'Блокировка снята',verify:'Синяя галочка выдана',unverify:'Галочка снята',premium_grant:'Premium выдан или продлён',premium_revoke:'Premium отключён'})[action]||'Изменения сохранены');
     await notifyTelegramAboutAdminAction(userId,action,badgeCode,data?.audit_id);
     await renderUsers(host);
   }));
@@ -1801,10 +1789,8 @@ async function renderAdminUser(host) {
   if(error||!u){host.innerHTML=`<div class="page-heading"><h1>Не удалось открыть карточку</h1><p class="muted">${esc(error?.message||'Пользователь не найден')}</p></div><button class="outline" data-go="users">← К пользователям</button>`;return;}
   const owner=u.telegram_id===FOUNDER_TELEGRAM_ID||u.id===FOUNDER_PROFILE_ID;
   const badges=u.badge_codes||[];
-  const actorOwner=state.session.user.id===FOUNDER_PROFILE_ID;
   const targetAdmin=owner||badges.some(code=>['founder','developer','administrator'].includes(code));
   const locked=owner||(targetAdmin&&state.session.user.id!==FOUNDER_PROFILE_ID);
-  const roleOptions=[...(actorOwner?[['developer','Разработчик'],['administrator','Администратор']]:[]),['moderator','Модератор'],['designer','Дизайнер'],['creator','Создатель'],['supporter','Поддержка'],['beta_tester','Бета-тестер'],['community_manager','Комьюнити'],['partner','Партнёр']];
   const premiumUntil=u.is_premium?(u.premium_expires_at?formatMskDate(u.premium_expires_at):'Бессрочно'):'Не активен';
   host.innerHTML=`<div class="page-heading"><button class="text-button" data-go="users">← Все пользователи</button><div class="eyebrow">ADMIN USER CONTROL</div><h1>Управление аккаунтом</h1><p class="muted">Все изменения проходят серверную проверку и попадают в журнал администрации.</p></div>
     <section class="admin-user-detail-card"><div class="admin-user-detail-top">${avatar(u.avatar_url||u.telegram_photo_url,u.display_name||u.username,'avatar-xl')}<div><h2>${esc(u.display_name||u.username||'Пользователь')}${verifiedMarkMarkup(Boolean(u.is_verified)||owner)}</h2><p>@${esc(u.telegram_username||u.username||'не задан')} · ${u.telegram_id?'Telegram ID '+esc(u.telegram_id):'Telegram не привязан'}</p><div class="profile-badge-row">${badgeMarkup(badges,false,false)} ${u.is_premium?badgeMarkup(['premium'],false,false):''}</div></div></div>
@@ -1816,8 +1802,7 @@ async function renderAdminUser(host) {
         <button class="admin-action premium" data-admin-detail-action="premium_grant" ${locked?'disabled':''}>✦ ${u.is_premium?'Продлить Premium':'Выдать Premium'}</button>
         <button class="admin-action" data-admin-detail-action="premium_revoke" ${!u.is_premium||locked?'disabled':''}>Снять Premium</button>
       </div>
-      <div class="admin-detail-badge-form"><label>Единственный значок аккаунта<select id="admin-detail-badge" ${locked?'disabled':''}><option value="">Выбрать значок…</option>${roleOptions.map(([code,label])=>`<option value="${code}">${label}</option>`).join('')}</select></label><button class="primary small" data-admin-detail-action="badge_grant" ${locked?'disabled':''}>Заменить значок</button><button class="outline small" data-admin-detail-action="badge_revoke" ${locked?'disabled':''}>Снять значок</button></div>
-      <small class="admin-detail-note">На одном аккаунте может быть только один значок роли. Выдача нового заменяет предыдущий. Premium отображается отдельно и не занимает слот значка.</small>
+      
       ${locked&&!owner?'<p class="business-warning">Управлять аккаунтом другого администратора может только владелец FLAMEXBOT.</p>':''}
       ${u.is_banned&&u.ban_reason?'<p class="business-warning">Причина блокировки: '+esc(u.ban_reason)+'</p>':''}
     </div></section>`;
@@ -1826,12 +1811,11 @@ async function renderAdminUser(host) {
     let reason=null,days=30,badgeCode=null;
     if(action==='ban'){reason=prompt('Причина блокировки:','Нарушение правил сообщества');if(reason===null)return;}
     if(action==='premium_grant'){const label='Premium';const raw=prompt('На сколько дней выдать или продлить '+label+'? 0 — бессрочно.','30');if(raw===null)return;days=Number(raw);if(!Number.isInteger(days)||days<0||days>3650){toast('Укажи число от 0 до 3650');return;}reason=prompt('Комментарий к выдаче (необязательно):','')||null;}
-    if(action==='badge_grant'||action==='badge_revoke'){badgeCode=host.querySelector('#admin-detail-badge')?.value||badges.find(code=>code!=='verified'&&code!=='premium')||null;if(!badgeCode){toast('Выбери значок');return;}}
-    if(['ban','unban','unverify','premium_revoke','badge_revoke'].includes(action)&&!confirm('Подтвердить действие?'))return;
+    if(['ban','unban','unverify','premium_revoke'].includes(action)&&!confirm('Подтвердить действие?'))return;
     btn.disabled=true;
     const {error:actionError}=await supabase.rpc('admin_manage_flamexbot_user',{p_user_id:u.id,p_action:action,p_badge_code:badgeCode,p_reason:reason,p_days:days});
     if(actionError){toast('Не удалось выполнить действие: '+actionError.message);btn.disabled=false;return;}
-    toast(({ban:'Аккаунт заблокирован',unban:'Блокировка снята',verify:'Аккаунт подтверждён',unverify:'Подтверждение снято',premium_grant:'Premium выдан или продлён',premium_revoke:'Premium отключён',badge_grant:'Значок заменён',badge_revoke:'Значок снят'})[action]||'Готово');
+    toast(({ban:'Аккаунт заблокирован',unban:'Блокировка снята',verify:'Аккаунт подтверждён',unverify:'Подтверждение снято',premium_grant:'Premium выдан или продлён',premium_revoke:'Premium отключён'})[action]||'Готово');
     await notifyTelegramAboutAdminAction(u.id,action,badgeCode);
     await renderAdminUser(host);
   }));
@@ -2060,12 +2044,25 @@ async function renderTariffs(host, initialTab='premium') {
  if(wheelButton&&wheelUnavailable){wheelButton.disabled=true;wheelButton.textContent='Колесо временно недоступно';wheelButton.title='Нет доступных наград или не удалось загрузить шансы';}
  wheelButton?.addEventListener('click',async()=>{
    if(wheelUnavailable){toast('Колесо временно недоступно: нет активных наград.');return;}
-   const freeSpin=(state.profile?.wheel_free_spins||0)>0;
+   const freeSpinStorageKey='flamexbot:wheel-free-spin:'+state.session.user.id;
+   let freeSpinRequestId=null;
+   try{freeSpinRequestId=sessionStorage.getItem(freeSpinStorageKey)||state.pendingWheelSpinRequestId||null;}catch{freeSpinRequestId=state.pendingWheelSpinRequestId||null;}
+   const freeSpin=(Number(state.profile?.wheel_free_spins||0)>0)||Boolean(freeSpinRequestId);
+   if(freeSpin){
+     if(!freeSpinRequestId){
+       if(!globalThis.crypto?.randomUUID){toast('Браузер не поддерживает безопасные запросы прокрутки. Обнови Telegram.');return;}
+       freeSpinRequestId=crypto.randomUUID();
+     }
+     state.pendingWheelSpinRequestId=freeSpinRequestId;
+     try{sessionStorage.setItem(freeSpinStorageKey,freeSpinRequestId);}catch{}
+   }
    wheelButton.disabled=true;wheelButton.textContent=freeSpin?'Используем прокрутку…':'Создаём счёт…';activeFortuneWheel?.startWaiting();
    try{
-     const {data,error}=await supabase.functions.invoke('create-wheel-invoice',{body:freeSpin?{action:'free_spin'}:{}});
+     const {data,error}=await supabase.functions.invoke('create-wheel-invoice',{body:freeSpin?{action:'free_spin',request_id:freeSpinRequestId}:{}});
      if(error||data?.error)throw new Error(data?.error||error?.message||'Не удалось выполнить прокрутку');
      if(freeSpin&&data?.free_spin===true){
+       try{sessionStorage.removeItem(freeSpinStorageKey);}catch{}
+       state.pendingWheelSpinRequestId=null;
        const prize=data.prize||{};
        if(prize.prize_type)await animateFortuneWheel(prize);
        const {data:profile,error:profileError}=await supabase.from('profiles').select('wheel_free_spins,command_protection_expires_at').eq('id',state.session.user.id).maybeSingle();

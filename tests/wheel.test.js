@@ -15,3 +15,11 @@ test('wheel finds exact winning sector by type and code',()=>{
  assert.equal(findSector(sectors,{prize_type:'missing',prize_code:'spin1'}),0);
  assert.equal(findSector(sectors,{prize_type:'missing',prize_code:'missing'}),-1);
 });
+
+test('wheel rotation uses its true SVG center',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const source=await readFile(new URL('../src/features/wheel.js',import.meta.url),'utf8');
+ assert.match(source,/rot\.setAttribute\("transform","rotate\("\+angle\+" 0 0\)"\)/);
+ assert.doesNotMatch(source,/transformOrigin\s*=\s*"0 0"/);
+ assert.doesNotMatch(source,/const jitter=/);
+});

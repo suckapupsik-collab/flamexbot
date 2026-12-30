@@ -32,8 +32,10 @@ Deno.serve(async(req:Request)=>{
   if(settingsError)throw settingsError;
   const priceStars=Math.max(1,Math.min(10000,Number(wheelSettings?.spin_price_stars??DEFAULT_priceStars)));
   if(body?.action==="free_spin"){
-    const {data:prize,error:prizeError}=await admin.rpc("redeem_flamexbot_free_wheel_spin",{p_user_id:authData.user.id});
-    if(prizeError)throw prizeError;
+     const requestId=String(body?.request_id??"");
+     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId))return response({error:"Неверный идентификатор прокрутки. Повтори попытку."},400);
+     const {data:prize,error:prizeError}=await admin.rpc("redeem_flamexbot_free_wheel_spin",{p_user_id:authData.user.id,p_request_id:requestId});
+     if(prizeError)throw prizeError;
     let notificationClaimToken:string|null=null;
     if(prize?.notification_id){
       const claimToken=crypto.randomUUID();
@@ -58,7 +60,7 @@ Deno.serve(async(req:Request)=>{
         }
         const button:any={text:"✦ Открыть FLAMEXBOT",web_app:{url:"https://flamexbot.pages.dev"}};
         if(buttonEmojiId)button.icon_custom_emoji_id=buttonEmojiId;
-        const notificationText="🎡 Колесо фортуны FLAMEXBOT\\n\\nТвоя награда: "+String(prize?.prize_label??"Награда начислена")+".\\nОткрой Mini App, чтобы посмотреть баланс и срок тарифа.";
+        const notificationText=["🎡 Колесо фортуны FLAMEXBOT","","Твоя награда: "+String(prize?.prize_label??"Награда начислена")+".","Открой Mini App, чтобы посмотреть баланс и срок тарифа."].join("\n");
         try{
           await telegram("sendMessage",{
             chat_id:Number(profile.telegram_id),text:notificationText,
