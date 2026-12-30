@@ -60,9 +60,15 @@ function normalizeTitle(value: unknown, removeAttribution: boolean) {
 
 function safeMime(response: Response, filePath: string) {
   const header = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  if (["image/png", "image/jpeg", "image/webp"].includes(header)) return header;
+  const allowed = ["image/png", "image/jpeg", "image/webp", "video/webm", "application/x-tgsticker", "application/gzip"];
+  if (allowed.includes(header)) return header;
   const path = filePath.toLowerCase();
-  return path.endsWith(".png") ? "image/png" : path.endsWith(".webp") ? "image/webp" : "image/jpeg";
+  if (path.endsWith(".webp")) return "image/webp";
+  if (path.endsWith(".png")) return "image/png";
+  if (path.endsWith(".jpg") || path.endsWith(".jpeg")) return "image/jpeg";
+  if (path.endsWith(".webm")) return "video/webm";
+  if (path.endsWith(".tgs")) return "application/x-tgsticker";
+  return "application/octet-stream";
 }
 
 function stickerName(telegramId: string) {
@@ -188,9 +194,14 @@ Deno.serve(async (req: Request) => {
           const emojiList = Array.isArray(metadata?.emoji_list) && metadata.emoji_list.length
             ? metadata.emoji_list
             : (sticker.emoji ? [sticker.emoji] : ["✨"]);
+          const format = sticker.is_animated ? "animated" : sticker.is_video ? "video" : "static";
           return {
             file_id: sticker.file_id,
             file_unique_id: sticker.file_unique_id,
+            format,
+            is_animated: sticker.is_animated === true,
+            is_video: sticker.is_video === true,
+            thumbnail_available: Boolean(sticker.thumbnail?.file_id),
             emoji: sticker.emoji || emojiList[0] || "✨",
             emoji_list: emojiList,
             keywords: Array.isArray(metadata?.keywords) ? metadata.keywords : [],
@@ -352,8 +363,13 @@ Deno.serve(async (req: Request) => {
       const fileId = String(body?.file_id ?? "");
       const sticker = (set.stickers ?? []).find((item: any) => item.file_id === fileId);
       if (!sticker || !fileId) return json({ error: "Стикер не найден в выбранном наборе." }, 404);
-      const file = await telegram("getFile", { file_id: fileId });
-      if (!file?.file_path || Number(file.file_size || 0) > 5 * 1024 * 1024) return json({ error: "Файл стикера недоступен или слишком большой." }, 413);
+      // TGS/WEBM files cannot be rendered by an HTML image element. Telegram supplies a WEBP/JPG thumbnail for these formats.
+      const previewFileId = (sticker.is_animated || sticker.is_video)
+        ? String(sticker.thumbnail?.file_id ?? "")
+        : fileId;
+      if (!previewFileId) return json({ error: "Telegram не предоставил миниатюру этого анимированного стикера." }, 404);
+      const file = await telegram("getFile", { file_id: previewFileId });
+      if (!file?.file_path || Number(file.file_size || 0) > 5 * 1024 * 1024) return json({ error: "Файл превью стикера недоступен или слишком большой." }, 413);
       const response = await fetch("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + file.file_path, { signal: AbortSignal.timeout(15000) });
       if (!response.ok) return json({ error: "Не удалось получить изображение из Telegram." }, 502);
       const headers = new Headers(cors);

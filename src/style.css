@@ -2552,3 +2552,8 @@ html.new-year-active .group-sticker-overview,html.new-year-active .group-sticker
  .new-year-banner-spark{animation:none!important}
  .group-sticker-preview img{transition:none!important}
 }
+
+
+/* Sticker format labels keep TGS/WEBM previews understandable while their Telegram thumbnail is displayed. */
+.sticker-format-tag{position:absolute;left:7px;top:7px;z-index:2;max-width:calc(100% - 14px);padding:4px 6px;border:1px solid rgba(255,255,255,.1);border-radius:6px;background:rgba(9,11,16,.78);color:#d7dbe4;font-size:8px;font-weight:800;letter-spacing:.045em;line-height:1.2;pointer-events:none}
+.sticker-studio-preview .sticker-format-tag,.group-sticker-preview .sticker-format-tag{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

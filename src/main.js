@@ -2738,8 +2738,9 @@ async function renderStickerPack(host) {
       const cards = stickers.map((sticker, index) => {
         const emoji = (sticker.emoji_list || [sticker.emoji || '✨']).join(' ');
         const keywords = (sticker.keywords || []).join(', ');
-        return '<article class="sticker-studio-card" data-sticker-card="' + esc(sticker.file_id) + '">' +
-          '<div class="sticker-studio-preview"><img class="sticker-preview-image" data-sticker-preview="' + esc(sticker.file_id) + '" alt="Стикер ' + (index + 1) + '" loading="lazy"><span class="sticker-preview-placeholder">✧</span><small>#' + (index + 1) + '</small></div>' +
+        const formatLabel = sticker.format === 'animated' ? 'АНИМАЦИЯ · TGS' : sticker.format === 'video' ? 'ВИДЕО · WEBM' : 'СТАТИЧНЫЙ · WEBP';
+        return '<article class="sticker-studio-card" data-sticker-card="' + esc(sticker.file_id) + '" data-sticker-format="' + esc(sticker.format || 'static') + '">' +
+          '<div class="sticker-studio-preview"><img class="sticker-preview-image" data-sticker-preview="' + esc(sticker.file_id) + '" alt="Стикер ' + (index + 1) + '" loading="lazy"><span class="sticker-preview-placeholder">✧</span><span class="sticker-format-tag">' + formatLabel + '</span><small>#' + (index + 1) + '</small></div>' +
           '<form class="sticker-studio-edit" data-sticker-edit="' + esc(sticker.file_id) + '">' +
           '<label>Эмодзи<input name="emoji_list" maxlength="160" value="' + esc(emoji) + '" placeholder="✨ 😎"></label>' +
           '<label>Ключевые слова<input name="keywords" maxlength="64" value="' + esc(keywords) + '" placeholder="огонь, flame"></label>' +
@@ -3003,8 +3004,9 @@ async function renderGroupStickerStudio(host) {
       const cardHtml = stickers.map((sticker, index) => {
         const emojis = (sticker.emoji_list || ['✨']).join(' ');
         const words = (sticker.keywords || []).join(', ');
-        return '<article class="group-sticker-card">' +
-          '<div class="group-sticker-preview"><img data-group-preview="' + esc(sticker.file_unique_id) + '" alt="Стикер ' + (index + 1) + '" loading="lazy"><span>✧</span><small>#' + (index + 1) + '</small></div>' +
+        const formatLabel = sticker.format === 'animated' ? 'АНИМАЦИЯ · TGS' : sticker.format === 'video' ? 'ВИДЕО · WEBM' : 'СТАТИЧНЫЙ · WEBP';
+        return '<article class="group-sticker-card" data-sticker-format="' + esc(sticker.format || 'static') + '">' +
+          '<div class="group-sticker-preview"><img data-group-preview="' + esc(sticker.file_unique_id) + '" alt="Стикер ' + (index + 1) + '" loading="lazy"><span>✧</span><span class="sticker-format-tag">' + formatLabel + '</span><small>#' + (index + 1) + '</small></div>' +
           '<form class="group-sticker-edit" data-group-edit="' + esc(sticker.file_unique_id) + '">' +
           '<label>Эмодзи<input name="emoji_list" maxlength="160" value="' + esc(emojis) + '"></label>' +
           '<label>Ключевые слова<input name="keywords" maxlength="64" value="' + esc(words) + '"></label>' +
