@@ -3781,6 +3781,26 @@ async function handleSuccessfulPayment(message: any) {
     });
     if (applyError) throw applyError;
     if (applied === true) {
+      const { data: paidPack, error: paidPackError } = await admin.from("flamexbot_sticker_packs")
+        .select("sticker_set_name,expected_title")
+        .eq("id", order.sticker_pack_id).maybeSingle();
+      if (paidPackError) console.warn("Paid sticker pack title lookup failed:", paidPackError.message);
+      if (paidPack?.sticker_set_name && paidPack?.expected_title) {
+        try {
+          await telegram("setStickerSetTitle", {
+            name: paidPack.sticker_set_name,
+            title: paidPack.expected_title,
+          });
+          await admin.from("flamexbot_sticker_packs").update({
+            last_checked_at: new Date().toISOString(),
+            last_error: null,
+            updated_at: new Date().toISOString(),
+          }).eq("id", order.sticker_pack_id);
+        } catch (titleSyncError) {
+          // The minute maintenance cycle will retry from the persisted expected_title.
+          console.warn("Paid sticker title update deferred to maintenance:", (titleSyncError as any)?.message ?? titleSyncError);
+        }
+      }
       await sendRichTelegramMessage(message.chat.id,
         "⭐ <b>Оплата прошла успешно!</b> Видимая подпись FLAMEXBOT удалена из названия стикер-пака. Покупка сохранена за твоим аккаунтом.",
         "HTML", { inline_keyboard: [[{ text: "Управление стикер-паком", callback_data: "fx:stickerpacks:open:" + order.sticker_pack_id }]] });
