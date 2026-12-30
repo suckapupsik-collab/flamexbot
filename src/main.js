@@ -2536,7 +2536,7 @@ async function fetchStickerPreview(fileId, accessToken) {
   return url;
 }
 async function prepareStickerUpload(file) {
-  if (!file || !/^image\\/(png|webp|jpeg)$/.test(file.type)) throw new Error('Выбери PNG, WEBP или JPG.');
+  if (!file || !/^image\/(png|webp|jpeg)$/.test(file.type)) throw new Error('Выбери PNG, WEBP или JPG.');
   if (file.size > 20 * 1024 * 1024) throw new Error('Исходное изображение не должно превышать 20 МБ.');
   const bitmap = await createImageBitmap(file);
   const canvas = document.createElement('canvas');
@@ -2613,7 +2613,7 @@ async function renderStickerPack(host) {
       const stickers = result.stickers || [];
       if (pack?.id) state.selectedStickerPackId = pack.id;
       const options = packs.map(item => '<option value="' + esc(item.id) + '" ' + (item.id === pack?.id ? 'selected' : '') + '>' + esc(item.title) + '</option>').join('');
-      const baseTitle = String(pack?.title || '').replace(/\\s*\\|\\s*by\\s+@flamexgame$/i, '').replace(/\\s*Стикер пак$/i, '');
+      const baseTitle = String(pack?.title || '').replace(/\s*\|\s*by\s+@flamexgame$/i, '').replace(/\s*Стикер пак$/i, '');
       const cards = stickers.map((sticker, index) => {
         const emoji = (sticker.emoji_list || [sticker.emoji || '✨']).join(' ');
         const keywords = (sticker.keywords || []).join(', ');
@@ -2718,7 +2718,7 @@ async function renderStickerPack(host) {
         const target = event.currentTarget;
         const button = target.querySelector('button[type="submit"]');
         const values = new FormData(target);
-        const emojiList = String(values.get('emoji_list') || '').split(/[\\s,]+/).map(value => value.trim()).filter(Boolean);
+        const emojiList = String(values.get('emoji_list') || '').split(/[\s,]+/).map(value => value.trim()).filter(Boolean);
         const keywords = String(values.get('keywords') || '').split(',').map(value => value.trim()).filter(Boolean);
         button.disabled = true; button.textContent = 'Сохраняем…';
         try { await requestStickerPack('edit', { pack_id: pack.id, file_id: target.dataset.stickerEdit, emoji_list: emojiList, keywords }); toast('Стикер обновлён'); }
