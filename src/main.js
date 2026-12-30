@@ -2989,6 +2989,7 @@ async function renderGroupStickerStudio(host) {
       const history = result.history || [];
       const current = workspace.current_user || {};
       const manager = current.can_manage === true;
+      const editor = manager || current.is_editor === true;
       const canAdd = current.can_add === true;
       const canDelete = current.can_delete === true;
       const stickerLink = workspace.sticker_set_link || '';
@@ -3000,9 +3001,9 @@ async function renderGroupStickerStudio(host) {
           '<form class="group-sticker-edit" data-group-edit="' + esc(sticker.file_unique_id) + '">' +
           '<label>Эмодзи<input name="emoji_list" maxlength="160" value="' + esc(emojis) + '"></label>' +
           '<label>Ключевые слова<input name="keywords" maxlength="64" value="' + esc(words) + '"></label>' +
-          (manager ? '<button class="outline small" type="submit">Сохранить</button>' : '<small class="group-sticker-readonly">Редактирование доступно редакторам</small>') +
+          (editor ? '<button class="outline small" type="submit">Сохранить</button>' : '<small class="group-sticker-readonly">Редактирование доступно редакторам</small>') +
           '</form><div class="group-sticker-actions">' +
-          (manager ? '<button class="outline small" type="button" data-group-move="-1" data-id="' + esc(sticker.file_unique_id) + '" data-position="' + index + '" ' + (index === 0 ? 'disabled' : '') + '>↑</button><button class="outline small" type="button" data-group-move="1" data-id="' + esc(sticker.file_unique_id) + '" data-position="' + index + '" ' + (index === stickers.length - 1 ? 'disabled' : '') + '>↓</button>' : '') +
+          (editor ? '<button class="outline small" type="button" data-group-move="-1" data-id="' + esc(sticker.file_unique_id) + '" data-position="' + index + '" ' + (index === 0 ? 'disabled' : '') + '>↑</button><button class="outline small" type="button" data-group-move="1" data-id="' + esc(sticker.file_unique_id) + '" data-position="' + index + '" ' + (index === stickers.length - 1 ? 'disabled' : '') + '>↓</button>' : '') +
           (canDelete ? '<button class="danger small" type="button" data-group-delete="' + esc(sticker.file_unique_id) + '">Удалить</button>' : '') +
           '</div></article>';
       }).join('');
@@ -3027,9 +3028,10 @@ async function renderGroupStickerStudio(host) {
         '<div class="group-sticker-head"><div><div class="eyebrow">FLAMEXBOT / GROUP WORKSPACE</div><h1>Групповой стикер-пак</h1><p>Совместное пространство · ' + esc(workspace.chat_type) + '</p></div><button class="outline small" id="group-sticker-refresh" type="button">↻ Обновить</button></div>' +
         '<section class="group-sticker-overview"><div class="group-sticker-overview-main"><div class="group-sticker-icon">👥</div><div><span class="eyebrow">ОБЩЕЕ ПРОСТРАНСТВО</span><h2>' + esc(workspace.title) + '</h2><small>' + members.length + ' участников · ' + stickers.length + ' стикеров · ревизия #' + Number(workspace.revision || 1) + '</small></div></div>' +
         '<form id="group-workspace-title-form"><label>Название пространства<input name="title" maxlength="80" value="' + esc(workspace.title) + '" ' + (manager ? '' : 'disabled') + '></label>' + (manager ? '<button class="outline small" type="submit">Сохранить</button>' : '') + '</form>' +
-        '<div class="group-sticker-toolbar"><button class="outline small" id="group-sticker-share" type="button">↗ Поделиться</button>' +
-        (stickerLink ? '<a class="outline small" href="' + esc(stickerLink) + '" target="_blank" rel="noopener noreferrer">Открыть в Telegram</a>' : '') +
-        '<a class="outline small" href="' + esc(workspace.invite_url) + '" target="_blank" rel="noopener noreferrer">Ссылка Mini App ↗</a></div>' +
+        '<div class="group-sticker-toolbar">' +
+        (workspace.invite_url ? '<button class="outline small" id="group-sticker-share" type="button">↗ Поделиться</button><a class="outline small" href="' + esc(workspace.invite_url) + '" target="_blank" rel="noopener noreferrer">Ссылка Mini App ↗</a>' : '<span class="group-sticker-readonly">Приглашения отключены настройками</span>') +
+        (stickerLink ? '<a class="outline small" href="' + esc(stickerLink) + '" target="_blank" rel="noopener noreferrer">Открыть пак в Telegram</a>' : '') +
+        '</div>' +
         '<p class="group-sticker-note">Telegram передаёт подписанный контекст группы, но без добавления бота мы не получаем список участников и не подтверждаем их роли администраторов.</p></section>' +
         (noPack ? '<section class="group-sticker-create"><div><span class="eyebrow">CREATE SHARED PACK</span><h2>Создай общий стикер-пак</h2><p>Первый участник, создавший набор, станет его владельцем в Telegram. Остальные смогут добавлять стикеры по правилам пространства.</p></div><form id="group-sticker-create-form"><label>Название пака<input name="title" maxlength="56" placeholder="Например, Наши мемы" required></label><label>Первый стикер<input name="sticker_file" type="file" accept="image/png,image/webp,image/jpeg" required></label><label>Эмодзи<input name="emoji" value="✨" maxlength="16"></label><button class="primary" type="submit">Создать общий пак</button></form></section>' :
         '<section class="group-sticker-toolbar group-sticker-add"><div><b>' + esc(workspace.expected_title || 'Групповой стикер-пак') + '</b><small>Владелец Telegram-пака: ' + esc(workspace.owner_display_name || workspace.owner_telegram_id || 'неизвестен') + '</small></div>' +
