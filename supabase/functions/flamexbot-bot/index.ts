@@ -522,17 +522,44 @@ function mergeFlamexAllowedUpdates(existing: unknown) {
 }
 
 async function ensureFlamexBotFeaturesEnabled(currentMe?: any) {
-  const me = currentMe ?? await telegram("getMe", {});
-  if (me?.supports_inline_queries !== true || me?.supports_guest_queries !== true) {
+  let me = currentMe ?? await telegram("getMe", {});
+  if (me?.supports_inline_queries !== true) {
     await telegram("setMySettings", {
       supports_inline_queries: true,
-      supports_guest_queries: true,
       inline_query_placeholder: "Стикеры, цитаты и быстрые действия",
     });
+    me = await telegram("getMe", {});
   }
+
+  // Guest Mode can be blocked by Telegram account-level prerequisites (currently
+  // BOT_GUESTCHAT_FRAGMENT_USERNAME_REQUIRED). Do not let that block Inline Mode
+  // or prevent the webhook from subscribing to guest_message.
+  if (me?.supports_guest_queries !== true) {
+    try {
+      await telegram("setMySettings", { supports_guest_queries: true });
+    } catch (guestSetupError) {
+      const guestError = String((guestSetupError as any)?.message ?? guestSetupError);
+      if (guestError.includes("BOT_GUESTCHAT_FRAGMENT_USERNAME_REQUIRED")) {
+        console.warn("FLAMEXBOT_GUEST_MODE_REQUIRES_BOTFATHER_FRAGMENT_USERNAME", JSON.stringify({
+          supports_guest_queries: false,
+          setup_required: "Enable Guest Mode in BotFather after assigning an eligible collectible username to the bot",
+        }));
+      } else {
+        console.warn("FLAMEXBOT_GUEST_MODE_SETUP_FAILED", guestError.slice(0, 180));
+      }
+    }
+  }
+
   const verified = await telegram("getMe", {});
-  if (verified?.supports_inline_queries !== true || verified?.supports_guest_queries !== true) {
-    throw new Error("Telegram did not confirm both Inline Mode and Guest Mode in getMe");
+  if (verified?.supports_inline_queries !== true) {
+    throw new Error("Telegram did not confirm Inline Mode in getMe");
+  }
+  if (verified?.supports_guest_queries !== true) {
+    console.warn("FLAMEXBOT_GUEST_MODE_NOT_ACTIVE", JSON.stringify({
+      bot_username: verified?.username ?? null,
+      allowed_update_may_be_subscribed: true,
+      activation_requires_botfather_guest_chat_setup: true,
+    }));
   }
   return verified;
 }
