@@ -15,7 +15,7 @@ const supabase = SUPABASE_URL && SUPABASE_KEY && !SUPABASE_KEY.startsWith('YOUR_
   ? createClient(SUPABASE_URL, SUPABASE_KEY)
   : null;
 
-const state = { access: null, session: null, profile: null, profileBadges: [], subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
+const state = { access: null, session: null, profile: null, profileBadges: [], subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
 const app = document.querySelector('#app');
 const esc = (v = '') => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials = name => (name || 'F').trim().slice(0, 1).toUpperCase();
@@ -2535,102 +2535,229 @@ async function fetchStickerPreview(fileId, accessToken) {
   state.stickerPreviewUrls.set(fileId, url);
   return url;
 }
+async function prepareStickerUpload(file) {
+  if (!file || !/^image\\/(png|webp|jpeg)$/.test(file.type)) throw new Error('Выбери PNG, WEBP или JPG.');
+  if (file.size > 20 * 1024 * 1024) throw new Error('Исходное изображение не должно превышать 20 МБ.');
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const context = canvas.getContext('2d', { alpha: true });
+  if (!context) { bitmap.close?.(); throw new Error('Браузер не смог подготовить изображение.'); }
+  context.clearRect(0, 0, 512, 512);
+  const scale = Math.min(512 / bitmap.width, 512 / bitmap.height);
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  context.drawImage(bitmap, Math.round((512 - width) / 2), Math.round((512 - height) / 2), width, height);
+  bitmap.close?.();
+  let blob = null;
+  for (const quality of [0.9, 0.82, 0.74, 0.66, 0.58, 0.5, 0.42]) {
+    blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', quality));
+    if (blob && blob.size <= 512 * 1024) break;
+  }
+  if (!blob || blob.size > 512 * 1024) {
+    blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  }
+  if (!blob || blob.size > 512 * 1024) throw new Error('Не удалось сжать изображение до 512 КБ. Выбери другое фото.');
+  return new File([blob], 'flamex-sticker.webp', { type: blob.type || 'image/webp' });
+}
+async function uploadStickerPackFile(action, packId, title, sourceFile) {
+  const file = await prepareStickerUpload(sourceFile);
+  const sessionResult = await supabase.auth.getSession();
+  const accessToken = sessionResult.data?.session?.access_token;
+  if (!accessToken) throw new Error('Сессия истекла. Войди в FLAMEXBOT заново.');
+  const form = new FormData();
+  form.set('action', action);
+  if (packId) form.set('pack_id', packId);
+  if (title) form.set('title', title);
+  form.set('sticker_file', file, file.name);
+  const response = await fetch(SUPABASE_URL + '/functions/v1/flamexbot-sticker-packs', {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + accessToken },
+    body: form,
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result?.error) throw new Error(result?.error || 'Telegram не принял изображение.');
+  return result;
+}
 async function renderStickerPack(host) {
   if (state.stickerPackRefreshTimer) clearInterval(state.stickerPackRefreshTimer);
-  host.innerHTML = '<div class="page-heading"><div class="eyebrow">FLAMEXBOT · STICKER STUDIO</div><h1>Стикер пак <span>✧</span></h1><p class="muted">Управляй своим персональным набором. Стикеры, добавленные командой <code>.sticker</code>, автоматически появятся здесь.</p></div><div class="sticker-pack-loading"><span class="loader-mark"><i></i><b></b></span><b>Загружаем твой набор…</b></div>';
+  host.innerHTML = '<div class="sticker-studio-loading"><span class="loader-mark"><i></i><b></b></span><div><b>Открываем Sticker Studio</b><small>Синхронизируем наборы Telegram</small></div></div>';
   let loading = false;
   let refreshQueued = false;
+  const upload = async (action, file, title = '') => {
+    if (!file) return;
+    const buttons = host.querySelectorAll('button');
+    buttons.forEach(button => button.disabled = true);
+    toast(action === 'create' ? 'Создаём стикер-пак…' : 'Добавляем стикер…');
+    try {
+      const result = await uploadStickerPackFile(action, state.selectedStickerPackId, title, file);
+      if (result.pack?.id) state.selectedStickerPackId = result.pack.id;
+      toast(action === 'create' ? 'Новый стикер-пак создан' : 'Стикер добавлен в Telegram');
+      await load();
+    } catch (error) {
+      toast(error.message || 'Не удалось загрузить стикер');
+    } finally {
+      buttons.forEach(button => { if (button.isConnected) button.disabled = false; });
+    }
+  };
   const load = async () => {
     if (!host.isConnected || state.page !== 'sticker_pack') return;
     if (loading) { refreshQueued = true; return; }
     loading = true;
     try {
-      const result = await requestStickerPack('get');
+      const requestBody = state.selectedStickerPackId ? { pack_id: state.selectedStickerPackId } : {};
+      const result = await requestStickerPack('get', requestBody);
       const pack = result.pack;
+      const packs = result.packs || [];
       const stickers = result.stickers || [];
-      if (!pack) {
-        host.innerHTML = '<div class="page-heading"><div class="eyebrow">FLAMEXBOT · STICKER STUDIO</div><h1>Стикер пак <span>✧</span></h1><p class="muted">Управляй персональными стикерами в одном месте.</p></div><section class="sticker-empty-state"><div class="sticker-empty-icon">✧</div><h2>Твой набор пока пуст</h2><p>Открой Telegram Business, отправь фотографию в нужный диалог и ответь на неё командой <code>.sticker</code>. Бот создаст твой личный набор и добавит первый стикер.</p><div class="sticker-command-hint"><code>.sticker</code><span>Ответом на фотографию</span></div><button class="outline" type="button" id="sticker-pack-refresh">Проверить ещё раз</button></section>';
-        host.querySelector('#sticker-pack-refresh')?.addEventListener('click', load);
-        return;
-      }
+      if (pack?.id) state.selectedStickerPackId = pack.id;
+      const options = packs.map(item => '<option value="' + esc(item.id) + '" ' + (item.id === pack?.id ? 'selected' : '') + '>' + esc(item.title) + '</option>').join('');
+      const baseTitle = String(pack?.title || '').replace(/\\s*\\|\\s*by\\s+@flamexgame$/i, '').replace(/\\s*Стикер пак$/i, '');
       const cards = stickers.map((sticker, index) => {
         const emoji = (sticker.emoji_list || [sticker.emoji || '✨']).join(' ');
         const keywords = (sticker.keywords || []).join(', ');
-        return '<article class="sticker-manager-card" data-sticker-card="' + esc(sticker.file_id) + '">' +
-          '<div class="sticker-preview-stage"><img class="sticker-preview-image" data-sticker-preview="' + esc(sticker.file_id) + '" alt="Стикер ' + (index + 1) + '" loading="lazy"><span class="sticker-preview-placeholder">✧</span><small>#' + (index + 1) + '</small></div>' +
-          '<form class="sticker-settings-form" data-sticker-edit="' + esc(sticker.file_id) + '">' +
+        return '<article class="sticker-studio-card" data-sticker-card="' + esc(sticker.file_id) + '">' +
+          '<div class="sticker-studio-preview"><img class="sticker-preview-image" data-sticker-preview="' + esc(sticker.file_id) + '" alt="Стикер ' + (index + 1) + '" loading="lazy"><span class="sticker-preview-placeholder">✧</span><small>#' + (index + 1) + '</small></div>' +
+          '<form class="sticker-studio-edit" data-sticker-edit="' + esc(sticker.file_id) + '">' +
           '<label>Эмодзи<input name="emoji_list" maxlength="160" value="' + esc(emoji) + '" placeholder="✨ 😎"></label>' +
           '<label>Ключевые слова<input name="keywords" maxlength="64" value="' + esc(keywords) + '" placeholder="огонь, flame"></label>' +
           '<button class="primary small" type="submit">Сохранить</button></form>' +
-          '<div class="sticker-card-actions"><button class="outline small" type="button" data-sticker-move="-1" data-sticker-id="' + esc(sticker.file_id) + '" data-position="' + index + '" ' + (index === 0 ? 'disabled' : '') + '>←</button>' +
-          '<button class="outline small" type="button" data-sticker-move="1" data-sticker-id="' + esc(sticker.file_id) + '" data-position="' + index + '" ' + (index === stickers.length - 1 ? 'disabled' : '') + '>→</button>' +
+          '<div class="sticker-studio-card-actions">' +
+          '<button class="outline small" type="button" data-sticker-move="-1" data-sticker-id="' + esc(sticker.file_id) + '" data-position="' + index + '" ' + (index === 0 ? 'disabled' : '') + ' aria-label="Переместить выше">↑</button>' +
+          '<button class="outline small" type="button" data-sticker-move="1" data-sticker-id="' + esc(sticker.file_id) + '" data-position="' + index + '" ' + (index === stickers.length - 1 ? 'disabled' : '') + ' aria-label="Переместить ниже">↓</button>' +
           '<button class="danger small" type="button" data-sticker-delete="' + esc(sticker.file_id) + '">Удалить</button></div></article>';
       }).join('');
-      host.innerHTML = '<div class="page-heading sticker-page-heading"><div><div class="eyebrow">FLAMEXBOT · STICKER STUDIO</div><h1>Стикер пак <span>✧</span></h1><p class="muted">Набор синхронизирован с командой <code>.sticker</code>. Новые стикеры подгружаются автоматически.</p></div><button class="outline small" type="button" id="sticker-pack-refresh">↻ Обновить</button></div>' +
-        '<section class="sticker-pack-overview"><div class="sticker-pack-identity"><div class="sticker-pack-icon">✧</div><div><span class="eyebrow">ТВОЙ TELEGRAM НАБОР</span><h2>' + esc(pack.title) + '</h2><small>' + Number(pack.sticker_count || stickers.length) + ' стикеров · обновлено автоматически</small></div></div>' +
-        '<div class="sticker-pack-overview-actions"><a class="outline small" href="' + esc(pack.link) + '" target="_blank" rel="noopener noreferrer">Открыть в Telegram ↗</a></div>' +
-        '<form id="sticker-pack-title-form" class="sticker-pack-title-form"><label>Название набора<input name="title" maxlength="48" value="' + esc(String(pack.title || '').replace(/\s*\|\s*by\s+@flamexgame$/i, '').replace(/\s*Стикер пак$/i, '')) + '" required></label><button class="primary small" type="submit">Переименовать</button></form></section>' +
-        '<div class="section-heading sticker-section-heading"><div><div class="eyebrow">STICKER COLLECTION</div><h3>Стикеры <span>' + stickers.length + '</span></h3></div><small>Редактирование применяется сразу в Telegram</small></div>' +
-        '<div class="sticker-manager-grid">' + (cards || '<div class="empty-state">В наборе пока нет стикеров.</div>') + '</div>' +
-        '<p class="sticker-pack-footnote">Добавление новых изображений по-прежнему выполняется командой <code>.sticker</code> в Telegram Business. Удаление, порядок, эмодзи и ключевые слова синхронизируются с тем же самым набором.</p>';
+      const studioHead = '<div class="sticker-studio-head"><div><div class="eyebrow">FLAMEXBOT / STICKER STUDIO</div><h1>Стикер-паки</h1><p>Полное управление наборами Telegram в одном месте.</p></div><button class="outline small" id="sticker-pack-refresh" type="button">↻ Обновить</button></div>';
+      const createPanel = '<section class="sticker-studio-create" id="sticker-create-panel" hidden><div class="sticker-studio-panel-head"><div><b>Новый набор</b><small>Название и первый стикер</small></div><button class="icon-button" id="sticker-create-close" type="button" aria-label="Закрыть">×</button></div><form id="sticker-create-form"><label>Название<input name="title" maxlength="48" placeholder="Например, Flamex Pack" required></label><label>Первый стикер<input name="sticker_file" type="file" accept="image/png,image/webp,image/jpeg" required></label><button class="primary" type="submit">Создать набор</button></form></section>';
+      const selectedActions = pack ? '<section class="sticker-studio-toolbar">' +
+        '<div class="sticker-studio-select-wrap"><label for="sticker-pack-select">Текущий набор</label><select id="sticker-pack-select">' + options + '</select></div>' +
+        '<div class="sticker-studio-toolbar-actions"><button class="primary small" id="sticker-add-trigger" type="button">＋ Добавить</button><button class="outline small" id="sticker-create-trigger" type="button">＋ Новый набор</button><a class="outline small" href="' + esc(pack.link) + '" target="_blank" rel="noopener noreferrer">Открыть в Telegram ↗</a></div>' +
+        '<input type="file" id="sticker-add-file" accept="image/png,image/webp,image/jpeg" hidden></section>' : '<section class="sticker-studio-no-packs"><div class="sticker-empty-icon">✧</div><div><b>Пока нет стикер-паков</b><p>Создай набор прямо здесь или добавь первый стикер через команду <code>.sticker</code> в Telegram Business.</p></div><button class="primary small" id="sticker-create-trigger" type="button">Создать набор</button></section>';
+      const overview = pack ? '<section class="sticker-studio-overview">' +
+        '<div class="sticker-studio-overview-main"><div class="sticker-pack-icon">✧</div><div class="sticker-studio-title"><span class="eyebrow">TELEGRAM STICKER SET</span><h2>' + esc(pack.title) + '</h2><small>' + Number(pack.sticker_count || stickers.length) + ' стикеров · синхронизация включена</small></div></div>' +
+        '<form id="sticker-pack-title-form"><label>Название набора<input name="title" maxlength="48" value="' + esc(baseTitle) + '" required></label><button class="outline small" type="submit">Сохранить название</button></form>' +
+        '<div class="sticker-attribution-setting ' + (pack.remove_bot_attribution ? 'is-active' : '') + '"><div><b>Подпись FLAMEXBOT</b><small>' + (pack.remove_bot_attribution ? 'Видимая подпись удалена для этого набора.' : 'Убрать «by @flamexgame» из названия набора.') + '</small></div>' +
+        (pack.remove_bot_attribution ? '<span class="sticker-paid-status">Активно</span>' : '<button class="primary small" id="sticker-attribution-buy" type="button">Убрать · 30 ⭐</button>') + '</div>' +
+        '<p class="sticker-studio-note">Технический адрес набора в Telegram сохраняет обязательный суффикс <code>_by_flamexgame</code>; платная функция меняет только видимое название.</p>' +
+        '</section>' : '';
+      const collection = pack ? '<div class="sticker-studio-section-head"><div><span class="eyebrow">COLLECTION</span><h2>Стикеры <span>' + stickers.length + '</span></h2></div><small>Эмодзи, поиск, порядок и удаление</small></div>' +
+        '<div class="sticker-studio-grid">' + (cards || '<div class="sticker-studio-empty">В этом наборе пока нет стикеров.</div>') + '</div>' : '';
+      host.innerHTML = studioHead + createPanel + selectedActions + overview + collection +
+        '<p class="sticker-studio-footnote">Изменения применяются напрямую в Telegram. Для одного обычного набора доступно до 120 стикеров.</p>';
       host.querySelector('#sticker-pack-refresh')?.addEventListener('click', load);
+      host.querySelector('#sticker-create-trigger')?.addEventListener('click', () => {
+        const panel = host.querySelector('#sticker-create-panel');
+        if (panel) { panel.hidden = false; panel.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      });
+      host.querySelector('#sticker-create-close')?.addEventListener('click', () => {
+        const panel = host.querySelector('#sticker-create-panel');
+        if (panel) panel.hidden = true;
+      });
+      host.querySelector('#sticker-pack-select')?.addEventListener('change', event => {
+        state.selectedStickerPackId = event.currentTarget.value || null;
+        load();
+      });
+      host.querySelector('#sticker-add-trigger')?.addEventListener('click', () => host.querySelector('#sticker-add-file')?.click());
+      host.querySelector('#sticker-add-file')?.addEventListener('change', event => {
+        const file = event.currentTarget.files?.[0];
+        if (file) upload('add', file);
+        event.currentTarget.value = '';
+      });
+      host.querySelector('#sticker-create-form')?.addEventListener('submit', async event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const values = new FormData(form);
+        const title = String(values.get('title') || '').trim();
+        const file = values.get('sticker_file');
+        if (!(file instanceof File) || !file.size) { toast('Выбери изображение первого стикера'); return; }
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true; button.textContent = 'Создаём…';
+        await upload('create', file, title);
+        if (button.isConnected) { button.disabled = false; button.textContent = 'Создать набор'; }
+      });
       host.querySelector('#sticker-pack-title-form')?.addEventListener('submit', async event => {
         event.preventDefault();
         const form = event.currentTarget;
         const button = form.querySelector('button[type="submit"]');
         const title = String(new FormData(form).get('title') || '').trim();
         if (!title) return;
-        button.disabled = true;
-        button.textContent = 'Сохраняем…';
-        try { await requestStickerPack('rename', { title }); toast('Название набора обновлено'); await load(); }
+        button.disabled = true; button.textContent = 'Сохраняем…';
+        try { await requestStickerPack('rename', { pack_id: pack.id, title }); toast('Название обновлено'); await load(); }
         catch (error) { toast(error.message || 'Не удалось переименовать набор'); }
-        finally { if (button.isConnected) { button.disabled = false; button.textContent = 'Переименовать'; } }
+        finally { if (button.isConnected) { button.disabled = false; button.textContent = 'Сохранить название'; } }
+      });
+      host.querySelector('#sticker-attribution-buy')?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        const webApp = window.Telegram?.WebApp;
+        if (!webApp?.openInvoice) { toast('Оплату Stars можно открыть только внутри Telegram Mini App.'); return; }
+        button.disabled = true; button.textContent = 'Создаём счёт…';
+        try {
+          const invoice = await requestStickerPack('purchase_attribution', { pack_id: pack.id });
+          if (invoice.already_active) { toast('Подпись уже отключена'); await load(); return; }
+          webApp.HapticFeedback?.impactOccurred?.('light');
+          webApp.openInvoice(invoice.invoice_url, status => {
+            if (status === 'paid') {
+              toast('Оплата прошла. Подпись удалена.');
+              load();
+            } else if (status === 'cancelled') {
+              toast('Оплата отменена');
+              button.disabled = false; button.textContent = 'Убрать · 30 ⭐';
+            } else if (status === 'failed') {
+              toast('Telegram не завершил оплату. Повторного списания не было.');
+              button.disabled = false; button.textContent = 'Убрать · 30 ⭐';
+            }
+          });
+        } catch (error) {
+          toast(error.message || 'Не удалось создать счёт Stars');
+          button.disabled = false; button.textContent = 'Убрать · 30 ⭐';
+        }
       });
       host.querySelectorAll('[data-sticker-edit]').forEach(form => form.addEventListener('submit', async event => {
         event.preventDefault();
         const target = event.currentTarget;
         const button = target.querySelector('button[type="submit"]');
         const values = new FormData(target);
-        const emojiList = String(values.get('emoji_list') || '').split(/[\s,]+/).map(value => value.trim()).filter(Boolean);
+        const emojiList = String(values.get('emoji_list') || '').split(/[\\s,]+/).map(value => value.trim()).filter(Boolean);
         const keywords = String(values.get('keywords') || '').split(',').map(value => value.trim()).filter(Boolean);
         button.disabled = true; button.textContent = 'Сохраняем…';
-        try { await requestStickerPack('edit', { file_id: target.dataset.stickerEdit, emoji_list: emojiList, keywords }); toast('Настройки стикера сохранены'); await load(); }
+        try { await requestStickerPack('edit', { pack_id: pack.id, file_id: target.dataset.stickerEdit, emoji_list: emojiList, keywords }); toast('Стикер обновлён'); }
         catch (error) { toast(error.message || 'Не удалось сохранить стикер'); }
         finally { if (button.isConnected) { button.disabled = false; button.textContent = 'Сохранить'; } }
       }));
       host.querySelectorAll('[data-sticker-move]').forEach(button => button.addEventListener('click', async () => {
         const position = Number(button.dataset.position) + Number(button.dataset.stickerMove);
         button.disabled = true;
-        try { await requestStickerPack('move', { file_id: button.dataset.stickerId, position }); await load(); }
+        try { await requestStickerPack('move', { pack_id: pack.id, file_id: button.dataset.stickerId, position }); await load(); }
         catch (error) { toast(error.message || 'Не удалось изменить порядок'); }
         finally { if (button.isConnected) button.disabled = false; }
       }));
       host.querySelectorAll('[data-sticker-delete]').forEach(button => button.addEventListener('click', async () => {
         if (!confirm('Удалить этот стикер из набора Telegram?')) return;
         button.disabled = true;
-        try { await requestStickerPack('delete', { file_id: button.dataset.stickerDelete }); toast('Стикер удалён'); await load(); }
+        try { await requestStickerPack('delete', { pack_id: pack.id, file_id: button.dataset.stickerDelete }); toast('Стикер удалён'); await load(); }
         catch (error) { toast(error.message || 'Не удалось удалить стикер'); }
         finally { if (button.isConnected) button.disabled = false; }
       }));
-      loading = false;
-      const sessionResult = await supabase.auth.getSession();
-      const accessToken = sessionResult.data?.session?.access_token;
-      const previewTargets = stickers.slice(0, 36);
-      let previewIndex = 0;
-      const workers = Array.from({ length: Math.min(4, previewTargets.length) }, async () => {
-        while (previewIndex < previewTargets.length && host.isConnected) {
-          const item = previewTargets[previewIndex++];
-          const image = host.querySelector('[data-sticker-preview="' + CSS.escape(item.file_id) + '"]');
-          if (!image || !accessToken) continue;
-          try {
-            const url = await fetchStickerPreview(item.file_id, accessToken);
-            if (image.isConnected) { image.src = url; image.classList.add('loaded'); image.closest('.sticker-preview-stage')?.classList.add('has-preview'); }
-          } catch (error) { console.warn('Sticker preview skipped:', error?.message || error); }
-        }
-      });
-      await Promise.all(workers);
+      if (pack && stickers.length) {
+        const sessionResult = await supabase.auth.getSession();
+        const accessToken = sessionResult.data?.session?.access_token;
+        let previewIndex = 0;
+        const workers = Array.from({ length: Math.min(4, stickers.length) }, async () => {
+          while (previewIndex < stickers.length && host.isConnected) {
+            const item = stickers[previewIndex++];
+            const image = host.querySelector('[data-sticker-preview="' + CSS.escape(item.file_id) + '"]');
+            if (!image || !accessToken) continue;
+            try {
+              const url = await fetchStickerPreview(item.file_id, accessToken);
+              if (image.isConnected) { image.src = url; image.classList.add('loaded'); image.closest('.sticker-studio-preview')?.classList.add('has-preview'); }
+            } catch (error) { console.warn('Sticker preview skipped:', error?.message || error); }
+          }
+        });
+        await Promise.all(workers);
+      }
     } catch (error) {
-      host.innerHTML = '<div class="page-heading"><div class="eyebrow">FLAMEXBOT · STICKER STUDIO</div><h1>Стикер пак</h1></div><section class="empty-state"><b>Не удалось загрузить набор</b><p>' + esc(error.message || 'Проверь соединение и попробуй снова.') + '</p><button class="outline" type="button" id="sticker-pack-retry">Повторить</button></section>';
+      host.innerHTML = '<div class="empty-state"><b>Не удалось загрузить стикер-паки</b><p>' + esc(error.message || 'Проверь соединение и попробуй снова.') + '</p><button class="outline" type="button" id="sticker-pack-retry">Повторить</button></div>';
       host.querySelector('#sticker-pack-retry')?.addEventListener('click', load);
     } finally {
       loading = false;
@@ -2642,7 +2769,7 @@ async function renderStickerPack(host) {
     if (!host.isConnected || state.page !== 'sticker_pack') {
       clearInterval(state.stickerPackRefreshTimer); state.stickerPackRefreshTimer = null; return;
     }
-    const editing = host.querySelector('input:focus, textarea:focus');
+    const editing = host.querySelector('input:focus, textarea:focus, select:focus');
     if (!document.hidden && !editing) load();
   }, 30000);
 }
@@ -3468,6 +3595,14 @@ async function boot(session) {
     return;
   }
   if(nextUserId===currentUserId&&document.querySelector('.app-layout'))return;
+  const telegramInitData = window.Telegram?.WebApp?.initData;
+  if (telegramInitData && session?.access_token) {
+    const { error: profileSyncError } = await supabase.functions.invoke('flamexbot-profile-sync', {
+      body: { initData: telegramInitData },
+      headers: { Authorization: 'Bearer ' + session.access_token },
+    });
+    if (profileSyncError) console.warn('Telegram profile refresh:', profileSyncError.message);
+  }
   app.innerHTML=`<main class="app-boot-loading"><div class="loader-mark"><span>✦</span><i></i><b></b></div><h2>FLAMEXBOT</h2><p>Подготавливаем твоё пространство…</p></main>`;
   const [profileResult,preferencesResult,badgesResult,subscriptionResult,adminResult]=await Promise.all([
     supabase.from('profiles').select('*').eq('id',session.user.id).maybeSingle(),
