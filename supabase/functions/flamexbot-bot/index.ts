@@ -4825,6 +4825,28 @@ async function processTelegramUpdate(update: any) {
       }
     }
 
+
+    if (update.message?.chat?.type === "private" && update.message.from?.id != null
+        && String(update.message.from.id) === String(FOUNDER_TELEGRAM_ID)
+        && /^\/(?:performance|perf)(?:@\w+)?(?:\s|$)/i.test(String(update.message.text ?? "").trim())) {
+      const { data: performanceRows, error: performanceError } = await admin.from("flamexbot_telegram_command_metrics_24h")
+        .select("command,total_updates,average_ms,p50_ms,p95_ms,errors,timeouts")
+        .order("p95_ms", { ascending: false }).limit(12);
+      if (performanceError) throw performanceError;
+      const rows = performanceRows ?? [];
+      const report = rows.length
+        ? rows.map((row: any) =>
+            "<code>" + escapeHtml(String(row.command)) + "</code> · n=" + Number(row.total_updates) +
+            " · avg " + Number(row.average_ms) + " ms · P50 " + Number(row.p50_ms) +
+            " ms · P95 " + Number(row.p95_ms) + " ms · errors " + Number(row.errors) +
+            " · timeouts " + Number(row.timeouts)).join("\n")
+        : "Пока нет сохранённых пользовательских webhook-измерений. Метрики появятся после поступления реальных обновлений Telegram.";
+      await sendRichTelegramMessage(update.message.chat.id,
+        "<b>FLAMEXBOT · производительность за 24 часа</b>\n" + report +
+        "\n\nМетрики: среднее, P50, P95, ошибки и тайм-ауты.",
+        "HTML");
+    }
+
     if (update.message?.chat?.type === "private" && typeof update.message.text === "string" &&
         /^\/(help|commands)(?:@\w+)?(?:\s|$)/i.test(update.message.text.trim())) {
       await sendRichTelegramMessage(
