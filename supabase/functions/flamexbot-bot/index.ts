@@ -1830,6 +1830,7 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
 <code>.poll вопрос | да | нет</code> — нативный опрос
 <code>.checklist список | задача 1 | задача 2</code> — общий чек-лист
 <code>.location широта долгота</code> — точка на карте
+<code>.venue широта долгота | место | адрес</code> — карточка места
 <code>.contact телефон | имя | фамилия</code> — отправить контакт
 <code>.dice 🎯</code> — анимированный кубик (🎲 🎯 🏀 ⚽ 🎳 🎰)
 
@@ -2329,6 +2330,33 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
       });
     } catch (error) {
       await reply("Не удалось отправить геопозицию: " + String((error as any)?.message || error));
+    }
+    return true;
+  }
+
+  if (command === "venue") {
+    const parts = args.join(" ").split("|").map((part) => part.trim());
+    const coordinates = (parts[0] || "").split(/\s+/).map(Number);
+    const title = parts[1] || "";
+    const address = parts[2] || "";
+    const [latitude, longitude] = coordinates;
+    if (coordinates.length !== 2 || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+        latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180 ||
+        !title || Array.from(title).length > 255 || !address || Array.from(address).length > 300 || parts.length !== 3) {
+      await reply("Формат: .venue 52.3676 4.9041 | Название места | Адрес.");
+      return true;
+    }
+    try {
+      await telegram("sendVenue", {
+        business_connection_id: businessConnectionId,
+        chat_id: message.chat.id,
+        latitude,
+        longitude,
+        title,
+        address,
+      });
+    } catch (error) {
+      await reply("Не удалось отправить место: " + String((error as any)?.message || error));
     }
     return true;
   }
