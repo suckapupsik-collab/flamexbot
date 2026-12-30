@@ -276,7 +276,7 @@ Deno.serve(async (req: Request) => {
       });
       if (uploadError) throw uploadError;
       const { data: publicUrl } = admin.storage.from(bucket).getPublicUrl(path);
-      const photoUrl = publicUrl.publicUrl;
+      const photoUrl = publicUrl.publicUrl + "?v=" + Date.now();
       const { error: updateError } = await admin.from("flamexbot_business_chats").update({
         photo_url: photoUrl,avatar_refreshed_at:new Date().toISOString(),updated_at:new Date().toISOString(),
       }).eq("id",chat.id).eq("profile_id",profileId);
