@@ -407,7 +407,7 @@ function tgEmoji(name: keyof typeof PREMIUM_EMOJI, fallback?: string) {
   return `<tg-emoji emoji-id="${item.id}">${fallback ?? item.fallback}</tg-emoji>`;
 }
 function normalizeTelegramText(value: string) {
-  return value.replace(/\\n/g, "\n").replace(/(^|\s)\/n(?=\s|$)/g, "$1\n");
+  return value.replace(/\n/g, "\n").replace(/(^|\s)\/n(?=\s|$)/g, "$1\n");
 }
 function stripStandardEmojiOutsidePremiumTags(value: string) {
   const normalized = normalizeTelegramText(value);
@@ -517,7 +517,7 @@ async function enableBusinessUpdates() {
   const webhookSecret = await getTelegramWebhookSecret();
   await telegram("setWebhook", {
     url: WEBHOOK_URL, secret_token: webhookSecret,
-    allowed_updates: ["message", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
+    allowed_updates: ["message", "inline_query", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
     drop_pending_updates: false,
   });
   await retireLegacyTelegramWebhookSecret();
@@ -1718,12 +1718,12 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
         const page = String(track?.link ?? "");
         const preview = String(track?.preview ?? "");
         return (index + 1) + ". <b>" + escapeStickerHtml(title) + "</b> — " + escapeHtml(artist) +
-          (album ? "\\n   Альбом: " + escapeHtml(album) : "") +
-          (preview ? "\\n   <a href=\"" + escapeHtml(preview) + "\">▶ 30-секундный фрагмент</a>" : "\\n   Фрагмент недоступен") +
+          (album ? "\n   Альбом: " + escapeHtml(album) : "") +
+          (preview ? "\n   <a href=\"" + escapeHtml(preview) + "\">▶ 30-секундный фрагмент</a>" : "\n   Фрагмент недоступен") +
           (page ? " · <a href=\"" + escapeHtml(page) + "\">Открыть в Deezer</a>" : "");
       });
-      await reply("<b>FLAMEXBOT · поиск музыки</b>\\n\\n" + lines.join("\\n\\n") +
-        "\\n\\n<i>Доступны официальные ссылки на каталог и короткие предпрослушивания, если они предоставлены Deezer.</i>", "HTML");
+      await reply("<b>FLAMEXBOT · поиск музыки</b>\n\n" + lines.join("\n\n") +
+        "\n\n<i>Доступны официальные ссылки на каталог и короткие предпрослушивания, если они предоставлены Deezer.</i>", "HTML");
     } catch (error) {
       await reply("Не удалось выполнить поиск музыки: " + String((error as any)?.message ?? error).slice(0, 180));
     }
@@ -2444,24 +2444,24 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
     const userChoice=map[choice]||choice;
     const botChoice=["камень","ножницы","бумага"][Math.floor(Math.random()*3)];
     const win=userChoice===botChoice?"Ничья!":((userChoice==="камень"&&botChoice==="ножницы")||(userChoice==="ножницы"&&botChoice==="бумага")||(userChoice==="бумага"&&botChoice==="камень"))?"Ты победил!":"Победил FLAMEXBOT!";
-    await reply(tgEmoji("success")+" <b>Камень · Ножницы · Бумага</b>\\nТвой выбор: <b>"+userChoice+"</b>\\nFLAMEXBOT: <b>"+botChoice+"</b>\\n\\n<b>"+win+"</b>","HTML");
+    await reply(tgEmoji("success")+" <b>Камень · Ножницы · Бумага</b>\nТвой выбор: <b>"+userChoice+"</b>\nFLAMEXBOT: <b>"+botChoice+"</b>\n\n<b>"+win+"</b>","HTML");
     return true;
   }
   if (command === "rate" || command === "оценить") {
     const value=Math.floor(Math.random()*101);
     const filled=Math.round(value/10);
-    await reply(tgEmoji("success")+" <b>Оценка собеседника</b>\\n<code>"+"▰".repeat(filled)+"▱".repeat(10-filled)+"</code>\\n<b>"+value+"/100</b>\\n<i>Результат шуточный, не серьёзный рейтинг.</i>","HTML");
+    await reply(tgEmoji("success")+" <b>Оценка собеседника</b>\n<code>"+"▰".repeat(filled)+"▱".repeat(10-filled)+"</code>\n<b>"+value+"/100</b>\n<i>Результат шуточный, не серьёзный рейтинг.</i>","HTML");
     return true;
   }
   if (command === "aura" || command === "fortune" || command === "mood") {
     const pools:Record<string,string[]>={aura:["Легендарная аура","Спокойная аура","Энергия лидера","Загадочная аура"],fortune:["Сегодня тебя ждёт приятный сюрприз","Не торопись с решениями","Удача на твоей стороне","Впереди интересное знакомство"],mood:["Отличное настроение","Немного грустное","На максимальной энергии","Спокойное и тёплое"]};
     const pool=pools[command]; const value=pool[Math.floor(Math.random()*pool.length)];
-    await reply(tgEmoji("success")+" <b>FLAMEXBOT · "+command.toUpperCase()+"</b>\\n\\n"+escapeHtml(value)+"\\n\\n<i>Шуточный результат для настроения.</i>","HTML");
+    await reply(tgEmoji("success")+" <b>FLAMEXBOT · "+command.toUpperCase()+"</b>\n\n"+escapeHtml(value)+"\n\n<i>Шуточный результат для настроения.</i>","HTML");
     return true;
   }
   if (command === "coin" || command === "монетка") {
     const side = Math.random() < 0.5 ? "Орёл" : "Решка";
-    await reply(tgEmoji("success")+" <b>FLAMEXBOT · монетка</b>\\n\\nВыпало: <b>"+side+"</b>","HTML");
+    await reply(tgEmoji("success")+" <b>FLAMEXBOT · монетка</b>\n\nВыпало: <b>"+side+"</b>","HTML");
     return true;
   }
   if (command === "8ball" || command === "шар") {
@@ -2469,13 +2469,13 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
     if (!question) { await reply("Формат: .8ball твой вопрос"); return true; }
     const answers = ["Определённо да","Похоже, да","Скорее всего","Пока неясно","Спроси позже","Скорее нет","Определённо нет"];
     const answer = answers[Math.floor(Math.random()*answers.length)];
-    await reply(tgEmoji("diamond")+" <b>Магический шар отвечает</b>\\n\\n"+escapeHtml(question)+"\\n\\n<b>"+answer+"</b>","HTML");
+    await reply(tgEmoji("diamond")+" <b>Магический шар отвечает</b>\n\n"+escapeHtml(question)+"\n\n<b>"+answer+"</b>","HTML");
     return true;
   }
   if (command === "ship" || command === "совместимость") {
     const percent = Math.floor(Math.random()*101);
     const filled=Math.round(percent/10);
-    await reply(tgEmoji("success")+" <b>Совместимость</b>\\n<code>"+"▰".repeat(filled)+"▱".repeat(10-filled)+"</code>\\n<b>"+percent+"%</b>\\n<i>Результат исключительно шуточный.</i>","HTML");
+    await reply(tgEmoji("success")+" <b>Совместимость</b>\n<code>"+"▰".repeat(filled)+"▱".repeat(10-filled)+"</code>\n<b>"+percent+"%</b>\n<i>Результат исключительно шуточный.</i>","HTML");
     return true;
   }
 
@@ -2661,7 +2661,7 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
         started_at: new Date().toISOString(), stopped_at: null, updated_at: new Date().toISOString(),
       }, { onConflict: "profile_id,business_chat_id" });
       if (monitorError) throw monitorError;
-      await reply("📡 <b>Мониторинг включён</b>\\nОтслеживаю активность только в этом вашем Telegram Business-диалоге. Используй <code>.monitorlog</code> для журнала или <code>.stopmonitor</code> для остановки.", "HTML");
+      await reply("📡 <b>Мониторинг включён</b>\nОтслеживаю активность только в этом вашем Telegram Business-диалоге. Используй <code>.monitorlog</code> для журнала или <code>.stopmonitor</code> для остановки.", "HTML");
       return true;
     }
     if (command === "stopmonitor") {
@@ -2688,7 +2688,7 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
         const preview = String(row.content || "").replace(/\\s+/g, " ").slice(0, 110) || "[" + String(row.message_type || "media") + "]";
         return "<code>" + when + "</code> · <b>" + who + "</b>: " + escapeHtml(preview);
       });
-      await reply("<b>Журнал активности · последние 15 событий</b>\\nСтатус: " + (monitor.enabled ? "включён" : "остановлен") + "\\n\\n" + (rows.length ? rows.join("\\n") : "Пока нет сохранённых сообщений."), "HTML");
+      await reply("<b>Журнал активности · последние 15 событий</b>\nСтатус: " + (monitor.enabled ? "включён" : "остановлен") + "\n\n" + (rows.length ? rows.join("\n") : "Пока нет сохранённых сообщений."), "HTML");
       return true;
     }
     if (command === "mute") {
@@ -4414,6 +4414,7 @@ async function answerFlamexInlineQuery(query: any) {
 
 async function processTelegramUpdate(update: any) {
   const startedAt=Date.now();
+  let outcome: "success" | "error" | "timeout" = "success";
   try {
     console.log("telegram update received", JSON.stringify({
       update_id: update.update_id ?? null,
@@ -4502,7 +4503,7 @@ async function processTelegramUpdate(update: any) {
             const safeReason = reason.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
             await sendBusinessReply(
               earlyBusinessMessage.business_connection_id, earlyBusinessMessage.chat.id,
-              `${tgEmoji("warning")} <b>Команда .${earlyCommandName} не выполнена</b>\\nПричина: ${safeReason}\\nПопробуй ещё раз позже.`,
+              `${tgEmoji("warning")} <b>Команда .${earlyCommandName} не выполнена</b>\nПричина: ${safeReason}\nПопробуй ещё раз позже.`,
               "HTML",
             );
           } catch (replyError) {
@@ -4927,7 +4928,7 @@ async function processTelegramUpdate(update: any) {
 
 ${tgEmoji("users")} Общайся с друзьями, поддерживай ваши огоньки и возвращайся к важным диалогам каждый день.`;
       const newYearGreeting = isFlamexNewYearEventActive()
-        ? "\\n\\n🎄 <b>С Новым 2027 годом!</b>\\n\\nКоманда FLAMEXBOT поздравляет тебя с Новым годом! Желаем удачи, новых достижений и отличного настроения!\\n\\nВ группах вызывай меня через <code>@Flamexgame</code>."
+        ? "\n\n🎄 <b>С Новым 2027 годом!</b>\n\nКоманда FLAMEXBOT поздравляет тебя с Новым годом! Желаем удачи, новых достижений и отличного настроения!\n\nВ группах вызывай меня через <code>@Flamexgame</code>."
         : "";
       const connectionStatus = businessConnected
         ? (welcomeBack
@@ -4958,18 +4959,36 @@ ${connectionStatus}`;
 
     return new Response("OK", { status: 200 });
   } catch (error) {
-    console.error("flamexbot-bot webhook processing error:", error?.message ?? error);
+    const reason = String((error as any)?.message ?? error ?? "");
+    outcome = /timeout|timed out|abort|deadline/i.test(reason) ? "timeout" : "error";
+    console.error("flamexbot-bot webhook processing error:", reason);
     throw error;
   } finally {
     if (update.callback_query?.id) callbackFeedbackContexts.delete(String(update.callback_query.id));
     const updateText = String(update.business_message?.text ?? update.message?.text ?? "");
     const commandName = /^[./][a-zа-яё0-9]+/i.test(updateText) ? updateText.trim().slice(1).split(/\s+/)[0].replace(/@\w+$/, "").toLowerCase() : null;
+    const updateType = Object.keys(update).find(key => key !== "update_id") ?? "unknown";
+    const durationMs = Date.now() - startedAt;
     console.log("FLAMEXBOT_PERF", JSON.stringify({
       update_id: update.update_id ?? null,
-      update_type: Object.keys(update).find(key => key !== "update_id") ?? "unknown",
+      update_type: updateType,
       command: commandName,
-      duration_ms: Date.now() - startedAt,
+      duration_ms: durationMs,
+      outcome,
     }));
+    const numericUpdateId = Number(update.update_id);
+    if (admin && Number.isSafeInteger(numericUpdateId) && numericUpdateId >= 0) {
+      EdgeRuntime.waitUntil((async () => {
+        const { error: metricError } = await admin.from("flamexbot_telegram_update_metrics").upsert({
+          telegram_update_id: numericUpdateId,
+          update_type: updateType,
+          command: commandName,
+          duration_ms: durationMs,
+          outcome,
+        }, { onConflict: "telegram_update_id", ignoreDuplicates: true });
+        if (metricError) console.warn("FLAMEXBOT_PERF_METRIC_WRITE_FAILED", metricError.message);
+      })());
+    }
   }
 }
 
@@ -5032,13 +5051,25 @@ Deno.serve(async (req: Request) => {
     // Keep Telegram's webhook attached after accidental removal or bot API resets.
     // Never discard pending updates: Telegram must deliver its queued messages once the URL is restored.
     try {
-      const currentWebhook = await telegram("getWebhookInfo", {});
-      if (String(currentWebhook?.url ?? "") !== WEBHOOK_URL) {
+      const [currentWebhook, currentMe] = await Promise.all([
+        telegram("getWebhookInfo", {}),
+        telegram("getMe", {}),
+      ]);
+      if (currentMe?.supports_inline_queries !== true) {
+        await telegram("setMySettings", {
+          supports_inline_queries: true,
+          inline_query_placeholder: "Стикеры, групповые паки и быстрые действия",
+        });
+        console.info("FLAMEXBOT_INLINE_MODE_ENABLED");
+      }
+      const inlineUpdateConfigured = Array.isArray(currentWebhook?.allowed_updates) &&
+        currentWebhook.allowed_updates.includes("inline_query");
+      if (String(currentWebhook?.url ?? "") !== WEBHOOK_URL || !inlineUpdateConfigured) {
         const webhookSecret = await getTelegramWebhookSecret();
         await telegram("setWebhook", {
           url: WEBHOOK_URL,
           secret_token: webhookSecret,
-          allowed_updates: ["message", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
+          allowed_updates: ["message", "inline_query", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
           drop_pending_updates: false,
         });
         console.warn("FLAMEXBOT_TELEGRAM_WEBHOOK_REPAIRED", JSON.stringify({
