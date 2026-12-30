@@ -241,9 +241,11 @@ Deno.serve(async (req: Request) => {
       const sizes = photos?.photos?.[0] || [];
       if (!sizes.length) {
         const checkedAt = new Date().toISOString();
-        const { error: checkedError } = await admin.from("flamexbot_business_chats").update({ avatar_refreshed_at: checkedAt }).eq("id", chat.id).eq("profile_id", profileId);
+        const { error: checkedError } = await admin.from("flamexbot_business_chats")
+          .update({ photo_url: null, avatar_refreshed_at: checkedAt, updated_at: checkedAt })
+          .eq("id", chat.id).eq("profile_id", profileId);
         if (checkedError) throw checkedError;
-        return reply({ ok: true, photo_url: chat.photo_url || null, avatar_refreshed_at: checkedAt, message: "У пользователя нет доступной фотографии профиля." });
+        return reply({ ok: true, photo_url: null, avatar_refreshed_at: checkedAt, message: "У пользователя нет доступной фотографии профиля." });
       }
       const best = [...sizes].sort((a: any,b: any) => (b.width*b.height)-(a.width*a.height))[0];
       const file = await telegramCall("getFile", { file_id: best.file_id });
