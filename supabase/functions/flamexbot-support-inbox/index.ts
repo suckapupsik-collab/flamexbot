@@ -74,6 +74,9 @@ Deno.serve(async (req: Request) => {
       await Promise.allSettled(stale.map(async (chat: any) => {
         const telegramId = String(chat.telegram_user_id || chat.telegram_chat_id);
         const checkedAt = new Date().toISOString();
+        const { error: claimError } = await admin.from("flamexbot_bot_inbox_chats")
+          .update({ avatar_refreshed_at: checkedAt }).eq("id", chat.id);
+        if (claimError) throw claimError;
         try {
           const call = async (method: string, payload: Record<string, unknown>) => {
             const response = await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/" + method, {
