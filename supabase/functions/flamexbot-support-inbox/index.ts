@@ -111,7 +111,7 @@ Deno.serve(async (req: Request) => {
           if (uploadError) throw uploadError;
           const { data: publicUrl } = admin.storage.from("flamexbot-avatars").getPublicUrl(storagePath);
           const { error: saveError } = await admin.from("flamexbot_bot_inbox_chats").update({
-            photo_url: publicUrl.publicUrl, avatar_refreshed_at: checkedAt, updated_at: checkedAt,
+            photo_url: publicUrl.publicUrl + "?v=" + Date.now(), avatar_refreshed_at: checkedAt, updated_at: checkedAt,
           }).eq("id", chat.id);
           if (saveError) throw saveError;
         } catch (error) {
