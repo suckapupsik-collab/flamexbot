@@ -15,7 +15,7 @@ const supabase = SUPABASE_URL && SUPABASE_KEY && !SUPABASE_KEY.startsWith('YOUR_
   ? createClient(SUPABASE_URL, SUPABASE_KEY)
   : null;
 
-const state = { access: null, session: null, profile: null, profileBadges: [], subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
+const state = { access: null, session: null, profile: null, profileBadges: [], subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, newYearSnowResize: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
 const app = document.querySelector('#app');
 const esc = (v = '') => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials = name => (name || 'F').trim().slice(0, 1).toUpperCase();
@@ -25,6 +25,8 @@ const applyTheme = theme => { document.documentElement.dataset.theme = ['orange'
 
 function stopNewYearSnow() {
   if (state.newYearSnowFrame) cancelAnimationFrame(state.newYearSnowFrame);
+  if (state.newYearSnowResize) window.removeEventListener('resize', state.newYearSnowResize);
+  state.newYearSnowResize = null;
   state.newYearSnowFrame = null;
   state.newYearSnowCanvas?.remove();
   state.newYearSnowCanvas = null;
@@ -87,7 +89,12 @@ function startNewYearSnow() {
     }
     if (!reducedMotion) state.newYearSnowFrame = requestAnimationFrame(draw);
   };
-  window.addEventListener('resize', resize, { passive: true });
+  const resizeHandler = () => {
+    resize();
+    if (reducedMotion) draw();
+  };
+  state.newYearSnowResize = resizeHandler;
+  window.addEventListener('resize', resizeHandler, { passive: true });
   draw();
 }
 function applyNewYearEventUI() {
@@ -123,7 +130,7 @@ function getTelegramGroupContext(initData) {
   const params = new URLSearchParams(initData);
   const chatType = params.get('chat_type');
   const chatInstance = params.get('chat_instance');
-  if (!['group', 'supergroup'].includes(chatType || '') || !/^[0-9]{1,128}$/.test(chatInstance || '')) return null;
+  if (!['group', 'supergroup'].includes(chatType || '') || !/^-?\\d{1,20}$/.test(chatInstance || '')) return null;
   return { chatType, chatInstance };
 }
 
