@@ -16,6 +16,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
+  "Cache-Control": "no-store, private",
+  "Vary": "Authorization, Origin",
 };
 
 const reply = (body: unknown, status = 200) =>
@@ -137,6 +139,7 @@ async function mtprotoHealth() {
   try {
     const response = await fetch(new URL("/health", MTPROTO_WORKER_URL), {
       headers: { Authorization: "Bearer " + MTPROTO_WORKER_KEY },
+      cache: "no-store",
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) throw new Error("MTProto worker health returned " + response.status);

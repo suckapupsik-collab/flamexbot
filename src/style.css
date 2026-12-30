@@ -2669,3 +2669,24 @@ html,body,#app{
 }
 @media(prefers-reduced-motion:reduce){.username-result-card{animation:none}}
 
+
+
+/* Fast, restrained motion shared by Mini App feature cards and controls. */
+:where(button,.home-feature-card,.sticker-studio-card,.group-sticker-card,.username-result-card,.username-saved-panel,.admin-user-card){
+ transition:transform .16s ease,filter .16s ease,border-color .16s ease,background-color .16s ease,box-shadow .16s ease;
+}
+:where(button,.home-feature-card,.sticker-studio-card,.group-sticker-card):active{
+ transform:scale(.985);
+}
+.home-feature-card:hover,.sticker-studio-card:hover,.group-sticker-card:hover{
+ border-color:rgba(184,139,255,.36);
+ box-shadow:0 10px 24px rgba(22,12,39,.2);
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{
+  animation-duration:.01ms!important;
+  animation-iteration-count:1!important;
+  scroll-behavior:auto!important;
+  transition-duration:.01ms!important;
+ }
+}
