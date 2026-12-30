@@ -18,7 +18,7 @@ const admin = SUPABASE_URL && SERVICE_ROLE_KEY ? createClient(SUPABASE_URL, SERV
 
 function isFlamexNewYearEventActive(now = new Date()) {
   const values = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Amsterdam",
+    timeZone: "Europe/Moscow",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
