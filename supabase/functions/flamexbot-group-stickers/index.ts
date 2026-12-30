@@ -443,53 +443,87 @@ Deno.serve(async (req: Request) => {
       if (!workspace.sticker_set_name || workspace.pack_status !== "active") {
         return json({ error: "Сначала создай групповой стикер-пак." }, 409);
       }
-      if (!workspace.members_can_add && !isPackManager) return json({ error: "Добавление стикеров отключено настройками." }, 403);
-      const sha256 = await fileSha256(uploadFile);
-      const { data: duplicate, error: duplicateError } = await admin.from("flamexbot_group_sticker_files")
-        .select("id").eq("workspace_id", workspace.id).eq("file_sha256", sha256).maybeSingle();
-      if (duplicateError) throw duplicateError;
-      if (duplicate) return json({ ok: true, duplicate: true, message: "Этот файл уже есть в групповом паке." });
-      const { count: recentAdds, error: limitError } = await admin.from("flamexbot_group_sticker_history")
-        .select("id", { count: "exact", head: true })
-        .eq("workspace_id", workspace.id).eq("actor_telegram_user_id", telegramUserId)
-        .eq("action", "sticker_added").gte("created_at", new Date(Date.now() - 60_000).toISOString());
-      if (limitError) throw limitError;
-      if ((recentAdds ?? 0) >= 5) return json({ error: "Лимит: не больше 5 добавлений за минуту. Попробуй чуть позже." }, 429);
-      const setBefore = await getSet();
-      if (!setBefore) return json({ error: "Стикер-пак недоступен в Telegram." }, 409);
-      if ((setBefore.stickers ?? []).length >= 120) {
-        return json({ error: "Обычный набор Telegram ограничен 120 стикерами." }, 409);
+      if (!workspace.members_can_add && !isPackManager) {
+        return json({ error: "Добавление стикеров отключено настройками." }, 403);
       }
-      await telegramMultipart("addStickerToSet", makeStickerForm("addStickerToSet", {
-        ownerTelegramId: String(workspace.owner_telegram_id),
-        stickerSetName: workspace.sticker_set_name,
-        file: uploadFile,
-        emojiList: normalizeEmojiList(body?.emoji_list),
-      }));
-      const setAfter = await telegram("getStickerSet", { name: workspace.sticker_set_name });
-      const newStickers = (setAfter.stickers ?? []).filter((item: any) =>
-        !(setBefore.stickers ?? []).some((old: any) => old.file_unique_id === item.file_unique_id));
-      const addedSticker = newStickers[newStickers.length - 1];
-      if (!addedSticker?.file_id || !addedSticker?.file_unique_id) throw new Error("Telegram принял файл, но не вернул новый стикер. Обнови список.");
-      const { error: saveFileError } = await admin.from("flamexbot_group_sticker_files").insert({
-        workspace_id: workspace.id,
-        added_by_profile_id: profile.id,
-        added_by_telegram_user_id: telegramUserId,
-        file_sha256: sha256,
-        sticker_file_id: addedSticker.file_id,
-        sticker_file_unique_id: addedSticker.file_unique_id,
-        emoji_list: normalizeEmojiList(body?.emoji_list),
-        keywords: normalizeKeywords(body?.keywords),
-        position: (setAfter.stickers ?? []).length - 1,
+
+      // Serialize additions for this workspace. The lock prevents two users from
+      // racing the duplicate check or the 120-sticker ceiling.
+      const lockToken = crypto.randomUUID();
+      const { data: lockAcquired, error: lockError } = await admin.rpc("try_acquire_flamexbot_group_pack_lock", {
+        p_workspace_id: workspace.id,
+        p_token: lockToken,
       });
-      if (saveFileError) throw saveFileError;
-      const now = new Date().toISOString();
-      await admin.from("flamexbot_group_sticker_workspaces").update({
-        revision: Number(workspace.revision || 0) + 1,
-        last_activity_at: now, updated_at: now,
-      }).eq("id", workspace.id);
-      await recordHistory("sticker_added", { position: (setAfter.stickers ?? []).length - 1 }, addedSticker.file_unique_id);
-      return json({ ok: true, added: true, sticker_count: setAfter.stickers.length });
+      if (lockError) throw lockError;
+      if (lockAcquired !== true) {
+        return json({ error: "В этом паке уже выполняется изменение. Повтори попытку через несколько секунд." }, 409);
+      }
+
+      try {
+        const sha256 = await fileSha256(uploadFile);
+        const { data: duplicate, error: duplicateError } = await admin.from("flamexbot_group_sticker_files")
+          .select("id").eq("workspace_id", workspace.id).eq("file_sha256", sha256).maybeSingle();
+        if (duplicateError) throw duplicateError;
+        if (duplicate) return json({ ok: true, duplicate: true, message: "Этот файл уже есть в групповом паке." });
+
+        const { count: recentAdds, error: limitError } = await admin.from("flamexbot_group_sticker_history")
+          .select("id", { count: "exact", head: true })
+          .eq("workspace_id", workspace.id).eq("actor_telegram_user_id", telegramUserId)
+          .eq("action", "sticker_added").gte("created_at", new Date(Date.now() - 60_000).toISOString());
+        if (limitError) throw limitError;
+        if ((recentAdds ?? 0) >= 5) {
+          return json({ error: "Лимит: не больше 5 добавлений за минуту. Попробуй чуть позже." }, 429);
+        }
+
+        const setBefore = await getSet();
+        if (!setBefore) return json({ error: "Стикер-пак недоступен в Telegram." }, 409);
+        if ((setBefore.stickers ?? []).length >= 120) {
+          return json({ error: "Обычный набор Telegram ограничен 120 стикерами." }, 409);
+        }
+
+        await telegramMultipart("addStickerToSet", makeStickerForm("addStickerToSet", {
+          ownerTelegramId: String(workspace.owner_telegram_id),
+          stickerSetName: workspace.sticker_set_name,
+          file: uploadFile,
+          emojiList: normalizeEmojiList(body?.emoji_list),
+        }));
+        const setAfter = await telegram("getStickerSet", { name: workspace.sticker_set_name });
+        const newStickers = (setAfter.stickers ?? []).filter((item: any) =>
+          !(setBefore.stickers ?? []).some((old: any) => old.file_unique_id === item.file_unique_id));
+        const addedSticker = newStickers[newStickers.length - 1];
+        if (!addedSticker?.file_id || !addedSticker?.file_unique_id) {
+          throw new Error("Telegram принял файл, но не вернул новый стикер. Обнови список.");
+        }
+
+        const { error: saveFileError } = await admin.from("flamexbot_group_sticker_files").insert({
+          workspace_id: workspace.id,
+          added_by_profile_id: profile.id,
+          added_by_telegram_user_id: telegramUserId,
+          file_sha256: sha256,
+          sticker_file_id: addedSticker.file_id,
+          sticker_file_unique_id: addedSticker.file_unique_id,
+          emoji_list: normalizeEmojiList(body?.emoji_list),
+          keywords: normalizeKeywords(body?.keywords),
+          position: (setAfter.stickers ?? []).length - 1,
+        });
+        if (saveFileError) throw saveFileError;
+
+        const now = new Date().toISOString();
+        const { error: workspaceUpdateError } = await admin.from("flamexbot_group_sticker_workspaces").update({
+          revision: Number(workspace.revision || 0) + 1,
+          last_activity_at: now,
+          updated_at: now,
+        }).eq("id", workspace.id);
+        if (workspaceUpdateError) throw workspaceUpdateError;
+        await recordHistory("sticker_added", { position: (setAfter.stickers ?? []).length - 1 }, addedSticker.file_unique_id);
+        return json({ ok: true, added: true, sticker_count: setAfter.stickers.length });
+      } finally {
+        const { error: releaseError } = await admin.rpc("release_flamexbot_group_pack_lock", {
+          p_workspace_id: workspace.id,
+          p_token: lockToken,
+        });
+        if (releaseError) console.warn("Group sticker pack lock release failed:", releaseError.message);
+      }
     }
 
     if (action === "delete") {
