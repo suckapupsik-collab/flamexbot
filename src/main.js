@@ -1259,12 +1259,15 @@ async function renderSupportInbox(host) {
     const {data,error}=await supabase.functions.invoke('flamexbot-support-inbox',{body:{action:'list'}});
     if(error||data?.error){list.innerHTML='<div class="empty-state">Не удалось загрузить входящие: '+esc(data?.error||error?.message||'ошибка')+'</div>';return;}
     const chats=data?.chats||[];
+    const categoryNames={bug:'Ошибка',account:'Аккаунт',payments:'Оплата',business:'Business',suggestion:'Предложение',other:'Другое'};
+    const statusNames={open:'Открыто',waiting_user:'Ждём пользователя',closed:'Закрыто'};
+    const priorityNames={normal:'Обычный',high:'Высокий'};
     list.innerHTML=chats.length?chats.map(chat=>{
       const name=[chat.first_name,chat.last_name].filter(Boolean).join(' ')||chat.username||chat.telegram_user_id;
       return `<button type="button" class="support-chat-choice ${activeId===chat.id?'selected':''}" data-support-chat="${esc(chat.id)}">
-        <span class="support-avatar">${esc((name||'U').slice(0,1).toUpperCase())}</span><span class="support-chat-copy"><b>${esc(name)}</b><small>${chat.username?'@'+esc(chat.username)+' · ':''}${esc(chat.last_message_preview||'Новое сообщение')} · ${chat.status==='closed'?'Закрыто':'Открыто'}</small></span>
-        <span class="support-chat-meta">${chat.unread_count?'<i>'+Number(chat.unread_count)+'</i>':''}<time>${chat.last_message_at?formatMskTime(chat.last_message_at):''}</time></span></button>`;
-    }).join(''):'<div class="empty-state">Пока нет входящих сообщений. Когда пользователь напишет боту, диалог появится здесь автоматически.</div>';
+        <span class="support-avatar">${esc((name||'U').slice(0,1).toUpperCase())}</span><span class="support-chat-copy"><b>${esc(name)}</b><small>${esc(chat.subject||'Обращение')} · ${esc(categoryNames[chat.category]||'Другое')} · ${esc(priorityNames[chat.priority]||'Обычный')}</small><small>${chat.username?'@'+esc(chat.username)+' · ':''}${esc(chat.last_message_preview||'Новое обращение')}</small></span>
+        <span class="support-chat-meta"><i class="support-status-text">${esc(statusNames[chat.status]||'Открыто')}</i>${chat.unread_count?'<i>'+Number(chat.unread_count)+'</i>':''}<time>${chat.last_message_at?formatMskTime(chat.last_message_at):''}</time></span></button>`;
+    }).join(''):'<div class="empty-state">Пока нет обращений. Новые анкеты появятся здесь автоматически.</div>';
     list.querySelectorAll('[data-support-chat]').forEach(btn=>btn.addEventListener('click',()=>openChat(btn.dataset.supportChat)));
   };
   const openChat=async id=>{
@@ -1274,7 +1277,10 @@ async function renderSupportInbox(host) {
     if(error||data?.error){thread.innerHTML='<div class="empty-state">Не удалось открыть диалог: '+esc(data?.error||error?.message||'ошибка')+'</div>';return;}
     const chat=data.chat||{};
     const name=[chat.first_name,chat.last_name].filter(Boolean).join(' ')||chat.username||chat.telegram_user_id;
-    thread.innerHTML=`<div class="support-thread-head"><button class="support-back outline small" id="support-back" type="button">← Диалоги</button><div><b>${esc(name)}</b><small>${chat.username?'@'+esc(chat.username)+' · ':''}ID ${esc(chat.telegram_user_id||'')} · ${chat.status==='closed'?'Закрыто':'Открыто'}</small></div><button class="outline small" id="support-close-ticket" type="button">${chat.status==='closed'?'Закрыто':'Закрыть обращение'}</button></div>
+    const categoryNames={bug:'Ошибка в работе',account:'Аккаунт и профиль',payments:'Оплата и подписка',business:'Telegram Business',suggestion:'Предложение',other:'Другое'};
+    const statusNames={open:'Открыто',waiting_user:'Ожидает пользователя',closed:'Закрыто'};
+    const priorityNames={normal:'Обычный',high:'Высокий'};
+    thread.innerHTML=`<div class="support-thread-head"><button class="support-back outline small" id="support-back" type="button">← Диалоги</button><div><b>${esc(chat.subject||name)}</b><small>${esc(name)} · ID ${esc(chat.telegram_user_id||'')} · ${esc(categoryNames[chat.category]||'Другое')} · Приоритет: ${esc(priorityNames[chat.priority]||'Обычный')} · ${esc(statusNames[chat.status]||'Открыто')}</small></div><button class="outline small" id="support-close-ticket" type="button">${chat.status==='closed'?'Закрыто':'Закрыть обращение'}</button></div>
       <div class="support-message-list">${renderSupportMessages(data.messages||[])}</div>
       <form class="support-reply-form" id="support-reply-form"><label class="support-attach-label" title="Прикрепить файл">＋<input type="file" name="attachment" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.zip,.txt" hidden></label><textarea name="content" rows="2" maxlength="4096" placeholder="Сообщение или подпись к файлу…"></textarea><span class="support-selected-file" aria-live="polite"></span><button class="primary" type="submit">Отправить ↗</button></form>`;
     thread.classList.add('active');
@@ -3171,32 +3177,85 @@ async function renderSeasonPass(host) {
   draw();
 }
 async function renderUserSupport(host) {
-  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · HELP DESK</div><h1>Техподдержка 🛟</h1><p class="muted">Напиши команде. Ответ появится здесь, в Mini App.</p></div><section class="support-thread active" id="user-support-thread"><div class="support-thread-placeholder">Загружаем обращение…</div></section>`;
+  host.innerHTML='<div class="page-heading"><div class="eyebrow">FLAMEXBOT · HELP DESK</div><h1>Техподдержка <span>🛟</span></h1><p class="muted">Создай обращение с темой и категорией. Вся переписка и ответы команды будут храниться в одном тикете.</p></div><section class="support-thread active user-support-thread" id="user-support-thread"><div class="support-thread-placeholder">Загружаем обращения…</div></section>';
   const thread=host.querySelector('#user-support-thread');
+  const categoryLabels={bug:'Ошибка в работе',account:'Аккаунт и профиль',payments:'Оплата и подписка',business:'Telegram Business',suggestion:'Предложение',other:'Другое'};
+  const priorityLabels={normal:'Обычный',high:'Высокий'};
+  const renderMessages=messages=>(messages||[]).map(msg=>'<article class="support-message '+(msg.direction==='outgoing'?'outgoing':'incoming')+'"><p>'+esc(msg.content||'')+'</p><time>'+formatMskDateTime(msg.created_at,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</time></article>').join('')||'<div class="empty-state">Сообщений пока нет.</div>';
+  const createTicketForm=(chat,messages)=>{
+    const history=chat?'<div class="support-closed-ticket"><div><b>'+esc(chat.subject||'Предыдущее обращение')+'</b><small>Предыдущий тикет закрыт · '+esc(categoryLabels[chat.category]||'Другое')+'</small></div><div class="support-message-list">'+renderMessages(messages)+'</div></div>':'';
+    thread.innerHTML='<div class="support-ticket-intro"><span class="support-ticket-icon">＋</span><div><h2>Новое обращение</h2><p>Заполни короткую анкету. Чем точнее описание, тем быстрее команда сможет разобраться.</p></div></div>'+history+
+      '<form class="support-ticket-form" id="support-ticket-form">'+
+      '<label>Тема обращения<input name="subject" minlength="5" maxlength="120" placeholder="Например: Не открывается Mini App" required></label>'+
+      '<div class="support-ticket-fields"><label>Категория<select name="category" required><option value="bug">Ошибка в работе</option><option value="account">Аккаунт и профиль</option><option value="payments">Оплата и подписка</option><option value="business">Telegram Business</option><option value="suggestion">Предложение</option><option value="other" selected>Другое</option></select></label>'+
+      '<label>Приоритет<select name="priority"><option value="normal" selected>Обычный</option><option value="high">Высокий</option></select></label></div>'+
+      '<label>Подробное описание<textarea name="description" rows="6" minlength="20" maxlength="4000" placeholder="Что произошло? Что ты уже пробовал сделать? Укажи шаги, после которых появляется проблема." required></textarea><small>От 20 до 4000 символов. Не отправляй пароли, коды входа и токены.</small></label>'+
+      '<button class="primary" type="submit">Создать обращение ↗</button></form>';
+    thread.querySelector('#support-ticket-form')?.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const form=event.currentTarget;
+      const button=form.querySelector('button[type="submit"]');
+      const values=new FormData(form);
+      const payload={
+        action:'create_ticket',
+        subject:String(values.get('subject')||'').trim(),
+        category:String(values.get('category')||'other'),
+        priority:String(values.get('priority')||'normal'),
+        description:String(values.get('description')||'').trim()
+      };
+      if(payload.subject.length<5||payload.description.length<20){toast('Заполни тему и подробное описание обращения');return;}
+      button.disabled=true;button.textContent='Создаём обращение…';
+      const {data,error}=await supabase.functions.invoke('flamexbot-user-support',{body:payload});
+      if(error||data?.error){
+        button.disabled=false;button.textContent='Создать обращение ↗';
+        toast(data?.error||error?.message||'Не удалось создать обращение');
+        if(data?.chat_id)await refresh();
+        return;
+      }
+      toast('Обращение создано. Команда получила уведомление.');
+      await refresh();
+    });
+  };
+  const renderOpenTicket=(chat,messages)=>{
+    const previousDraft=thread.querySelector('textarea[name="content"]')?.value||'';
+    const keepFocus=document.activeElement===thread.querySelector('textarea[name="content"]');
+    const status=chat.status==='waiting_user'?'Ожидает твоего ответа':'Открыто';
+    thread.innerHTML='<div class="support-thread-head"><div><b>'+esc(chat.subject||'Твоё обращение')+'</b><small>'+esc(categoryLabels[chat.category]||'Другое')+' · Приоритет: '+esc(priorityLabels[chat.priority]||'Обычный')+' · '+status+'</small></div><span class="support-status-pill is-open">Тикет открыт</span></div>'+
+      '<div class="support-message-list">'+renderMessages(messages)+'</div>'+
+      '<form class="support-reply-form user-support-reply" id="user-support-form"><textarea name="content" maxlength="4000" placeholder="Напиши дополнительную информацию…" required></textarea><button class="primary" type="submit">Отправить ↗</button></form>';
+    const draft=thread.querySelector('textarea[name="content"]');
+    if(draft){draft.value=previousDraft;if(keepFocus)draft.focus({preventScroll:true});}
+    const list=thread.querySelector('.support-message-list');
+    if(list)list.scrollTop=list.scrollHeight;
+    thread.querySelector('#user-support-form')?.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const form=event.currentTarget;
+      const input=form.elements.content;
+      const content=String(input.value||'').trim();
+      const button=form.querySelector('button[type="submit"]');
+      if(!content)return;
+      button.disabled=true;button.textContent='Отправляем…';
+      const {data:sent,error:sendError}=await supabase.functions.invoke('flamexbot-user-support',{body:{action:'send',content}});
+      if(sendError||sent?.error){
+        toast(sent?.error||sendError?.message||'Не удалось отправить сообщение');
+        button.disabled=false;button.textContent='Отправить ↗';
+        return;
+      }
+      toast('Сообщение отправлено в техподдержку');
+      await refresh();
+    });
+  };
   const refresh=async()=>{
     if(!thread.isConnected||state.page!=='support')return;
     const {data,error}=await supabase.functions.invoke('flamexbot-user-support',{body:{action:'messages'}});
     if(error||data?.error){thread.innerHTML='<div class="empty-state">'+esc(data?.error||error?.message||'Не удалось загрузить обращение')+'</div>';return;}
-    const messages=data.messages||[];
-    const previousDraft=thread.querySelector('textarea[name="content"]')?.value||'';
-    const keepFocus=document.activeElement===thread.querySelector('textarea[name="content"]');
-    thread.innerHTML='<div class="support-thread-head"><div><b>Твоё обращение</b><small>'+(data.chat?.status==='closed'?'Закрыто':'Открыто')+'</small></div></div><div class="support-message-list">'+(messages.map(msg=>'<article class="support-message '+(msg.direction==='outgoing'?'outgoing':'incoming')+'"><p>'+esc(msg.content||'')+'</p><time>'+formatMskDateTime(msg.created_at)+'</time></article>').join('')||'<div class="empty-state">Опиши проблему в поле ниже — обращение будет создано.</div>')+'</div><form class="support-reply-form" id="user-support-form"><textarea name="content" maxlength="4000" placeholder="Опиши проблему…" required></textarea><button class="primary" type="submit">Отправить</button></form>';
-    const draftInput=thread.querySelector('textarea[name="content"]');
-    if(draftInput){draftInput.value=previousDraft;if(keepFocus)draftInput.focus({preventScroll:true});}
-    const list=thread.querySelector('.support-message-list');if(list)list.scrollTop=list.scrollHeight;
-    thread.querySelector('#user-support-form')?.addEventListener('submit',async event=>{
-      event.preventDefault();const form=event.currentTarget;const content=String(new FormData(form).get('content')||'').trim();if(!content)return;
-      const button=form.querySelector('button');button.disabled=true;
-      const {data:sent,error:sendError}=await supabase.functions.invoke('flamexbot-user-support',{body:{action:'send',content}});
-      if(sendError||sent?.error)toast(sent?.error||sendError?.message||'Не удалось отправить обращение');else{toast('Сообщение отправлено в техподдержку');await refresh();}
-      button.disabled=false;
-    });
+    if(!data.chat||data.chat.status==='closed')createTicketForm(data.chat,data.messages||[]);
+    else renderOpenTicket(data.chat,data.messages||[]);
   };
   await refresh();
   if(state.userSupportPollTimer)clearInterval(state.userSupportPollTimer);
   state.userSupportPollTimer=setInterval(()=>{if(state.page==='support'&&!document.hidden)refresh();},5000);
 }
-
 async function renderBotBanners(host) {
   const {data:rows,error}=await supabase.from('flamexbot_bot_banners')
     .select('banner_key,image_url,caption,enabled').order('banner_key');
