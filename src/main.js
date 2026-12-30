@@ -560,7 +560,7 @@ function refreshMissingBusinessAvatars(host) {
       const chat=state.businessChats.find(item=>item.id===result.id);
       if(chat){
         chat.avatar_refreshed_at=result.refreshedAt;
-        if(result.url&&chat.photo_url!==result.url){chat.photo_url=result.url;changed=true;}
+        if(chat.photo_url!==result.url){chat.photo_url=result.url;changed=true;}
       }
       state.avatarRefreshAttempted.delete(result.id);
     });
