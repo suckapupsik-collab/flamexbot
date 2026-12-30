@@ -2238,98 +2238,6 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
     return true;
   }
 
-  const rpAliases: Record<string, string> = {
-    обнять: "hug", поцеловать: "kiss", расцеловать: "kiss", засосать: "kiss",
-    прижать: "squeeze", погладить: "pat", положитьнаколени: "lap", укрыть: "cover",
-    успокоить: "calm", подкормить: "feed", покормить: "food", напоить: "drink",
-    поздравить: "congrats", поприветствовать: "greet", пожать: "handshake", попрощаться: "bye",
-    укусить: "bite", лизнуть: "lick", шлепнуть: "slap", испугать: "scare",
-    ударить: "hit", врезать: "punch", пнуть: "kick", удушить: "choke", задушить: "choke",
-    пырнуть: "stab", выстрелить: "shoot", убить: "kill", закопать: "bury",
-    отшлепать: "slapbutt", связать: "tie", плюнуть: "spit", сжечь: "burn",
-    послать: "dismiss", украсть: "steal", похоронить: "funeral",
-  };
-  // RP animations are deliberately fictional, playful and non-graphic.
-  const rpActions: Record<string, { title: string; frames: string[] }> = {
-    hug: { title: "обнимает", frames: ["Подходит поближе…", "Крепко и дружески обнимает 🤗"] },
-    kiss: { title: "целует", frames: ["Смущённо улыбается…", "Оставляет нежный поцелуй 💗"] },
-    cuddle: { title: "прижимается", frames: ["Устраивается рядом…", "Уютно прижимается 🧸"] },
-    squeeze: { title: "прижимает", frames: ["Осторожно подходит…", "Мягко обнимает покрепче 🤗"] },
-    pat: { title: "гладит", frames: ["Поднимает руку…", "Ласково гладит по голове ✨"] },
-    lap: { title: "усаживает рядом", frames: ["Освобождает место…", "Предлагает уютно устроиться рядом 🪑"] },
-    cover: { title: "укрывает", frames: ["Берёт тёплый плед…", "Заботливо укрывает 🌙"] },
-    calm: { title: "успокаивает", frames: ["Замечает тревогу…", "Говорит: «Всё будет хорошо» 💙"] },
-    feed: { title: "угощает", frames: ["Достаёт вкусняшку…", "Угощает 🍪"] },
-    food: { title: "кормит", frames: ["Готовит угощение…", "Подаёт вкусную еду 🍓"] },
-    drink: { title: "угощает напитком", frames: ["Наливает напиток…", "Протягивает стакан 🥤"] },
-    congrats: { title: "поздравляет", frames: ["Готовит сюрприз…", "Поздравляет и желает удачи 🎉"] },
-    greet: { title: "приветствует", frames: ["Машет рукой…", "Радостно говорит: «Привет!» 👋"] },
-    handshake: { title: "жмёт руку", frames: ["Протягивает руку…", "Крепкое рукопожатие 🤝"] },
-    bye: { title: "прощается", frames: ["Улыбается напоследок…", "Машет рукой: «До встречи!» 👋"] },
-    bite: { title: "слегка кусает", frames: ["Делает смешной вид…", "Оставляет шуточный укус 🐾"] },
-    lick: { title: "лизнул", frames: ["Подкрадывается…", "Быстро лизнул и убежал 😛"] },
-    slap: { title: "шлёпает в шуточной сценке", frames: ["Замахивается подушкой…", "Пух! Подушечная битва ☁️"] },
-    scare: { title: "пугает", frames: ["Прячется за углом…", "Внезапно кричит: «Бу!» 👻"] },
-    hit: { title: "попадает по игровой мишени", frames: ["Прицеливается в тренировочную мишень…", "Попадание! 🎯"] },
-    punch: { title: "устраивает шуточный спарринг", frames: ["Надевает боксёрские перчатки…", "Лёгкий игровой удар по груше 🥊"] },
-    kick: { title: "бьёт по мячу", frames: ["Разбегается…", "Отправляет мяч в ворота ⚽"] },
-    choke: { title: "разыгрывает сценку", frames: ["Делает драматичное лицо…", "Сценка заканчивается смехом 🎭"] },
-    stab: { title: "разыгрывает сценку с игрушечным мечом", frames: ["Достаёт мягкий реквизит…", "Игрушечный меч эффектно звенит ⚔️"] },
-    shoot: { title: "стреляет по мишени в тире", frames: ["Поднимает игрушечный бластер…", "Попадает в мишень: +10 очков 🎯"] },
-    kill: { title: "побеждает в игровой дуэли", frames: ["Начинается игровая дуэль…", "Победа! Персонаж возвращается на респавн 🎮"] },
-    bury: { title: "закапывает клад", frames: ["Находит лопатку…", "Прячет клад в песочнице 🪣"] },
-    slapbutt: { title: "разыгрывает комедийную сценку", frames: ["Поднимает подушку…", "Пух! Все смеются 😂"] },
-    tie: { title: "завязывает ленточку", frames: ["Берёт мягкую ленту…", "Аккуратно завязывает бантик 🎀"] },
-    spit: { title: "плюётся водой в игре", frames: ["Набирает немного воды…", "Комичный фонтанчик 💦"] },
-    burn: { title: "сжигает бумажную мишень", frames: ["Зажигает виртуальный фитиль…", "Бумажная мишень превращается в конфетти 🎊"] },
-    dismiss: { title: "отправляет отдыхать", frames: ["Указывает на выход…", "Шуточно говорит: «Свободен!» 🚪"] },
-    steal: { title: "крадёт печеньку", frames: ["Оглядывается по сторонам…", "Печенька исчезает 🍪"] },
-    funeral: { title: "устраивает церемонию для игрового персонажа", frames: ["Звучит торжественная музыка…", "Персонаж отправляется в виртуальный зал славы 🕊️"] },
-    love: { title: "признаётся в симпатии", frames: ["Немного волнуется…", "Дарит сердечко ❤️"] },
-    dox: { title: "запускает фейковое OSINT-досье", frames: ["[OSINT] Инициализация локального симулятора…", "Поиск по тестовому профилю: 192.0.2.42 · demo@example.invalid…", "ОТЧЁТ ГОТОВ: объект найден у холодильника рядом с пиццей. Все данные тестовые."] },
-    snos: { title: "запускает симуляцию массовых жалоб", frames: ["[REPORT CENTER] Создание тестовой заявки #DEMO-2048…", "Проверка статусов: 3/3 · очередь модерации…", "РЕЗУЛЬТАТ: тестовая заявка закрыта. Реальные жалобы не отправлялись."] },
-    hack: { title: "запускает фейковую консоль взлома", frames: ["[SECURITY CONSOLE] Establishing demo session…", "Enumerating sandbox nodes… 3 hosts · 0 real targets…", "ACCESS GRANTED · DEMO MODE. Никакие аккаунты или устройства не затронуты."] },
-    ddos: { title: "запускает конфетти-атаку", frames: ["Заряжает виртуальную пушку…", "Пакеты конфетти отправлены…", "Сервер выдержал. Чат украшен конфетти"] },
-    ban: { title: "выдаёт шуточный игровой бан", frames: ["Открывает игровую панель…", "Таймер бана: 00:01…", "Бан завершён. Персонаж вернулся на респавн"] },
-  };
-  const rpPremiumCommands = new Set(["dox","snos","hack","ddos","ban","burger","stab","shoot","kill","bury","burn","choke","tie","slapbutt"]);
-  const isRpCommand = ["hug","kiss","cuddle","squeeze","pat","lap","cover","calm","feed","food","drink","congrats","greet","handshake","bye","bite","lick","slap","scare","hit","punch","kick","choke","stab","shoot","kill","bury","slapbutt","tie","spit","burn","dismiss","steal","funeral","love","dox","snos","hack","ddos","ban","burger","обнять","поцеловать","расцеловать","засосать","прижать","погладить","положитьнаколени","укрыть","успокоить","подкормить","покормить","напоить","поздравить","поприветствовать","пожать","попрощаться","укусить","лизнуть","шлепнуть","испугать","ударить","врезать","пнуть","удушить","задушить","пырнуть","выстрелить","убить","закопать","отшлепать","связать","плюнуть","сжечь","послать","украсть","похоронить"].includes(command);
-  if (isRpCommand) {
-    const { data: rpChat, error: rpChatError } = await admin.from("flamexbot_business_chats")
-      .select("id,telegram_chat_id,telegram_user_id,first_name,last_name")
-      .eq("profile_id", profile.id).eq("telegram_chat_id", String(message.chat.id))
-      .eq("business_connection_id", businessConnectionId).maybeSingle();
-    if (rpChatError) throw rpChatError;
-    if (!rpChat) { await reply("Не удалось определить текущий Business-диалог."); return true; }
-    const rpKey = rpAliases[command] || command;
-    const rpAction = rpActions[rpKey];
-    if (rpKey === "burger") {
-      let burgerPack: any;
-      try { burgerPack = await telegram("getStickerSet", { name: "stickers4_burger" }); }
-      catch (error) { await reply("Не удалось загрузить стикеры бургера: " + String((error as any)?.message || error)); return true; }
-      const burgerStickers = Array.isArray(burgerPack?.stickers) ? burgerPack.stickers : [];
-      if (burgerStickers.length < 2) { await reply("В наборе не нашлось двух кадров для ловушки."); return true; }
-      const openSticker = burgerStickers[0]?.file_id, closeSticker = burgerStickers[1]?.file_id;
-      if (!openSticker || !closeSticker) { await reply("Не удалось получить файлы стикеров."); return true; }
-      const { error: trapError } = await admin.from("flamexbot_business_chat_settings").upsert({
-        profile_id: profile.id, business_chat_id: rpChat.id, burger_trap_armed: true,
-        burger_open_sticker_id: openSticker, burger_close_sticker_id: closeSticker,
-      }, { onConflict: "profile_id,business_chat_id" });
-      if (trapError) throw trapError;
-      await telegram("sendSticker", { business_connection_id: businessConnectionId, chat_id: message.chat.id, sticker: openSticker });
-      await reply("Бургер открыт! Ловушка сработает один раз на следующем сообщении собеседника.");
-      return true;
-    }
-    if (rpAction) {
-      const simulationLabel = ["dox","snos","hack","ddos","ban"].includes(rpKey) ? "FLAMEXBOT · СИМУЛЯЦИЯ" : "FLAMEXBOT · RP-сценка";
-      const targetName = [rpChat.first_name, rpChat.last_name].filter(Boolean).join(" ") || "собеседника";
-      const mention = rpChat.telegram_user_id ? '<a href="tg://user?id=' + escapeHtml(String(rpChat.telegram_user_id)) + '">' + escapeHtml(targetName) + '</a>' : '<b>' + escapeHtml(targetName) + '</b>';
-      const finalFrame = rpAction.frames[rpAction.frames.length - 1];
-      await reply(tgEmoji("success") + " <b>" + simulationLabel + "</b>\\n\\n" + mention + " · " + escapeHtml(rpAction.title) + "\\n" + escapeHtml(finalFrame), "HTML");
-      return true;
-    }
-  }
-
   if (command === "dice" || command === "кубик") {
     const frames = ["⚀","⚁","⚂","⚃","⚄","⚅"];
     const result = Math.floor(Math.random()*6)+1;
@@ -4115,28 +4023,7 @@ async function processTelegramUpdate(update: any) {
       // Only commands authored by the connected account owner are executable.
       // Messages from the other participant (including dot-prefixed text) stay in the archive.
       if (!isBusinessCommand && !isAntimutEcho) {
-        const savedBusinessChatId = await saveBusinessMessage(businessMessage, ownerConnection);
-        if (!ownerAuthored && ownerConnection?.profile_id && savedBusinessChatId) {
-          const trapChat = { id: savedBusinessChatId };
-          if (trapChat) {
-            const { data: trapSettings, error: trapSettingsError } = await admin.from("flamexbot_business_chat_settings")
-              .select("burger_trap_armed,burger_close_sticker_id").eq("profile_id", ownerConnection.profile_id)
-              .eq("business_chat_id", trapChat.id).maybeSingle();
-            if (trapSettingsError) throw trapSettingsError;
-            if (trapSettings?.burger_trap_armed) {
-              const { error: consumeTrapError } = await admin.from("flamexbot_business_chat_settings")
-                .update({ burger_trap_armed: false }).eq("profile_id", ownerConnection.profile_id)
-                .eq("business_chat_id", trapChat.id);
-              if (consumeTrapError) throw consumeTrapError;
-              let trapResult: any = null;
-              if (trapSettings.burger_close_sticker_id) trapResult = await telegram("sendSticker", {
-                business_connection_id: businessMessage.business_connection_id,
-                chat_id: businessMessage.chat.id, sticker: trapSettings.burger_close_sticker_id,
-              });
-              console.log("burger one-shot trap triggered", JSON.stringify({chat_id:String(businessMessage.chat.id),message_id:trapResult?.message_id,sticker:Boolean(trapSettings.burger_close_sticker_id)}));
-            }
-          }
-        }
+        await saveBusinessMessage(businessMessage, ownerConnection);
         try {
           // Antimut restores a message only after Telegram reports its deletion.
         } catch (antimutProcessingError) {
