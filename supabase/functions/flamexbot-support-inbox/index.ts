@@ -55,22 +55,81 @@ Deno.serve(async (req: Request) => {
         first_name: target.display_name || target.username || "Пользователь",
         last_message_preview: "Диалог открыт администрацией", last_message_at: now, updated_at: now,
       }, { onConflict: "telegram_chat_id" })
-        .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,last_message_preview,last_message_at,unread_count").single();
+        .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,last_message_preview,last_message_at,unread_count,photo_url,avatar_refreshed_at").single();
       if (chatError) throw chatError;
       return response({ ok: true, chat });
     }
     if (action === "inbox_list") {
       const { data, error } = await admin.from("flamexbot_bot_inbox_chats")
-        .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,last_message_preview,last_message_at,unread_count")
+        .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,last_message_preview,last_message_at,unread_count,photo_url,avatar_refreshed_at")
         .order("last_message_at", { ascending: false }).limit(100);
       if (error) throw error;
-      return response({ chats: data ?? [] });
+      const chats = data ?? [];
+      const refreshBefore = Date.now() - 60 * 60 * 1000;
+      const stale = chats.filter((chat: any) => {
+        const stamp = chat.avatar_refreshed_at ? new Date(chat.avatar_refreshed_at).getTime() : 0;
+        return /^\\d+$/.test(String(chat.telegram_user_id || chat.telegram_chat_id || "")) && stamp < refreshBefore;
+      }).slice(0, 12);
+      // A five-second inbox poll will not refetch the same profile: every attempt writes its refresh timestamp.
+      await Promise.allSettled(stale.map(async (chat: any) => {
+        const telegramId = String(chat.telegram_user_id || chat.telegram_chat_id);
+        const checkedAt = new Date().toISOString();
+        try {
+          const call = async (method: string, payload: Record<string, unknown>) => {
+            const response = await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/" + method, {
+              method: "POST", headers: { "content-type": "application/json" },
+              body: JSON.stringify(payload), signal: AbortSignal.timeout(10000),
+            });
+            const result = await response.json();
+            if (!response.ok || !result.ok) throw new Error(result.description || method + " failed");
+            return result.result;
+          };
+          const photos = await call("getUserProfilePhotos", { user_id: Number(telegramId), limit: 1 });
+          const sizes = photos?.photos?.[0] || [];
+          if (!sizes.length) {
+            await admin.from("flamexbot_bot_inbox_chats").update({ avatar_refreshed_at: checkedAt }).eq("id", chat.id);
+            return;
+          }
+          const best = [...sizes].sort((a: any, b: any) => (b.width * b.height) - (a.width * a.height))[0];
+          const file = await call("getFile", { file_id: best.file_id });
+          if (!file?.file_path || Number(file.file_size || 0) > 5 * 1024 * 1024) {
+            await admin.from("flamexbot_bot_inbox_chats").update({ avatar_refreshed_at: checkedAt }).eq("id", chat.id);
+            return;
+          }
+          const imageResponse = await fetch("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + file.file_path, { signal: AbortSignal.timeout(15000) });
+          if (!imageResponse.ok) throw new Error("Telegram avatar download failed");
+          const imageBlob = await imageResponse.blob();
+          if (!imageBlob.size || imageBlob.size > 5 * 1024 * 1024) throw new Error("Avatar exceeds size limit");
+          const hint = String(file.file_path).toLowerCase();
+          const responseMime = (imageResponse.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          const mime = ["image/jpeg", "image/png", "image/webp"].includes(responseMime) ? responseMime
+            : hint.endsWith(".png") ? "image/png" : hint.endsWith(".webp") ? "image/webp" : "image/jpeg";
+          const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+          const normalized = imageBlob.type === mime ? imageBlob : new Blob([imageBlob], { type: mime });
+          const storagePath = "bot-inbox/" + chat.id + "." + ext;
+          const { error: uploadError } = await admin.storage.from("flamexbot-avatars").upload(storagePath, normalized, { contentType: mime, upsert: true });
+          if (uploadError) throw uploadError;
+          const { data: publicUrl } = admin.storage.from("flamexbot-avatars").getPublicUrl(storagePath);
+          const { error: saveError } = await admin.from("flamexbot_bot_inbox_chats").update({
+            photo_url: publicUrl.publicUrl, avatar_refreshed_at: checkedAt, updated_at: checkedAt,
+          }).eq("id", chat.id);
+          if (saveError) throw saveError;
+        } catch (error) {
+          console.warn("Bot inbox avatar refresh skipped:", chat.id, (error as any)?.message ?? error);
+          await admin.from("flamexbot_bot_inbox_chats").update({ avatar_refreshed_at: checkedAt }).eq("id", chat.id);
+        }
+      }));
+      const { data: freshChats, error: freshError } = await admin.from("flamexbot_bot_inbox_chats")
+        .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,last_message_preview,last_message_at,unread_count,photo_url,avatar_refreshed_at")
+        .order("last_message_at", { ascending: false }).limit(100);
+      if (freshError) throw freshError;
+      return response({ chats: freshChats ?? chats });
     }
     if (action === "inbox_messages" || action === "inbox_send") {
       const inboxChatId = String(body?.chat_id ?? "");
       if (!/^[0-9a-f-]{36}$/i.test(inboxChatId)) return response({ error: "Invalid chat_id" }, 400);
       const { data: inboxChat, error: inboxChatError } = await admin.from("flamexbot_bot_inbox_chats")
-        .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name")
+        .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,photo_url,avatar_refreshed_at")
         .eq("id", inboxChatId).maybeSingle();
       if (inboxChatError) throw inboxChatError;
       if (!inboxChat) return response({ error: "Chat not found" }, 404);
@@ -258,6 +317,8 @@ Deno.serve(async (req: Request) => {
         last_message_preview: content.slice(0, 240),
         last_message_at: createdAt,
         updated_at: new Date().toISOString(),
+        status: "waiting_user",
+        closed_at: null,
       }).eq("id", chatId);
       if (updateError) throw updateError;
       return response({ ok: true, message: { telegram_message_id: sent.message_id, direction: "outgoing", content, message_type: "text", created_at: createdAt } });
