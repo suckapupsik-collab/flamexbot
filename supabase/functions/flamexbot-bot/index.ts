@@ -615,7 +615,7 @@ async function saveBusinessConnection(connection: any) {
       await sendRichTelegramMessage(Number(telegramUserId),
         `${tgEmoji(enabled ? "success" : "warning")} <b>${title}</b>\n\n${body}`,
         "HTML",
-        { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }], [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }]] },
+        { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }], [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }], [{ text: "Использовать в группе", switch_inline_query_chosen_chat: { query: "", allow_user_chats: false, allow_bot_chats: false, allow_group_chats: true, allow_channel_chats: false } }]] },
       );
     } catch (deliveryError) {
       // Telegram does not allow bot DMs before the user starts the bot; keep the in-app notice either way.
@@ -4657,7 +4657,7 @@ async function processTelegramUpdate(update: any) {
     }
     if (update.message?.chat?.type === "private" && update.message.from?.id && !update.message.from.is_bot && !update.message.successful_payment) {
       const directText=String(update.message.text??"").trim();
-      const supportMatch=directText.match(/^\/support(?:@\w+)?(?:\s+([\s\S]+))?$/i);
+      const supportMatch=directText.match(/^\/(?:support|feedback)(?:@\w+)?(?:\s+([\s\S]+))?$/i);
       const cancelSupport=/^\/cancel_support(?:@\w+)?(?:\s|$)/i.test(directText);
       if(cancelSupport){
         const {error:closeError}=await admin.from("flamexbot_support_chats").update({status:"closed",closed_at:new Date().toISOString()}).eq("telegram_chat_id",String(update.message.chat.id)).eq("status","open");
@@ -4767,6 +4767,52 @@ async function processTelegramUpdate(update: any) {
       );
     }
 
+
+    if (update.message?.chat?.type === "private" && update.message.from?.id && typeof update.message.text === "string") {
+      const privateCommand = update.message.text.trim().split(/\s+/)[0].replace(/^\/|@\w+$/g, "").toLowerCase();
+      const privateUserId = String(update.message.from.id);
+      if (privateCommand === "settings") {
+        await sendRichTelegramMessage(update.message.chat.id,
+          "<b>⚙️ Настройки FLAMEXBOT</b>\nОткрой Mini App, чтобы изменить профиль, приватность, тему и параметры аккаунта.",
+          "HTML", { inline_keyboard: [[{ text: "Открыть настройки", web_app: { url: APP_URL } }]] });
+      } else if (privateCommand === "info") {
+        await sendRichTelegramMessage(update.message.chat.id,
+          "<b>🔥 FLAMEXBOT</b>\nTelegram Business, управление стикер-паками, Mini App и групповой Inline Mode.\n\nВ группе можно вызвать <code>@Flamexgame</code> без добавления бота. Для совместного пака открой групповой Mini App из inline-результата.",
+          "HTML", { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }]] });
+      } else if (privateCommand === "id") {
+        const username = String(update.message.from.username ?? "").trim();
+        await sendRichTelegramMessage(update.message.chat.id,
+          "<b>Telegram ID</b>\nПользователь: <code>" + privateUserId + "</code>\nЧат: <code>" +
+          String(update.message.chat.id) + "</code>\nUsername: " + (username ? "@" + username.replace(/&/g, "&amp;").replace(/</g, "&lt;") : "не указан"),
+          "HTML");
+      } else if (privateCommand === "time") {
+        const now = new Date();
+        const dateText = new Intl.DateTimeFormat("ru-RU", {
+          timeZone: "Europe/Amsterdam", dateStyle: "full",
+        }).format(now);
+        const timeText = new Intl.DateTimeFormat("ru-RU", {
+          timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+        }).format(now);
+        await sendRichTelegramMessage(update.message.chat.id,
+          "<b>🕒 Время сервера FLAMEXBOT</b>\n" + dateText + "\n<code>" + timeText + " · Europe/Amsterdam</code>",
+          "HTML");
+      } else if (privateCommand === "profile") {
+        const { data: ownProfile, error: ownProfileError } = await admin.from("profiles")
+          .select("username,display_name,telegram_username,created_at,is_banned")
+          .eq("telegram_id", privateUserId).maybeSingle();
+        if (ownProfileError) throw ownProfileError;
+        if (!ownProfile) {
+          await sendMiniAppRegistrationPrompt(update.message.chat.id);
+        } else {
+          await sendRichTelegramMessage(update.message.chat.id,
+            "<b>👤 Твой профиль FLAMEXBOT</b>\nИмя: <b>" + String(ownProfile.display_name || "Пользователь").replace(/&/g,"&amp;").replace(/</g,"&lt;") +
+            "</b>\nUsername: " + (ownProfile.telegram_username ? "@" + String(ownProfile.telegram_username).replace(/[^A-Za-z0-9_]/g,"") : "не указан") +
+            "\nАккаунт создан: <code>" + new Date(ownProfile.created_at).toLocaleDateString("ru-RU", { timeZone: "Europe/Amsterdam" }) + "</code>",
+            "HTML", { inline_keyboard: [[{ text: "Открыть полный профиль", web_app: { url: APP_URL } }]] });
+        }
+      }
+    }
+
     if (update.message?.chat?.type === "private" && typeof update.message.text === "string" &&
         /^\/(help|commands)(?:@\w+)?(?:\s|$)/i.test(update.message.text.trim())) {
       await sendRichTelegramMessage(
@@ -4779,7 +4825,9 @@ async function processTelegramUpdate(update: any) {
 
 Открой FLAMEXBOT, подключи Telegram Business и выдай необходимые разрешения. Затем отправь <code>.help</code> или <code>/help</code> в нужном диалоге.
 
-Команды без адреса собеседника и без @username — бот определит текущий чат автоматически. Статус подключения: /status. Тарифы: /premium.`,
+Команды Business: отправляй их прямо в нужной переписке. В личном чате с ботом: /settings, /profile, /id, /time, /info, /feedback. Статус подключения: /status. Тарифы: /premium.
+
+В группе вызови <code>@Flamexgame</code> — бот работает через Inline Mode, добавлять его в группу не нужно.`,
         "HTML",
         { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }], [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }]] },
       );
@@ -4919,6 +4967,10 @@ async function processTelegramUpdate(update: any) {
       const startMarkup = { inline_keyboard: [
         [{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }],
         [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }],
+        [{ text: "Использовать в группе", switch_inline_query_chosen_chat: {
+          query: "", allow_user_chats: false, allow_bot_chats: false,
+          allow_group_chats: true, allow_channel_chats: false,
+        } }],
         ...(!businessConnected ? [[{ text: "Инструкция к подключению", callback_data: "fx:connect_guide" }]] : []),
       ] };
       const { data: startBanner, error: startBannerError } = await admin.from("flamexbot_bot_banners")
