@@ -4327,6 +4327,36 @@ function buildFlamexInlineArticle(
   };
 }
 async function answerFlamexInlineQuery(query: any) {
+  const usernameInlineQuery = String(inlineQuery?.query || "").trim().toLowerCase();
+  if (/^(usernames?|search)(?:\\s.*)?$/.test(usernameInlineQuery)) {
+    await telegram("answerInlineQuery", {
+      inline_query_id: String(inlineQuery.id),
+      results: [{
+        type: "article",
+        id: "flamex-username-finder",
+        title: "Поиск юзернеймов",
+        description: "Автономный подбор, оценка и сохранение Telegram username",
+        input_message_content: {
+          message_text: "⌕ <b>FLAMEXBOT · Поиск юзернеймов</b>\\nОткрой Username Finder, чтобы автоматически подобрать красивые варианты. Вводить исходный ник не нужно.",
+          parse_mode: "HTML",
+        },
+        reply_markup: {
+          inline_keyboard: [[{
+            text: "Открыть Username Finder",
+            url: "https://t.me/Flamexgame?startapp=usernames",
+          }]],
+        },
+      }],
+      cache_time: 0,
+      is_personal: true,
+    });
+    console.info("FLAMEX_USERNAME_FINDER_INLINE", JSON.stringify({
+      query_kind: usernameInlineQuery.split(/\\s+/)[0],
+      result_count: 1,
+    }));
+    return;
+  }
+
   const startedAt = Date.now();
   const telegramUserId = String(query?.from?.id ?? "");
   const rawQuery = String(query?.query ?? "").trim().slice(0, 256);
