@@ -31,7 +31,7 @@ async function telegram(method: string, payload: Record<string, unknown> = {}) {
   return result.result;
 }
 function normalizeTitle(value: unknown) {
-  const suffix = " | by @flamexgame";
+  const suffix = " Стикер пак | by @flamexgame";
   let title = String(value ?? "").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
   title = title.replace(/\s*\|\s*by\s+@flamexgame$/i, "").trim();
   const maxPrefix = 64 - Array.from(suffix).length;
@@ -155,8 +155,9 @@ Deno.serve(async (req: Request) => {
       if (emojiList.length < 1 || emojiList.some((item: string) => Array.from(item).length > 64)) {
         return json({ error: "Добавь хотя бы один допустимый эмодзи." }, 400);
       }
-      if (keywords.some((item: string) => Array.from(item).length > 64)) {
-        return json({ error: "Ключевые слова должны быть короче 65 символов." }, 400);
+      if (keywords.some((item: string) => Array.from(item).length > 64) ||
+          keywords.reduce((total: number, item: string) => total + Array.from(item).length, 0) > 64) {
+        return json({ error: "Общая длина ключевых слов для одного стикера не должна превышать 64 символа." }, 400);
       }
       await telegram("setStickerEmojiList", { sticker: fileId, emoji_list: emojiList });
       await telegram("setStickerKeywords", { sticker: fileId, keywords });
