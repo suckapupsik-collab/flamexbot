@@ -1700,7 +1700,7 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
         const album = String(track?.album?.title ?? "").slice(0, 100);
         const page = String(track?.link ?? "");
         const preview = String(track?.preview ?? "");
-        return (index + 1) + ". <b>" + escapeHtml(title) + "</b> — " + escapeHtml(artist) +
+        return (index + 1) + ". <b>" + escapeStickerHtml(title) + "</b> — " + escapeHtml(artist) +
           (album ? "\\n   Альбом: " + escapeHtml(album) : "") +
           (preview ? "\\n   <a href=\"" + escapeHtml(preview) + "\">▶ 30-секундный фрагмент</a>" : "\\n   Фрагмент недоступен") +
           (page ? " · <a href=\"" + escapeHtml(page) + "\">Открыть в Deezer</a>" : "");
@@ -2137,7 +2137,7 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
       const reason = String((error as any)?.message ?? error);
       await telegram("editMessageText", {
         business_connection_id: businessConnectionId, chat_id: message.chat.id, message_id: progress.message_id,
-        text: tgEmoji("warning") + " <b>Не удалось опубликовать историю</b>\n\n" + escapeHtml(reason),
+        text: tgEmoji("warning") + " <b>Не удалось опубликовать историю</b>\n\n" + escapeStickerHtml(reason),
         parse_mode: "HTML",
       });
     }
@@ -3204,6 +3204,9 @@ async function sendTierInvoice(chatId: number, telegramUserId: number) {
 function stickerPackTitleWithoutAttribution(value: unknown) {
   return String(value ?? "").replace(/\s*\|\s*by\s+@flamexgame$/i, "").trim();
 }
+function escapeStickerHtml(value: unknown) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
 async function renderStickerPackTelegramMenu(chatId: number | string, telegramUserId: number | string, messageId?: number) {
   if (!admin) throw new Error("База данных FLAMEXBOT недоступна.");
   const { data: packs, error } = await admin.from("flamexbot_sticker_packs")
@@ -3260,7 +3263,7 @@ async function showTelegramStickerPack(chatId: number | string, packId: string, 
     [{ text: "Редактор Mini App", web_app: { url: APP_URL } }],
     [{ text: "← Мои стикер-паки", callback_data: "fx:stickerpacks:list" }],
   ];
-  const text = "<b>🖼 " + escapeHtml(title) + "</b>\n\n"
+  const text = "<b>🖼 " + escapeStickerHtml(title) + "</b>\n\n"
     + "<b>Стикеров:</b> " + count + "\n"
     + "<b>Подпись FLAMEXBOT:</b> " + (paid ? "отключена" : "включена") + "\n\n"
     + "Выбери действие ниже. Изменения применяются к тому же набору, который отображается в Mini App.";
@@ -3298,10 +3301,16 @@ async function createStickerAttributionInvoice(chatId: number | string, telegram
     .order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (paymentError) throw paymentError;
   if (!payment) {
+    const { data: payerProfile, error: payerProfileError } = await admin.from("profiles")
+      .select("id,telegram_id,is_banned").eq("telegram_id", String(telegramUserId)).maybeSingle();
+    if (payerProfileError) throw payerProfileError;
+    if (!payerProfile?.id || payerProfile.telegram_id !== String(telegramUserId) || payerProfile.is_banned) {
+      throw new Error("Для оплаты нужен активный аккаунт FLAMEXBOT с привязанным Telegram.");
+    }
     const payload = "flamexbot_sticker_attribution:" + pack.id + ":" + crypto.randomUUID();
     const { data: inserted, error: insertError } = await admin.from("flamexbot_sticker_pack_payments").insert({
       sticker_pack_id: pack.id,
-      user_id: (await admin.from("profiles").select("id").eq("telegram_id", String(telegramUserId)).single()).data?.id,
+      user_id: payerProfile.id,
       telegram_user_id: String(telegramUserId),
       invoice_payload: payload,
       currency: "XTR",
@@ -4384,6 +4393,31 @@ async function processTelegramUpdate(update: any) {
         return new Response("OK", { status: 200 });
       }
     }
+    if (update.message?.chat?.type === "private" && update.message.from?.id && !update.message.from.is_bot) {
+      const telegramActor = update.message.from;
+      const telegramActorId = String(telegramActor.id);
+      const { data: actorProfile, error: actorProfileError } = await admin.from("profiles")
+        .select("id,telegram_id,username").eq("telegram_id", telegramActorId).maybeSingle();
+      if (actorProfileError) throw actorProfileError;
+      if (actorProfile?.id) {
+        const telegramUsername = String(telegramActor.username ?? "").trim() || null;
+        let accountUsername = telegramUsername || actorProfile.username || ("tg_" + telegramActorId);
+        if (telegramUsername) {
+          const { data: usernameOwner, error: usernameError } = await admin.from("profiles")
+            .select("id").eq("username", telegramUsername).neq("id", actorProfile.id).maybeSingle();
+          if (usernameError) throw usernameError;
+          if (usernameOwner) accountUsername = actorProfile.username || ("tg_" + telegramActorId);
+        }
+        const displayName = [telegramActor.first_name, telegramActor.last_name].filter(Boolean).join(" ").trim().slice(0, 80) || "Пользователь Telegram";
+        const { error: syncError } = await admin.from("profiles").update({
+          telegram_username: telegramUsername,
+          username: accountUsername,
+          display_name: displayName,
+          updated_at: new Date().toISOString(),
+        }).eq("id", actorProfile.id);
+        if (syncError) console.warn("Telegram message profile sync skipped:", syncError.message);
+      }
+    }
     if (update.message?.chat?.type === "private" && update.message.from?.id) {
       const notificationUserId = update.message.from.id;
       const notificationChatId = update.message.chat.id;
@@ -4450,7 +4484,7 @@ async function processTelegramUpdate(update: any) {
         const reason = String((stickerMenuError as any)?.message ?? stickerMenuError).slice(0, 180);
         console.error("Sticker pack Telegram menu failed:", reason);
         await sendRichTelegramMessage(update.callback_query.message?.chat?.id ?? update.callback_query.from.id,
-          "⚠️ Не удалось выполнить действие со стикер-паком: " + escapeHtml(reason), "HTML");
+          "⚠️ Не удалось выполнить действие со стикер-паком: " + escapeStickerHtml(reason), "HTML");
       }
     } else if (update.callback_query?.data === "fx:connect_guide") {
       await telegram("answerCallbackQuery",{callback_query_id:update.callback_query.id});
@@ -4531,7 +4565,7 @@ async function processTelegramUpdate(update: any) {
 
 Команды без адреса собеседника и без @username — бот определит текущий чат автоматически. Статус подключения: /status. Тарифы: /premium.`,
         "HTML",
-        { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }]] },
+        { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }], [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }]] },
       );
     }
 
