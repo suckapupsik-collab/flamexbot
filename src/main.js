@@ -606,6 +606,7 @@ async function loadPage() {
     } else if(state.page==='tariffs') await renderTariffs(host);
     else if(state.page==='messages') await renderBusinessMessages(host);
     else if(state.page==='sticker_pack') await renderStickerPack(host);
+    else if(state.page==='group_stickers') await renderGroupStickerStudio(host);
     else if(state.page==='friends') await renderFriends(host);
     else if(state.page==='streaks') await renderStreaks(host);
     else if(state.page==='missions') await renderDailyMissions(host);
@@ -2910,6 +2911,290 @@ async function renderStickerPack(host) {
     const editing = host.querySelector('input:focus, textarea:focus, select:focus');
     if (!document.hidden && !editing) load();
   }, 30000);
+}
+
+
+async function requestGroupStickerPack(action, body = {}) {
+  const initData = window.Telegram?.WebApp?.initData || '';
+  if (!initData) throw new Error('Открой Mini App по ссылке из группового чата Telegram.');
+  const { data, error } = await supabase.functions.invoke('flamexbot-group-stickers', {
+    body: { action, initData, ...body },
+  });
+  if (error || data?.error) throw new Error(data?.error || error?.message || 'Не удалось выполнить действие группового стикер-пака.');
+  return data;
+}
+async function uploadGroupStickerPackFile(action, file, body = {}) {
+  const prepared = await prepareStickerUpload(file);
+  const sessionResult = await supabase.auth.getSession();
+  const accessToken = sessionResult.data?.session?.access_token;
+  if (!accessToken) throw new Error('Сессия истекла. Войди в FLAMEXBOT заново.');
+  const form = new FormData();
+  form.set('action', action);
+  form.set('initData', window.Telegram?.WebApp?.initData || '');
+  for (const [key, value] of Object.entries(body)) {
+    form.set(key, typeof value === 'string' ? value : JSON.stringify(value));
+  }
+  form.set('sticker_file', prepared, prepared.name);
+  const response = await fetch(SUPABASE_URL + '/functions/v1/flamexbot-group-stickers', {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + accessToken },
+    body: form,
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result?.error) throw new Error(result?.error || 'Telegram не принял изображение.');
+  return result;
+}
+async function fetchGroupStickerPreview(fileUniqueId, accessToken) {
+  const key = String(state.groupStickerContext?.chatInstance || '') + ':' + fileUniqueId;
+  const cached = state.groupStickerPreviewUrls.get(key);
+  if (cached) return cached;
+  const response = await fetch(SUPABASE_URL + '/functions/v1/flamexbot-group-stickers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + accessToken },
+    body: JSON.stringify({
+      action: 'preview',
+      initData: window.Telegram?.WebApp?.initData || '',
+      file_unique_id: fileUniqueId,
+    }),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.error || 'Не удалось загрузить превью стикера.');
+  }
+  const url = URL.createObjectURL(await response.blob());
+  state.groupStickerPreviewUrls.set(key, url);
+  return url;
+}
+async function renderGroupStickerStudio(host) {
+  if (!state.groupStickerContext) {
+    host.innerHTML = '<div class="empty-state"><b>Нет группового контекста Telegram</b><p>Вызови <code>@Flamexgame</code> в нужной группе и открой групповое пространство по кнопке из inline-результата.</p></div>';
+    return;
+  }
+  host.innerHTML = '<div class="group-sticker-loading"><span class="loader-mark"><i></i><b></b></span><div><b>Открываем групповое пространство</b><small>Проверяем подпись Telegram и синхронизируем пак</small></div></div>';
+  let loading = false;
+  let queued = false;
+  let previewObserver = null;
+  let refreshTimer = null;
+  const setBusy = value => host.querySelectorAll('button').forEach(button => { button.disabled = value; });
+  const load = async () => {
+    if (!host.isConnected || state.page !== 'group_stickers') return;
+    if (loading) { queued = true; return; }
+    loading = true;
+    previewObserver?.disconnect();
+    try {
+      const result = await requestGroupStickerPack('get');
+      const workspace = result.workspace;
+      const stickers = result.stickers || [];
+      const members = result.members || [];
+      const history = result.history || [];
+      const current = workspace.current_user || {};
+      const manager = current.can_manage === true;
+      const canAdd = current.can_add === true;
+      const canDelete = current.can_delete === true;
+      const stickerLink = workspace.sticker_set_link || '';
+      const cardHtml = stickers.map((sticker, index) => {
+        const emojis = (sticker.emoji_list || ['✨']).join(' ');
+        const words = (sticker.keywords || []).join(', ');
+        return '<article class="group-sticker-card">' +
+          '<div class="group-sticker-preview"><img data-group-preview="' + esc(sticker.file_unique_id) + '" alt="Стикер ' + (index + 1) + '" loading="lazy"><span>✧</span><small>#' + (index + 1) + '</small></div>' +
+          '<form class="group-sticker-edit" data-group-edit="' + esc(sticker.file_unique_id) + '">' +
+          '<label>Эмодзи<input name="emoji_list" maxlength="160" value="' + esc(emojis) + '"></label>' +
+          '<label>Ключевые слова<input name="keywords" maxlength="64" value="' + esc(words) + '"></label>' +
+          (manager ? '<button class="outline small" type="submit">Сохранить</button>' : '<small class="group-sticker-readonly">Редактирование доступно редакторам</small>') +
+          '</form><div class="group-sticker-actions">' +
+          (manager ? '<button class="outline small" type="button" data-group-move="-1" data-id="' + esc(sticker.file_unique_id) + '" data-position="' + index + '" ' + (index === 0 ? 'disabled' : '') + '>↑</button><button class="outline small" type="button" data-group-move="1" data-id="' + esc(sticker.file_unique_id) + '" data-position="' + index + '" ' + (index === stickers.length - 1 ? 'disabled' : '') + '>↓</button>' : '') +
+          (canDelete ? '<button class="danger small" type="button" data-group-delete="' + esc(sticker.file_unique_id) + '">Удалить</button>' : '') +
+          '</div></article>';
+      }).join('');
+      const memberHtml = members.map(item => {
+        const labels = [];
+        if (item.is_workspace_creator) labels.push('Создатель пространства');
+        if (item.is_pack_owner) labels.push('Владелец пака');
+        if (item.role === 'editor') labels.push('Редактор');
+        if (!labels.length) labels.push('Участник');
+        return '<div class="group-sticker-member">' + avatar(item.photo_url, item.display_name) +
+          '<div><b>' + esc(item.display_name) + '</b><small>' + esc(labels.join(' · ')) + (item.username ? ' · @' + esc(item.username) : '') + '</small></div>' +
+          (manager && !item.is_workspace_creator && !item.is_pack_owner ? '<select data-group-role="' + esc(item.telegram_user_id) + '"><option value="participant" ' + (item.role === 'participant' ? 'selected' : '') + '>Участник</option><option value="editor" ' + (item.role === 'editor' ? 'selected' : '') + '>Редактор</option></select>' : '') +
+          '</div>';
+      }).join('');
+      const historyHtml = history.slice(0, 20).map(item =>
+        '<div class="group-sticker-history-row"><span>' + (item.action === 'sticker_added' ? '＋' : item.action === 'sticker_removed' ? '−' : item.action === 'role_changed' ? '♙' : '✦') +
+        '</span><div><b>' + esc(({workspace_created:'Создано пространство',pack_created:'Создан стикер-пак',sticker_added:'Добавлен стикер',sticker_removed:'Удалён стикер',sticker_moved:'Изменён порядок',settings_changed:'Обновлены настройки',role_changed:'Изменена роль'})[item.action] || 'Обновление') +
+        '</b><small>' + esc(item.actor_telegram_user_id) + ' · ' + esc(formatMskDateTime(item.created_at)) + '</small></div></div>'
+      ).join('');
+      const noPack = workspace.pack_status !== 'active';
+      host.innerHTML =
+        '<div class="group-sticker-head"><div><div class="eyebrow">FLAMEXBOT / GROUP WORKSPACE</div><h1>Групповой стикер-пак</h1><p>Совместное пространство · ' + esc(workspace.chat_type) + '</p></div><button class="outline small" id="group-sticker-refresh" type="button">↻ Обновить</button></div>' +
+        '<section class="group-sticker-overview"><div class="group-sticker-overview-main"><div class="group-sticker-icon">👥</div><div><span class="eyebrow">ОБЩЕЕ ПРОСТРАНСТВО</span><h2>' + esc(workspace.title) + '</h2><small>' + members.length + ' участников · ' + stickers.length + ' стикеров · ревизия #' + Number(workspace.revision || 1) + '</small></div></div>' +
+        '<form id="group-workspace-title-form"><label>Название пространства<input name="title" maxlength="80" value="' + esc(workspace.title) + '" ' + (manager ? '' : 'disabled') + '></label>' + (manager ? '<button class="outline small" type="submit">Сохранить</button>' : '') + '</form>' +
+        '<div class="group-sticker-toolbar"><button class="outline small" id="group-sticker-share" type="button">↗ Поделиться</button>' +
+        (stickerLink ? '<a class="outline small" href="' + esc(stickerLink) + '" target="_blank" rel="noopener noreferrer">Открыть в Telegram</a>' : '') +
+        '<a class="outline small" href="' + esc(workspace.invite_url) + '" target="_blank" rel="noopener noreferrer">Ссылка Mini App ↗</a></div>' +
+        '<p class="group-sticker-note">Telegram передаёт подписанный контекст группы, но без добавления бота мы не получаем список участников и не подтверждаем их роли администраторов.</p></section>' +
+        (noPack ? '<section class="group-sticker-create"><div><span class="eyebrow">CREATE SHARED PACK</span><h2>Создай общий стикер-пак</h2><p>Первый участник, создавший набор, станет его владельцем в Telegram. Остальные смогут добавлять стикеры по правилам пространства.</p></div><form id="group-sticker-create-form"><label>Название пака<input name="title" maxlength="56" placeholder="Например, Наши мемы" required></label><label>Первый стикер<input name="sticker_file" type="file" accept="image/png,image/webp,image/jpeg" required></label><label>Эмодзи<input name="emoji" value="✨" maxlength="16"></label><button class="primary" type="submit">Создать общий пак</button></form></section>' :
+        '<section class="group-sticker-toolbar group-sticker-add"><div><b>' + esc(workspace.expected_title || 'Групповой стикер-пак') + '</b><small>Владелец Telegram-пака: ' + esc(workspace.owner_display_name || workspace.owner_telegram_id || 'неизвестен') + '</small></div>' +
+        (canAdd ? '<button class="primary small" id="group-sticker-add-trigger" type="button">＋ Добавить стикер</button>' : '<span class="group-sticker-readonly">Добавление ограничено настройками</span>') +
+        (manager ? '<button class="outline small" id="group-sticker-rename-pack" type="button">Переименовать пак</button>' : '') +
+        '<input type="file" id="group-sticker-add-file" accept="image/png,image/webp,image/jpeg" hidden></section>' +
+        '<div class="group-sticker-section-head"><div><span class="eyebrow">SHARED COLLECTION</span><h2>Стикеры <b>' + stickers.length + '</b></h2></div><small>Один пак для всей группы</small></div>' +
+        '<div class="group-sticker-grid">' + (cardHtml || '<div class="group-sticker-empty">Пока нет стикеров.</div>') + '</div>') +
+        '<div class="group-sticker-columns"><section class="group-sticker-panel"><div class="group-sticker-panel-head"><div><span class="eyebrow">MEMBERS</span><h2>Участники <b>' + members.length + '</b></h2></div></div>' +
+        '<div class="group-sticker-member-list">' + (memberHtml || '<small>Участников пока нет.</small>') + '</div></section>' +
+        '<section class="group-sticker-panel"><div class="group-sticker-panel-head"><div><span class="eyebrow">ACCESS CONTROL</span><h2>Настройки доступа</h2></div></div>' +
+        (manager ? '<div class="group-sticker-settings">' +
+          '<label><span><b>Разрешить добавление</b><small>Участники могут добавлять новые стикеры</small></span><input type="checkbox" data-group-setting="members_can_add" ' + (workspace.members_can_add ? 'checked' : '') + '></label>' +
+          '<label><span><b>Разрешить удаление</b><small>Участники могут удалять стикеры из пака</small></span><input type="checkbox" data-group-setting="members_can_delete" ' + (workspace.members_can_delete ? 'checked' : '') + '></label>' +
+          '<label><span><b>Разрешить приглашения</b><small>Участники могут делиться ссылкой пространства</small></span><input type="checkbox" data-group-setting="members_can_invite" ' + (workspace.members_can_invite ? 'checked' : '') + '></label></div>' :
+          '<p class="group-sticker-readonly">Настройки меняют создатель пространства или владелец стикер-пака.</p>') +
+        '</section></div>' +
+        '<section class="group-sticker-panel group-sticker-history"><div class="group-sticker-panel-head"><div><span class="eyebrow">ACTIVITY</span><h2>История изменений</h2></div></div>' + (historyHtml || '<small>История пока пуста.</small>') + '</section>' +
+        '<p class="group-sticker-footnote">Доступ выдаётся по Telegram-подписанному групповому контексту и привязанному аккаунту FLAMEXBOT. Статус администратора Telegram-группы здесь не предполагается и не подделывается.</p>';
+
+      host.querySelector('#group-sticker-refresh')?.addEventListener('click', load);
+      host.querySelector('#group-sticker-share')?.addEventListener('click', async () => {
+        const url = workspace.invite_url;
+        try { await navigator.clipboard.writeText(url); toast('Ссылка скопирована. Отправь её в эту группу.'); }
+        catch { window.prompt('Скопируй ссылку и отправь её в группу', url); }
+      });
+      host.querySelector('#group-workspace-title-form')?.addEventListener('submit', async event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const button = form.querySelector('button');
+        const title = String(new FormData(form).get('title') || '').trim();
+        if (!title) return;
+        button.disabled = true;
+        try { await requestGroupStickerPack('rename_workspace', { title }); toast('Название пространства обновлено'); await load(); }
+        catch (error) { toast(error.message || 'Не удалось изменить название'); }
+        finally { if (button.isConnected) button.disabled = false; }
+      });
+      host.querySelector('#group-sticker-create-form')?.addEventListener('submit', async event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const values = new FormData(form);
+        const file = values.get('sticker_file');
+        if (!(file instanceof File) || !file.size) { toast('Выбери изображение первого стикера'); return; }
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true;
+        button.textContent = 'Создаём…';
+        try {
+          await uploadGroupStickerPackFile('create_pack', file, {
+            title: String(values.get('title') || ''),
+            emoji_list: [String(values.get('emoji') || '✨')],
+          });
+          toast('Общий стикер-пак создан');
+          await load();
+        } catch (error) { toast(error.message || 'Не удалось создать групповой пак'); }
+        finally { if (button.isConnected) { button.disabled = false; button.textContent = 'Создать общий пак'; } }
+      });
+      host.querySelector('#group-sticker-add-trigger')?.addEventListener('click', () => host.querySelector('#group-sticker-add-file')?.click());
+      host.querySelector('#group-sticker-add-file')?.addEventListener('change', async event => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (!file) return;
+        setBusy(true);
+        try {
+          const added = await uploadGroupStickerPackFile('add', file, { emoji_list: ['✨'] });
+          toast(added.duplicate ? 'Этот стикер уже есть в общем паке' : 'Стикер добавлен для всех участников');
+          await load();
+        } catch (error) { toast(error.message || 'Не удалось добавить стикер'); }
+        finally { setBusy(false); }
+      });
+      host.querySelector('#group-sticker-rename-pack')?.addEventListener('click', async () => {
+        const title = prompt('Новое название группового стикер-пака', workspace.expected_title || '');
+        if (title === null || !title.trim()) return;
+        try { await requestGroupStickerPack('rename_pack', { title }); toast('Название пака обновлено'); await load(); }
+        catch (error) { toast(error.message || 'Не удалось переименовать пак'); }
+      });
+      host.querySelectorAll('[data-group-setting]').forEach(input => input.addEventListener('change', async event => {
+        const control = event.currentTarget;
+        try {
+          await requestGroupStickerPack('settings', { [control.dataset.groupSetting]: control.checked });
+          toast('Настройка доступа обновлена');
+        } catch (error) { control.checked = !control.checked; toast(error.message || 'Не удалось изменить доступ'); }
+      }));
+      host.querySelectorAll('[data-group-role]').forEach(select => select.addEventListener('change', async event => {
+        const control = event.currentTarget;
+        try {
+          await requestGroupStickerPack('promote', { telegram_user_id: control.dataset.groupRole, role: control.value });
+          toast('Роль участника обновлена');
+          await load();
+        } catch (error) { toast(error.message || 'Не удалось изменить роль'); await load(); }
+      }));
+      host.querySelectorAll('[data-group-edit]').forEach(form => form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const target = event.currentTarget;
+        const values = new FormData(target);
+        const emojiList = String(values.get('emoji_list') || '').split(/[\s,]+/).filter(Boolean);
+        const keywords = String(values.get('keywords') || '').split(',').map(value => value.trim()).filter(Boolean);
+        const button = target.querySelector('button[type="submit"]');
+        button.disabled = true;
+        try {
+          await requestGroupStickerPack('edit', { file_unique_id: target.dataset.groupEdit, emoji_list: emojiList, keywords });
+          toast('Стикер обновлён');
+        } catch (error) { toast(error.message || 'Не удалось обновить стикер'); }
+        finally { if (button.isConnected) button.disabled = false; }
+      }));
+      host.querySelectorAll('[data-group-move]').forEach(button => button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await requestGroupStickerPack('move', {
+            file_unique_id: button.dataset.id,
+            position: Number(button.dataset.position) + Number(button.dataset.groupMove),
+          });
+          await load();
+        } catch (error) { toast(error.message || 'Не удалось изменить порядок'); }
+        finally { if (button.isConnected) button.disabled = false; }
+      }));
+      host.querySelectorAll('[data-group-delete]').forEach(button => button.addEventListener('click', async () => {
+        if (!confirm('Удалить стикер из общего пака для всех участников?')) return;
+        button.disabled = true;
+        try {
+          await requestGroupStickerPack('delete', { file_unique_id: button.dataset.groupDelete });
+          toast('Стикер удалён из общего пака');
+          await load();
+        } catch (error) { toast(error.message || 'Не удалось удалить стикер'); }
+        finally { if (button.isConnected) button.disabled = false; }
+      }));
+      if (stickers.length) {
+        const sessionResult = await supabase.auth.getSession();
+        const accessToken = sessionResult.data?.session?.access_token;
+        const loadPreview = async image => {
+          if (!accessToken || !image?.isConnected || image.dataset.loading === '1') return;
+          image.dataset.loading = '1';
+          try {
+            const url = await fetchGroupStickerPreview(image.dataset.groupPreview, accessToken);
+            if (image.isConnected) { image.src = url; image.classList.add('loaded'); image.closest('.group-sticker-preview')?.classList.add('has-preview'); }
+          } catch (error) { console.warn('Group sticker preview:', error?.message || error); }
+          finally { if (image.isConnected) delete image.dataset.loading; }
+        };
+        const images = Array.from(host.querySelectorAll('[data-group-preview]'));
+        if ('IntersectionObserver' in window) {
+          previewObserver = new IntersectionObserver(entries => entries.forEach(entry => {
+            if (entry.isIntersecting) { previewObserver.unobserve(entry.target); loadPreview(entry.target); }
+          }), { rootMargin: '220px 0px', threshold: 0.01 });
+          images.forEach(image => previewObserver.observe(image));
+        } else {
+          let index = 0;
+          const workers = Array.from({ length: Math.min(4, images.length) }, async () => {
+            while (index < images.length && host.isConnected) await loadPreview(images[index++]);
+          });
+          await Promise.all(workers);
+        }
+      }
+    } catch (error) {
+      host.innerHTML = '<div class="empty-state"><b>Не удалось открыть групповой стикер-пак</b><p>' + esc(error.message || 'Открой Mini App по ссылке из группы Telegram.') + '</p><button class="outline" type="button" id="group-sticker-retry">Повторить</button></div>';
+      host.querySelector('#group-sticker-retry')?.addEventListener('click', load);
+    } finally {
+      loading = false;
+      if (queued) { queued = false; queueMicrotask(load); }
+    }
+  };
+  await load();
+  refreshTimer = window.setInterval(() => {
+    if (!host.isConnected || state.page !== 'group_stickers') { window.clearInterval(refreshTimer); return; }
+    const editing = host.querySelector('input:focus,textarea:focus,select:focus');
+    if (!document.hidden && !editing) load();
+  }, 20_000);
 }
 
 async function renderWallet(host) {
