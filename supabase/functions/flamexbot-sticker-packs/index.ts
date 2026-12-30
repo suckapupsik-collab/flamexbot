@@ -166,6 +166,11 @@ Deno.serve(async (req: Request) => {
       }));
       if (!registry) return json({ pack: null, packs: [], stickers: [] });
       const set = await telegram("getStickerSet", { name: registry.sticker_set_name });
+      const { data: stickerMetadata, error: metadataError } = await admin.from("flamexbot_sticker_metadata")
+        .select("sticker_file_unique_id,sticker_file_id,emoji_list,keywords,position")
+        .eq("sticker_pack_id", registry.id);
+      if (metadataError) throw metadataError;
+      const metadataByUniqueId = new Map((stickerMetadata ?? []).map((item: any) => [item.sticker_file_unique_id, item]));
       return json({
         pack: {
           id: registry.id,
@@ -178,16 +183,22 @@ Deno.serve(async (req: Request) => {
           sticker_count: Array.isArray(set.stickers) ? set.stickers.length : 0,
         },
         packs: packOptions,
-        stickers: (set.stickers ?? []).map((sticker: any, index: number) => ({
-          file_id: sticker.file_id,
-          file_unique_id: sticker.file_unique_id,
-          emoji: sticker.emoji || sticker.emoji_list?.[0] || "✨",
-          emoji_list: sticker.emoji_list || (sticker.emoji ? [sticker.emoji] : []),
-          keywords: sticker.keywords || [],
-          width: sticker.width,
-          height: sticker.height,
-          position: index,
-        })),
+        stickers: (set.stickers ?? []).map((sticker: any, index: number) => {
+          const metadata: any = metadataByUniqueId.get(sticker.file_unique_id);
+          const emojiList = Array.isArray(metadata?.emoji_list) && metadata.emoji_list.length
+            ? metadata.emoji_list
+            : (sticker.emoji ? [sticker.emoji] : ["✨"]);
+          return {
+            file_id: sticker.file_id,
+            file_unique_id: sticker.file_unique_id,
+            emoji: sticker.emoji || emojiList[0] || "✨",
+            emoji_list: emojiList,
+            keywords: Array.isArray(metadata?.keywords) ? metadata.keywords : [],
+            width: sticker.width,
+            height: sticker.height,
+            position: index,
+          };
+        }),
       });
     }
 
@@ -218,6 +229,25 @@ Deno.serve(async (req: Request) => {
         updated_at: now,
       }).select("id,sticker_set_name,expected_title,remove_bot_attribution").single();
       if (createError) throw createError;
+      try {
+        const createdSet = await telegram("getStickerSet", { name: setName });
+        const firstSticker = createdSet?.stickers?.[0];
+        if (firstSticker?.file_unique_id) {
+          const { error: metadataSaveError } = await admin.from("flamexbot_sticker_metadata").upsert({
+            sticker_pack_id: createdPack.id,
+            telegram_user_id: telegramId,
+            sticker_file_unique_id: firstSticker.file_unique_id,
+            sticker_file_id: firstSticker.file_id,
+            emoji_list: ["✨"],
+            keywords: [],
+            position: 0,
+            updated_at: new Date().toISOString(),
+          }, { onConflict: "sticker_pack_id,sticker_file_unique_id" });
+          if (metadataSaveError) console.warn("New sticker metadata save failed:", metadataSaveError.message);
+        }
+      } catch (metadataSyncError) {
+        console.warn("New sticker metadata sync skipped:", (metadataSyncError as any)?.message ?? metadataSyncError);
+      }
       return json({
         ok: true,
         created: true,
@@ -240,6 +270,25 @@ Deno.serve(async (req: Request) => {
       await telegramMultipart("addStickerToSet", stickerUploadForm("addStickerToSet", {
         telegramId, name: registry.sticker_set_name, file: uploadFile,
       }));
+      try {
+        const updatedSet = await telegram("getStickerSet", { name: registry.sticker_set_name });
+        const lastSticker = updatedSet?.stickers?.[updatedSet.stickers.length - 1];
+        if (lastSticker?.file_unique_id) {
+          const { error: metadataSaveError } = await admin.from("flamexbot_sticker_metadata").upsert({
+            sticker_pack_id: registry.id,
+            telegram_user_id: telegramId,
+            sticker_file_unique_id: lastSticker.file_unique_id,
+            sticker_file_id: lastSticker.file_id,
+            emoji_list: ["✨"],
+            keywords: [],
+            position: (updatedSet.stickers.length || 1) - 1,
+            updated_at: new Date().toISOString(),
+          }, { onConflict: "sticker_pack_id,sticker_file_unique_id" });
+          if (metadataSaveError) console.warn("Added sticker metadata save failed:", metadataSaveError.message);
+        }
+      } catch (metadataSyncError) {
+        console.warn("Added sticker metadata sync skipped:", (metadataSyncError as any)?.message ?? metadataSyncError);
+      }
       const now = new Date().toISOString();
       await admin.from("flamexbot_sticker_packs").update({
         last_checked_at: now, last_error: null, updated_at: now,
@@ -351,6 +400,17 @@ Deno.serve(async (req: Request) => {
       }
       await telegram("setStickerEmojiList", { sticker: fileId, emoji_list: emojiList });
       await telegram("setStickerKeywords", { sticker: fileId, keywords });
+      const { error: metadataSaveError } = await admin.from("flamexbot_sticker_metadata").upsert({
+        sticker_pack_id: registry.id,
+        telegram_user_id: telegramId,
+        sticker_file_unique_id: sticker.file_unique_id,
+        sticker_file_id: fileId,
+        emoji_list: emojiList,
+        keywords,
+        position: (set.stickers ?? []).findIndex((item: any) => item.file_unique_id === sticker.file_unique_id),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "sticker_pack_id,sticker_file_unique_id" });
+      if (metadataSaveError) throw metadataSaveError;
       return json({ ok: true });
     }
 
@@ -360,12 +420,20 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Укажи корректную позицию стикера." }, 400);
       }
       await telegram("setStickerPositionInSet", { sticker: fileId, position });
+      const reordered = await telegram("getStickerSet", { name: registry.sticker_set_name });
+      const updates = (reordered.stickers ?? []).map((item: any, index: number) => admin.from("flamexbot_sticker_metadata")
+        .update({ sticker_file_id: item.file_id, position: index, updated_at: new Date().toISOString() })
+        .eq("sticker_pack_id", registry.id).eq("sticker_file_unique_id", item.file_unique_id));
+      await Promise.all(updates);
       return json({ ok: true });
     }
 
     if (action === "delete") {
       if ((set.stickers ?? []).length <= 1) return json({ error: "В наборе должен остаться хотя бы один стикер." }, 409);
       await telegram("deleteStickerFromSet", { sticker: fileId });
+      const { error: metadataDeleteError } = await admin.from("flamexbot_sticker_metadata")
+        .delete().eq("sticker_pack_id", registry.id).eq("sticker_file_unique_id", sticker.file_unique_id);
+      if (metadataDeleteError) throw metadataDeleteError;
       return json({ ok: true });
     }
 
