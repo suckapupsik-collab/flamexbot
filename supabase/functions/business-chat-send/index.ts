@@ -120,7 +120,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "list_chats") {
       const { data: chats, error: chatsError } = await admin.from("flamexbot_business_chats")
-        .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,photo_url,last_message_at,business_connection_id")
+        .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,photo_url,avatar_refreshed_at,last_message_at,business_connection_id")
         .eq("profile_id", profileId).order("last_message_at", { ascending: false }).limit(100);
       if (chatsError) throw chatsError;
       const ids = (chats ?? []).map((item: any) => item.id);
@@ -239,14 +239,29 @@ Deno.serve(async (req: Request) => {
       };
       const photos = await telegramCall("getUserProfilePhotos", { user_id: Number(telegramUserId), limit: 1 });
       const sizes = photos?.photos?.[0] || [];
-      if (!sizes.length) return reply({ ok: true, photo_url: chat.photo_url || null, message: "У пользователя нет доступной фотографии профиля." });
+      if (!sizes.length) {
+        const checkedAt = new Date().toISOString();
+        const { error: checkedError } = await admin.from("flamexbot_business_chats").update({ avatar_refreshed_at: checkedAt }).eq("id", chat.id).eq("profile_id", profileId);
+        if (checkedError) throw checkedError;
+        return reply({ ok: true, photo_url: chat.photo_url || null, avatar_refreshed_at: checkedAt, message: "У пользователя нет доступной фотографии профиля." });
+      }
       const best = [...sizes].sort((a: any,b: any) => (b.width*b.height)-(a.width*a.height))[0];
       const file = await telegramCall("getFile", { file_id: best.file_id });
-      if (!file?.file_path || (file.file_size && file.file_size > 5*1024*1024)) return reply({ ok: true, photo_url: chat.photo_url || null });
+      if (!file?.file_path || (file.file_size && file.file_size > 5*1024*1024)) {
+        const checkedAt = new Date().toISOString();
+        const { error: checkedError } = await admin.from("flamexbot_business_chats").update({ avatar_refreshed_at: checkedAt }).eq("id", chat.id).eq("profile_id", profileId);
+        if (checkedError) throw checkedError;
+        return reply({ ok: true, photo_url: chat.photo_url || null, avatar_refreshed_at: checkedAt });
+      }
       const imageResponse = await fetchWithTimeout(`https://api.telegram.org/file/bot${botToken}/${file.file_path}`, {}, 20000, "Telegram file download");
       if (!imageResponse.ok) throw new Error("Не удалось получить фотографию Telegram.");
       const imageBlob = await imageResponse.blob();
-      if (imageBlob.size > 5*1024*1024) return reply({ ok: true, photo_url: chat.photo_url || null });
+      if (imageBlob.size > 5*1024*1024) {
+        const checkedAt = new Date().toISOString();
+        const { error: checkedError } = await admin.from("flamexbot_business_chats").update({ avatar_refreshed_at: checkedAt }).eq("id", chat.id).eq("profile_id", profileId);
+        if (checkedError) throw checkedError;
+        return reply({ ok: true, photo_url: chat.photo_url || null, avatar_refreshed_at: checkedAt });
+      }
       const bucket = "flamexbot-avatars";
       const pathHint = file.file_path.toLowerCase();
       const responseMime = (imageResponse.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
@@ -263,7 +278,7 @@ Deno.serve(async (req: Request) => {
       const { data: publicUrl } = admin.storage.from(bucket).getPublicUrl(path);
       const photoUrl = publicUrl.publicUrl;
       const { error: updateError } = await admin.from("flamexbot_business_chats").update({
-        photo_url: photoUrl,updated_at:new Date().toISOString(),
+        photo_url: photoUrl,avatar_refreshed_at:new Date().toISOString(),updated_at:new Date().toISOString(),
       }).eq("id",chat.id).eq("profile_id",profileId);
       if (updateError) throw updateError;
       return reply({ ok:true,photo_url:photoUrl });
