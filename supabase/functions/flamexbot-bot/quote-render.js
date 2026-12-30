@@ -13,15 +13,6 @@ function escapeXml(value) {
   })[character]);
 }
 
-function hashString(value) {
-  let hash = 2166136261;
-  for (const character of String(value ?? "")) {
-    hash ^= character.codePointAt(0);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-
 function wrapQuoteText(value, maxChars) {
   const paragraphs = String(value ?? "").replace(/\r/g, "").split("\n");
   const lines = [];
@@ -71,15 +62,18 @@ export function buildFlamexQuoteSvg({
   const dateText = String(timestamp || "").slice(0, 42);
   let fontSize = normalizedText.length > 900 ? 12 : normalizedText.length > 620 ? 14 : normalizedText.length > 340 ? 17 : normalizedText.length > 180 ? 20 : 24;
   let maxChars = Math.max(34, Math.floor(424 / (fontSize * 0.58)));
+  let lineHeight = fontSize * 1.28;
+  let maxLines = Math.max(7, Math.floor((408 - 166) / lineHeight) + 1);
   let lines = wrapQuoteText(normalizedText, maxChars);
-  while (lines.length > 18 && fontSize > 11) {
+  while (lines.length > maxLines && fontSize > 11) {
     fontSize -= 1;
     maxChars = Math.max(34, Math.floor(424 / (fontSize * 0.58)));
+    lineHeight = fontSize * 1.28;
+    maxLines = Math.max(7, Math.floor((408 - 166) / lineHeight) + 1);
     lines = wrapQuoteText(normalizedText, maxChars);
   }
-  const clipped = lines.length > 18;
-  if (clipped) lines = [...lines.slice(0, 17), "…"];
-  const lineHeight = fontSize * 1.28;
+  const clipped = lines.length > maxLines;
+  if (clipped) lines = [...lines.slice(0, Math.max(1, maxLines - 1)), "…"];
   const textStartY = 166;
   const textSvg = lines.map((line, index) =>
     '<tspan x="54" dy="' + (index === 0 ? 0 : lineHeight) + '">' + escapeXml(line || " ") + "</tspan>"
