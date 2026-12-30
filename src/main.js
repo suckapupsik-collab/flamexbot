@@ -2559,7 +2559,8 @@ async function prepareStickerUpload(file) {
     blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
   }
   if (!blob || blob.size > 512 * 1024) throw new Error('Не удалось сжать изображение до 512 КБ. Выбери другое фото.');
-  return new File([blob], 'flamex-sticker.webp', { type: blob.type || 'image/webp' });
+  const mime = blob.type || 'image/webp';
+  return new File([blob], mime === 'image/png' ? 'flamex-sticker.png' : 'flamex-sticker.webp', { type: mime });
 }
 async function uploadStickerPackFile(action, packId, title, sourceFile) {
   const file = await prepareStickerUpload(sourceFile);
@@ -2585,6 +2586,7 @@ async function renderStickerPack(host) {
   host.innerHTML = '<div class="sticker-studio-loading"><span class="loader-mark"><i></i><b></b></span><div><b>Открываем Sticker Studio</b><small>Синхронизируем наборы Telegram</small></div></div>';
   let loading = false;
   let refreshQueued = false;
+  let stickerPreviewObserver = null;
   const upload = async (action, file, title = '') => {
     if (!file) return;
     const buttons = host.querySelectorAll('button');
@@ -2603,6 +2605,8 @@ async function renderStickerPack(host) {
   };
   const load = async () => {
     if (!host.isConnected || state.page !== 'sticker_pack') return;
+    stickerPreviewObserver?.disconnect();
+    stickerPreviewObserver = null;
     if (loading) { refreshQueued = true; return; }
     loading = true;
     try {
@@ -2742,19 +2746,42 @@ async function renderStickerPack(host) {
       if (pack && stickers.length) {
         const sessionResult = await supabase.auth.getSession();
         const accessToken = sessionResult.data?.session?.access_token;
-        let previewIndex = 0;
-        const workers = Array.from({ length: Math.min(4, stickers.length) }, async () => {
-          while (previewIndex < stickers.length && host.isConnected) {
-            const item = stickers[previewIndex++];
-            const image = host.querySelector('[data-sticker-preview="' + CSS.escape(item.file_id) + '"]');
-            if (!image || !accessToken) continue;
-            try {
-              const url = await fetchStickerPreview(item.file_id, accessToken);
-              if (image.isConnected) { image.src = url; image.classList.add('loaded'); image.closest('.sticker-studio-preview')?.classList.add('has-preview'); }
-            } catch (error) { console.warn('Sticker preview skipped:', error?.message || error); }
+        const loadPreview = async image => {
+          if (!accessToken || !image?.isConnected || image.dataset.loading === '1') return;
+          image.dataset.loading = '1';
+          try {
+            const url = await fetchStickerPreview(image.dataset.stickerPreview, accessToken);
+            if (image.isConnected) {
+              image.src = url;
+              image.classList.add('loaded');
+              image.closest('.sticker-studio-preview')?.classList.add('has-preview');
+            }
+          } catch (error) {
+            console.warn('Sticker preview skipped:', error?.message || error);
+          } finally {
+            if (image.isConnected) delete image.dataset.loading;
           }
-        });
-        await Promise.all(workers);
+        };
+        const previewImages = Array.from(host.querySelectorAll('[data-sticker-preview]'));
+        if ('IntersectionObserver' in window) {
+          stickerPreviewObserver = new IntersectionObserver(entries => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue;
+              stickerPreviewObserver?.unobserve(entry.target);
+              loadPreview(entry.target);
+            }
+          }, { rootMargin: '220px 0px', threshold: 0.01 });
+          previewImages.forEach(image => stickerPreviewObserver.observe(image));
+        } else {
+          let previewIndex = 0;
+          const workers = Array.from({ length: Math.min(4, stickers.length) }, async () => {
+            while (previewIndex < stickers.length && host.isConnected) {
+              const image = previewImages[previewIndex++];
+              if (image) await loadPreview(image);
+            }
+          });
+          await Promise.all(workers);
+        }
       }
     } catch (error) {
       host.innerHTML = '<div class="empty-state"><b>Не удалось загрузить стикер-паки</b><p>' + esc(error.message || 'Проверь соединение и попробуй снова.') + '</p><button class="outline" type="button" id="sticker-pack-retry">Повторить</button></div>';
