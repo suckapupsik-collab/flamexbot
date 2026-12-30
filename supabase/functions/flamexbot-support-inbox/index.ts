@@ -98,7 +98,9 @@ Deno.serve(async (req: Request) => {
           const best = [...sizes].sort((a: any, b: any) => (b.width * b.height) - (a.width * a.height))[0];
           const file = await call("getFile", { file_id: best.file_id });
           if (!file?.file_path || Number(file.file_size || 0) > 5 * 1024 * 1024) {
-            await admin.from("flamexbot_bot_inbox_chats").update({ avatar_refreshed_at: checkedAt }).eq("id", chat.id);
+            await admin.from("flamexbot_bot_inbox_chats").update({
+            avatar_refreshed_at: new Date(Date.now() - 55 * 60 * 1000).toISOString(),
+          }).eq("id", chat.id);
             return;
           }
           const imageResponse = await fetch("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + file.file_path, { signal: AbortSignal.timeout(15000) });
