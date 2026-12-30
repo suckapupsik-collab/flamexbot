@@ -2730,21 +2730,91 @@ async function requestStickerPack(action, body = {}) {
   if (error || data?.error) throw new Error(data?.error || error?.message || 'Не удалось выполнить действие со стикер-паком.');
   return data;
 }
-async function fetchStickerPreview(fileId, accessToken) {
-  const cached = state.stickerPreviewUrls.get(fileId);
-  if (cached) return cached;
+let flamexLottiePromise = null;
+async function getFlamexLottie() {
+  if (!flamexLottiePromise) {
+    flamexLottiePromise = import('https://esm.sh/lottie-web@5.13.0')
+      .then(module => module.default || module)
+      .catch(error => { flamexLottiePromise = null; throw error; });
+  }
+  return flamexLottiePromise;
+}
+async function fetchStickerPreview(fileId, fileUniqueId, packId, accessToken, cache = state.stickerPreviewUrls) {
+  const cacheKey = String(packId || '') + ':' + String(fileUniqueId || fileId);
+  const cached = cache.get(cacheKey);
+  if (cached?.url && cached?.blob) return cached;
   const response = await fetch(SUPABASE_URL + '/functions/v1/flamexbot-sticker-packs', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + accessToken },
-    body: JSON.stringify({ action: 'preview', file_id: fileId })
+    body: JSON.stringify({ action: 'preview', pack_id: packId, file_id: fileId, file_unique_id: fileUniqueId })
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || 'Не удалось загрузить превью стикера.');
+    throw new Error(error.error || 'Не удалось загрузить стикер (' + response.status + ').');
   }
-  const url = URL.createObjectURL(await response.blob());
-  state.stickerPreviewUrls.set(fileId, url);
-  return url;
+  const blob = await response.blob();
+  const contentType = String(response.headers.get('content-type') || blob.type || '').split(';')[0].trim().toLowerCase();
+  if (!blob.size || (!contentType.startsWith('image/') && contentType !== 'video/webm' && contentType !== 'application/x-tgsticker' && contentType !== 'application/gzip')) {
+    throw new Error('Telegram вернул пустой файл или неподдерживаемый MIME-тип.');
+  }
+  const media = { url: URL.createObjectURL(blob), blob, contentType, format: contentType === 'video/webm' ? 'video' : contentType.includes('tgsticker') || contentType === 'application/gzip' ? 'animated' : 'static' };
+  cache.set(cacheKey, media);
+  return media;
+}
+async function decodeTgs(blob) {
+  const bytes = await blob.arrayBuffer();
+  const view = new Uint8Array(bytes);
+  if (view.length > 1 && view[0] === 0x1f && view[1] === 0x8b) {
+    if (typeof DecompressionStream !== 'function') throw new Error('Этот браузер не умеет воспроизводить TGS.');
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return await new Response(stream).json();
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+async function mountStickerMedia(target, media, format) {
+  let stage = target.querySelector('.sticker-preview-stage');
+  if (!stage) {
+    stage = document.createElement('div');
+    stage.className = 'sticker-preview-stage';
+    target.prepend(stage);
+  }
+  if (stage.__flamexLottie?.destroy) stage.__flamexLottie.destroy();
+  delete stage.__flamexLottie;
+  stage.replaceChildren();
+  target.querySelector('.sticker-preview-error')?.remove();
+
+  if (format === 'video' || media.contentType === 'video/webm') {
+    const video = document.createElement('video');
+    video.className = 'sticker-media-video';
+    video.src = media.url; video.autoplay = true; video.loop = true; video.muted = true; video.playsInline = true; video.preload = 'metadata';
+    video.setAttribute('aria-label', 'Анимированный Telegram стикер');
+    video.addEventListener('loadeddata', () => target.classList.add('has-preview'), { once: true });
+    video.addEventListener('error', () => showStickerPreviewError(target, 'Видео не поддерживается этим браузером.'), { once: true });
+    stage.append(video); video.play().catch(() => {}); return;
+  }
+  if (format === 'animated' || media.format === 'animated') {
+    const host = document.createElement('div'); host.className = 'sticker-media-lottie'; stage.append(host);
+    try {
+      const [lottie, animationData] = await Promise.all([getFlamexLottie(), decodeTgs(media.blob)]);
+      if (!target.isConnected) return;
+      stage.__flamexLottie = lottie.loadAnimation({ container: host, renderer: 'svg', loop: true, autoplay: true, animationData });
+      stage.__flamexLottie.addEventListener('DOMLoaded', () => target.classList.add('has-preview'));
+      stage.__flamexLottie.addEventListener('data_failed', () => showStickerPreviewError(target, 'Не удалось разобрать анимацию TGS.'));
+    } catch (error) { showStickerPreviewError(target, error?.message || 'Не удалось открыть анимацию TGS.'); }
+    return;
+  }
+  const image = document.createElement('img'); image.className = 'sticker-media-image'; image.alt = 'Предпросмотр стикера Telegram'; image.loading = 'lazy'; image.src = media.url;
+  image.addEventListener('load', () => target.classList.add('has-preview'), { once: true });
+  image.addEventListener('error', () => showStickerPreviewError(target, 'Изображение не удалось декодировать.'), { once: true });
+  stage.append(image);
+}
+function showStickerPreviewError(target, message) {
+  target.querySelector('.sticker-preview-error')?.remove();
+  const error = document.createElement('div'); error.className = 'sticker-preview-error';
+  const label = document.createElement('span'); label.textContent = message || 'Превью недоступно.';
+  const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'outline small'; retry.textContent = 'Повторить';
+  retry.addEventListener('click', () => target.dispatchEvent(new CustomEvent('flamex-preview-retry', { bubbles: true })));
+  error.append(label, retry); target.append(error); target.classList.add('preview-failed');
 }
 async function prepareStickerUpload(file) {
   if (!file || !/^image\/(png|webp|jpeg)$/.test(file.type)) throw new Error('Выбери PNG, WEBP или JPG.');
@@ -2834,7 +2904,7 @@ async function renderStickerPack(host) {
         const keywords = (sticker.keywords || []).join(', ');
         const formatLabel = sticker.format === 'animated' ? 'АНИМАЦИЯ · TGS' : sticker.format === 'video' ? 'ВИДЕО · WEBM' : 'СТАТИЧНЫЙ · WEBP';
         return '<article class="sticker-studio-card" data-sticker-card="' + esc(sticker.file_id) + '" data-sticker-format="' + esc(sticker.format || 'static') + '">' +
-          '<div class="sticker-studio-preview"><img class="sticker-preview-image" data-sticker-preview="' + esc(sticker.file_id) + '" alt="Стикер ' + (index + 1) + '" loading="lazy"><span class="sticker-preview-placeholder">✧</span><span class="sticker-format-tag">' + formatLabel + '</span><small>#' + (index + 1) + '</small></div>' +
+          '<div class="sticker-studio-preview sticker-preview-media" data-sticker-preview="' + esc(sticker.file_id) + '" data-sticker-unique-id="' + esc(sticker.file_unique_id) + '" data-sticker-pack-id="' + esc(pack?.id || '') + '" data-sticker-format="' + esc(sticker.format || 'static') + '"><span class="sticker-preview-placeholder">✧</span><span class="sticker-format-tag">' + formatLabel + '</span><small>#' + (index + 1) + '</small></div>' +
           '<form class="sticker-studio-edit" data-sticker-edit="' + esc(sticker.file_id) + '">' +
           '<label>Эмодзи<input name="emoji_list" maxlength="160" value="' + esc(emoji) + '" placeholder="✨ 😎"></label>' +
           '<label>Ключевые слова<input name="keywords" maxlength="64" value="' + esc(keywords) + '" placeholder="огонь, flame"></label>' +
@@ -2960,23 +3030,23 @@ async function renderStickerPack(host) {
       if (pack && stickers.length) {
         const sessionResult = await supabase.auth.getSession();
         const accessToken = sessionResult.data?.session?.access_token;
-        const loadPreview = async image => {
-          if (!accessToken || !image?.isConnected || image.dataset.loading === '1') return;
-          image.dataset.loading = '1';
+        const loadPreview = async container => {
+          if (!container?.isConnected || container.dataset.loading === '1') return;
+          container.dataset.loading = '1'; container.classList.remove('preview-failed');
           try {
-            const url = await fetchStickerPreview(image.dataset.stickerPreview, accessToken);
-            if (image.isConnected) {
-              image.src = url;
-              image.classList.add('loaded');
-              image.closest('.sticker-studio-preview')?.classList.add('has-preview');
-            }
+            if (!accessToken) throw new Error('Сессия истекла. Войди в FLAMEXBOT заново.');
+            const media = await fetchStickerPreview(container.dataset.stickerPreview, container.dataset.stickerUniqueId, container.dataset.stickerPackId, accessToken);
+            if (container.isConnected) await mountStickerMedia(container, media, container.dataset.stickerFormat);
           } catch (error) {
-            console.warn('Sticker preview skipped:', error?.message || error);
-          } finally {
-            if (image.isConnected) delete image.dataset.loading;
-          }
+            console.warn('Sticker preview request failed:', error?.message || error);
+            if (container.isConnected) showStickerPreviewError(container, error?.message || 'Не удалось загрузить стикер.');
+          } finally { if (container.isConnected) delete container.dataset.loading; }
         };
         const previewImages = Array.from(host.querySelectorAll('[data-sticker-preview]'));
+        host.addEventListener('flamex-preview-retry', event => {
+          const container = event.target;
+          if (container?.matches?.('[data-sticker-preview]')) loadPreview(container);
+        });
         if ('IntersectionObserver' in window) {
           stickerPreviewObserver = new IntersectionObserver(entries => {
             for (const entry of entries) {
@@ -3049,23 +3119,18 @@ async function uploadGroupStickerPackFile(action, file, body = {}) {
 async function fetchGroupStickerPreview(fileUniqueId, accessToken) {
   const key = String(state.groupStickerContext?.chatInstance || '') + ':' + fileUniqueId;
   const cached = state.groupStickerPreviewUrls.get(key);
-  if (cached) return cached;
+  if (cached?.url && cached?.blob) return cached;
   const response = await fetch(SUPABASE_URL + '/functions/v1/flamexbot-group-stickers', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + accessToken },
-    body: JSON.stringify({
-      action: 'preview',
-      initData: window.Telegram?.WebApp?.initData || '',
-      file_unique_id: fileUniqueId,
-    }),
+    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + accessToken },
+    body: JSON.stringify({ action: 'preview', initData: window.Telegram?.WebApp?.initData || '', file_unique_id: fileUniqueId }),
   });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || 'Не удалось загрузить превью стикера.');
-  }
-  const url = URL.createObjectURL(await response.blob());
-  state.groupStickerPreviewUrls.set(key, url);
-  return url;
+  if (!response.ok) { const error = await response.json().catch(() => ({})); throw new Error(error.error || 'Не удалось загрузить стикер (' + response.status + ').'); }
+  const blob = await response.blob();
+  const contentType = String(response.headers.get('content-type') || blob.type || '').split(';')[0].trim().toLowerCase();
+  if (!blob.size || (!contentType.startsWith('image/') && contentType !== 'video/webm' && contentType !== 'application/x-tgsticker' && contentType !== 'application/gzip')) throw new Error('Telegram вернул пустой файл или неподдерживаемый MIME-тип.');
+  const media = { url: URL.createObjectURL(blob), blob, contentType, format: contentType === 'video/webm' ? 'video' : contentType.includes('tgsticker') || contentType === 'application/gzip' ? 'animated' : 'static' };
+  state.groupStickerPreviewUrls.set(key, media);
+  return media;
 }
 async function renderGroupStickerStudio(host) {
   if (!state.groupStickerContext) {
@@ -3100,7 +3165,7 @@ async function renderGroupStickerStudio(host) {
         const words = (sticker.keywords || []).join(', ');
         const formatLabel = sticker.format === 'animated' ? 'АНИМАЦИЯ · TGS' : sticker.format === 'video' ? 'ВИДЕО · WEBM' : 'СТАТИЧНЫЙ · WEBP';
         return '<article class="group-sticker-card" data-sticker-format="' + esc(sticker.format || 'static') + '">' +
-          '<div class="group-sticker-preview"><img data-group-preview="' + esc(sticker.file_unique_id) + '" alt="Стикер ' + (index + 1) + '" loading="lazy"><span>✧</span><span class="sticker-format-tag">' + formatLabel + '</span><small>#' + (index + 1) + '</small></div>' +
+          '<div class="group-sticker-preview sticker-preview-media" data-group-preview="' + esc(sticker.file_unique_id) + '" data-sticker-format="' + esc(sticker.format || 'static') + '"><span>✧</span><span class="sticker-format-tag">' + formatLabel + '</span><small>#' + (index + 1) + '</small></div>' +
           '<form class="group-sticker-edit" data-group-edit="' + esc(sticker.file_unique_id) + '">' +
           '<label>Эмодзи<input name="emoji_list" maxlength="160" value="' + esc(emojis) + '"></label>' +
           '<label>Ключевые слова<input name="keywords" maxlength="64" value="' + esc(words) + '"></label>' +
@@ -3263,16 +3328,23 @@ async function renderGroupStickerStudio(host) {
       if (stickers.length) {
         const sessionResult = await supabase.auth.getSession();
         const accessToken = sessionResult.data?.session?.access_token;
-        const loadPreview = async image => {
-          if (!accessToken || !image?.isConnected || image.dataset.loading === '1') return;
-          image.dataset.loading = '1';
+        const loadPreview = async container => {
+          if (!container?.isConnected || container.dataset.loading === '1') return;
+          container.dataset.loading = '1'; container.classList.remove('preview-failed');
           try {
-            const url = await fetchGroupStickerPreview(image.dataset.groupPreview, accessToken);
-            if (image.isConnected) { image.src = url; image.classList.add('loaded'); image.closest('.group-sticker-preview')?.classList.add('has-preview'); }
-          } catch (error) { console.warn('Group sticker preview:', error?.message || error); }
-          finally { if (image.isConnected) delete image.dataset.loading; }
+            if (!accessToken) throw new Error('Сессия истекла. Войди в FLAMEXBOT заново.');
+            const media = await fetchGroupStickerPreview(container.dataset.groupPreview, accessToken);
+            if (container.isConnected) await mountStickerMedia(container, media, container.dataset.stickerFormat);
+          } catch (error) {
+            console.warn('Group sticker preview request failed:', error?.message || error);
+            if (container.isConnected) showStickerPreviewError(container, error?.message || 'Не удалось загрузить стикер.');
+          } finally { if (container.isConnected) delete container.dataset.loading; }
         };
         const images = Array.from(host.querySelectorAll('[data-group-preview]'));
+        host.addEventListener('flamex-preview-retry', event => {
+          const container = event.target;
+          if (container?.matches?.('[data-group-preview]')) loadPreview(container);
+        });
         if ('IntersectionObserver' in window) {
           previewObserver = new IntersectionObserver(entries => entries.forEach(entry => {
             if (entry.isIntersecting) { previewObserver.unobserve(entry.target); loadPreview(entry.target); }
