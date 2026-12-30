@@ -23,6 +23,25 @@ let toastTimer = null;
 const toast = message => { const el = document.querySelector('.toast'); if (!el) return; clearTimeout(toastTimer); el.textContent = String(message || ''); el.classList.toggle('show', Boolean(message)); if (!message) return; toastTimer = setTimeout(() => { el.classList.remove('show'); el.textContent = ''; }, 3000); };
 const applyTheme = theme => { document.documentElement.dataset.theme = ['orange','blue','green','red','violet'].includes(theme) ? theme : 'orange'; };
 
+function featureIllustration(name, alt, className = 'feature-illustration') {
+  const safeName = String(name || '').replace(/[^a-z0-9-]/gi, '');
+  return '<img class="' + esc(className) + '" src="/illustrations/' + safeName + '.svg" alt="' + esc(alt || '') + '" loading="lazy" decoding="async">';
+}
+
+function dailyTaskIllustration(task) {
+  const code = String(task?.task_code || '').toLowerCase();
+  const description = String((task?.title || '') + ' ' + (task?.description || '')).toLowerCase();
+  if (/sticker|стикер/.test(code + ' ' + description)) return 'task-sticker';
+  if (/photo|фото|изображ/.test(code + ' ' + description)) return 'task-photo';
+  if (/command|команд/.test(code + ' ' + description)) return 'task-command';
+  if (/quote|цитат/.test(code + ' ' + description)) return 'task-quote';
+  if (/referral|invite|приглас|друг/.test(code + ' ' + description)) return 'task-referral';
+  if (/activity|active|актив|сообщен/.test(code + ' ' + description)) return 'task-activity';
+  if (/bonus|бонус/.test(code + ' ' + description)) return 'task-bonus';
+  return 'task-special';
+}
+
+
 let telegramMiniAppReady = false;
 
 function markTelegramMiniAppReady() {
@@ -102,6 +121,9 @@ function initializeTelegramMiniApp() {
 
   updateViewport();
   updateTelegramTheme();
+  const startParam = String(webApp.initDataUnsafe?.start_param || '').toLowerCase();
+  if (startParam === 'usernames' || startParam === 'username' || startParam === 'search') state.page = 'usernames';
+  else if (startParam === 'quotes' || startParam === 'quote') state.page = 'commands';
 
   if (typeof webApp.onEvent === 'function') {
     webApp.onEvent('viewportChanged', updateViewport);
@@ -483,7 +505,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
 const PAGE_LABELS = {
   home:'Обзор', support:'Техподдержка', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
   missions:'Ежедневные задания', wallet:'Баланс', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
-  stats:'Статистика', commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
+  stats:'Статистика', commands:'Все команды', usernames:'Поиск юзернеймов', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
 };
 const BADGE_META = {
   verified:{label:'Подтверждён',icon:'✓',className:'verified'},
@@ -560,22 +582,23 @@ function renderApp() {
   const profileDisplayName=(p.display_name||p.username||'Пользователь')+(p.show_profile_time===false?'':' · '+formatMskTime()+' МСК');
   const profileAvatar=p.avatar_url||p.telegram_photo_url;
   const items=[
-    ['home','⌂','Обзор','Главная'],
-    ['messages','✉','Переписки','Telegram Business'],
-    ['sticker_pack','✧','Стикер пак','Настройка персональных стикеров'],
-    ...(state.groupStickerContext?[['group_stickers','👥','Групповой пак','Совместный набор текущего чата']]:[]),
-    ['friends','👥','Друзья','Заявки и совместные огоньки'],
-    ['streaks','🔥','Огоньки','Общие серии'],
-    ['missions','⚡','Ежедневные задания','Новые задания каждый день'],
-    ['season_hub','🎟️','Сезон','Пропуск, рейтинг, события и промокоды'],
-    ['wallet','🪙','Баланс','Монеты и пополнение'],
-    ['achievements','🏆','Достижения','Коллекция наград'],
-    ['support','🛟','Техподдержка','Обращения и сообщения команде'],
-    ['stats','▥','Статистика','Твоя активность'],
-    ['commands','⌘','Все команды','Полный список команд'],
-    ['tariffs','✧','Тарифы','Подписка и дополнения'],
-    ['profile','◉','Профиль','Настройки аккаунта'],
-    ...(state.isAdmin?[['users','👥','Управление пользователями','Поиск, карточки и действия'],['admin','⚙','Админ-панель','Управление проектом']]:[])
+    ['home',featureIllustration('profile','Обзор','menu-illustration'),'Обзор','Главная'],
+    ['messages',featureIllustration('chats','Переписки','menu-illustration'),'Переписки','Telegram Business'],
+    ['sticker_pack',featureIllustration('sticker-packs','Стикер пак','menu-illustration'),'Стикер пак','Персональные наборы'],
+    ['usernames',featureIllustration('username-finder','Поиск юзернеймов','menu-illustration'),'Поиск юзернеймов','Подбор и проверка Telegram username'],
+    ...(state.groupStickerContext?[['group_stickers',featureIllustration('sticker','Групповой пак','menu-illustration'),'Групповой пак','Совместный набор текущего чата']]:[]),
+    ['friends',featureIllustration('task-referral','Друзья','menu-illustration'),'Друзья','Заявки и совместные огоньки'],
+    ['streaks',featureIllustration('task-activity','Огоньки','menu-illustration'),'Огоньки','Общие серии'],
+    ['missions',featureIllustration('daily-rewards','Ежедневные задания','menu-illustration'),'Ежедневные задания','Новые задания каждый день'],
+    ['season_hub',featureIllustration('daily-rewards','Сезон','menu-illustration'),'Сезон','Пропуск, рейтинг, события и промокоды'],
+    ['wallet',featureIllustration('shop','Баланс','menu-illustration'),'Баланс','Монеты и пополнение'],
+    ['achievements',featureIllustration('achievements','Достижения','menu-illustration'),'Достижения','Коллекция наград'],
+    ['support',featureIllustration('bot-inbox','Техподдержка','menu-illustration'),'Техподдержка','Обращения и сообщения команде'],
+    ['stats',featureIllustration('history','Статистика','menu-illustration'),'Статистика','Твоя активность'],
+    ['commands',featureIllustration('tools','Все команды','menu-illustration'),'Все команды','Полный список команд'],
+    ['tariffs',featureIllustration('shop','Тарифы','menu-illustration'),'Тарифы','Подписка и дополнения'],
+    ['profile',featureIllustration('profile','Профиль','menu-illustration'),'Профиль','Настройки аккаунта'],
+    ...(state.isAdmin?[['users',featureIllustration('chats','Управление пользователями','menu-illustration'),'Управление пользователями','Поиск, карточки и действия'],['admin',featureIllustration('settings','Админ-панель','menu-illustration'),'Админ-панель','Управление проектом']]:[])
   ];
   app.innerHTML=`
     <div class="app-layout">
@@ -699,7 +722,7 @@ async function loadPage() {
         </section>
         <div class="section-heading"><div><div class="eyebrow">ТВОИ СВЯЗИ</div><h3>Огоньки сообщества</h3></div><button class="text-button" data-go="streaks">Все огоньки →</button></div>
         <div class="streak-list">${state.streaks.filter(s=>effectiveStreakDays(s)>0).length?state.streaks.filter(s=>effectiveStreakDays(s)>0).map(s=>`<div class="streak-row"><span class="streak-symbol">🔥</span><div class="streak-info"><b>Общий огонёк</b><small>Серия продолжается</small></div><strong>${effectiveStreakDays(s)} <small>дн.</small></strong></div>`).join(''):'<div class="empty-state">Пока нет активных серий. Найди друга и начните обмениваться сообщениями каждый день.</div>'}</div>
-        <div class="home-feature-grid"><button class="home-feature-card" data-go="friends"><span>👥</span><b>Друзья</b><small>Добавляй близких и зажигай совместные серии</small><i>→</i></button><button class="home-feature-card" data-go="missions"><span>⚡</span><b>Ежедневные задания</b><small>Новые испытания и XP каждый день</small><i>→</i></button><button class="home-feature-card" data-go="season"><span>🎟️</span><b>Сезонный пропуск</b><small>Открывай награды и прокачивай сезон</small><i>→</i></button><button class="home-feature-card" data-go="wallet"><span>🪙</span><b>Баланс</b><small>Монеты, история и пополнение через Stars</small><i>→</i></button><button class="home-feature-card" data-go="support"><span>🛟</span><b>Техподдержка</b><small>Свяжись с командой FLAMEXBOT</small><i>→</i></button><button class="home-feature-card" data-go="achievements"><span>🏆</span><b>Коллекция достижений</b><small>Открывай награды за активность</small><i>→</i></button>${state.isAdmin?'<button class="home-feature-card" data-go="users"><span>👥</span><b>Все пользователи</b><small>Управляй сообществом FLAMEXBOT</small><i>→</i></button>':''}</div>`;
+        <div class="home-feature-grid"><button class="home-feature-card" data-go="friends">${featureIllustration('task-referral','Друзья','home-feature-art')}<b>Друзья</b><small>Добавляй близких и зажигай совместные серии</small><i>→</i></button><button class="home-feature-card" data-go="missions">${featureIllustration('daily-rewards','Ежедневные задания','home-feature-art')}<b>Ежедневные задания</b><small>Новые испытания и XP каждый день</small><i>→</i></button><button class="home-feature-card" data-go="usernames">${featureIllustration('username-finder','Поиск юзернеймов','home-feature-art')}<b>Поиск юзернеймов</b><small>Автономно подбирай красивые варианты</small><i>→</i></button><button class="home-feature-card" data-go="season">${featureIllustration('daily-rewards','Сезонный пропуск','home-feature-art')}<b>Сезонный пропуск</b><small>Открывай награды и прокачивай сезон</small><i>→</i></button><button class="home-feature-card" data-go="wallet">${featureIllustration('shop','Баланс','home-feature-art')}<b>Баланс</b><small>Монеты, история и пополнение через Stars</small><i>→</i></button><button class="home-feature-card" data-go="support">${featureIllustration('bot-inbox','Техподдержка','home-feature-art')}<b>Техподдержка</b><small>Свяжись с командой FLAMEXBOT</small><i>→</i></button><button class="home-feature-card" data-go="achievements">${featureIllustration('achievements','Коллекция достижений','home-feature-art')}<b>Коллекция достижений</b><small>Открывай награды за активность</small><i>→</i></button>${state.isAdmin?'<button class="home-feature-card" data-go="users"><span>👥</span><b>Все пользователи</b><small>Управляй сообществом FLAMEXBOT</small><i>→</i></button>':''}</div>`;
       host.querySelector('#copy-referral')?.addEventListener('click',async()=>{
         const link=referralLinkData?.link;
         if(!link){toast(refCodeError?.message||referralLinkData?.error||'Реферальная ссылка пока недоступна.');return;}
@@ -714,6 +737,7 @@ async function loadPage() {
     else if(state.page==='friends') await renderFriends(host);
     else if(state.page==='streaks') await renderStreaks(host);
     else if(state.page==='missions') await renderDailyMissions(host);
+    else if(state.page==='usernames') await renderUsernameFinder(host);
     else if(state.page==='wallet') await renderWallet(host);
     else if(state.page==='season_hub') await renderSeasonHub(host);
     else if(state.page==='season') await renderSeasonPass(host);
@@ -2531,7 +2555,7 @@ async function renderDailyMissions(host) {
       const claimed=completed.has(t.task_code),done=stat.completed===true||current>=target;
       const percent=Math.min(100,Math.round(current/target*100));
       return `<article class="daily-task task-v2 ${claimed?'claimed':done?'ready':''}">
-        <div class="daily-task-icon">${esc(t.icon||'⚡')}</div>
+        <div class="daily-task-icon">${featureIllustration(dailyTaskIllustration(t),t.title,'daily-task-art')}</div>
         <div class="daily-task-copy"><div class="task-title-line"><b>${esc(t.title)}</b><span class="task-reward">+${t.xp_reward} XP</span></div><p>${esc(t.description||'')}</p>
           <div class="task-progress-track"><span style="width:${percent}%"></span></div>
           <small>${claimed?'Награда уже у тебя':done?'Выполнено — забери награду':`Прогресс: ${Math.min(current,target)}/${target}`}</small>
