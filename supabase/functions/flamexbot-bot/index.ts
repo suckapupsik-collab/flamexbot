@@ -4836,7 +4836,7 @@ async function processTelegramUpdate(update: any) {
       const rows = performanceRows ?? [];
       const report = rows.length
         ? rows.map((row: any) =>
-            "<code>" + escapeHtml(String(row.command)) + "</code> · n=" + Number(row.total_updates) +
+            "<code>" + String(row.command).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + "</code> · n=" + Number(row.total_updates) +
             " · avg " + Number(row.average_ms) + " ms · P50 " + Number(row.p50_ms) +
             " ms · P95 " + Number(row.p95_ms) + " ms · errors " + Number(row.errors) +
             " · timeouts " + Number(row.timeouts)).join("\n")
