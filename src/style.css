@@ -2297,3 +2297,105 @@ body{
   .support-ticket-fields{grid-template-columns:1fr}
   .support-ticket-form button{width:100%}
 }
+
+
+/* FLAMEXBOT Sticker Studio — responsive editor */
+.sticker-studio-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;animation:stickerStudioIn .32s ease both}
+.sticker-studio-head h1{margin:0;font:800 clamp(25px,4vw,34px)/1.1 Manrope,sans-serif;letter-spacing:-1.1px}
+.sticker-studio-head p{margin:8px 0 0;color:var(--muted);font-size:12px;line-height:1.55}
+.sticker-studio-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:16px;border:1px solid var(--line);border-radius:15px;background:var(--panel);margin:18px 0}
+.sticker-studio-select-wrap{display:grid;gap:7px;min-width:min(100%,240px);flex:1}
+.sticker-studio-select-wrap label,.sticker-studio-overview label,.sticker-studio-create label{color:var(--muted);font-size:11px;font-weight:700}
+.sticker-studio-select-wrap select,.sticker-studio-create input,.sticker-studio-overview input{width:100%;min-width:0;min-height:42px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#15171e;color:var(--text);font:inherit;font-size:12px;outline:none}
+.sticker-studio-toolbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sticker-studio-toolbar-actions a{text-decoration:none}
+.sticker-studio-no-packs{display:flex;align-items:center;gap:16px;justify-content:space-between;margin:18px 0;padding:20px;border:1px solid var(--line);border-radius:15px;background:var(--panel)}
+.sticker-studio-no-packs>div:nth-child(2){flex:1;min-width:0}
+.sticker-studio-no-packs b{font-size:14px}
+.sticker-studio-no-packs p{margin:5px 0 0;color:var(--muted);font-size:11px;line-height:1.5}
+.sticker-studio-overview{display:grid;gap:17px;margin:18px 0;padding:19px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,color-mix(in srgb,var(--panel) 95%,var(--orange)),var(--panel));animation:stickerStudioIn .28s ease both}
+.sticker-studio-overview-main{display:flex;align-items:center;gap:14px;min-width:0}
+.sticker-studio-title{min-width:0}
+.sticker-studio-title h2{margin:3px 0 4px;font:800 clamp(17px,2.4vw,22px)/1.2 Manrope,sans-serif;overflow-wrap:anywhere}
+.sticker-studio-title small{color:var(--muted);font-size:11px}
+.sticker-studio-overview>form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;padding-top:15px;border-top:1px solid var(--line)}
+.sticker-studio-overview>form label{display:grid;gap:7px}
+.sticker-attribution-setting{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.13)}
+.sticker-attribution-setting>div{display:grid;gap:4px;min-width:0}
+.sticker-attribution-setting b{font-size:12px}
+.sticker-attribution-setting small{color:var(--muted);font-size:10px;line-height:1.45}
+.sticker-paid-status{flex:none;padding:6px 9px;border:1px solid rgba(67,214,154,.25);border-radius:30px;background:rgba(67,214,154,.08);color:#92e7b6;font-size:10px;font-weight:800;white-space:nowrap}
+.sticker-studio-note,.sticker-studio-footnote{margin:0;color:var(--muted);font-size:10px;line-height:1.6}
+.sticker-studio-section-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:28px 0 13px}
+.sticker-studio-section-head h2{margin:4px 0 0;font:800 20px Manrope,sans-serif}
+.sticker-studio-section-head h2 span{display:inline-grid;place-items:center;min-width:23px;height:23px;padding:0 6px;border-radius:20px;background:rgba(255,132,62,.14);color:#ffc18a;font-size:11px;vertical-align:middle}
+.sticker-studio-section-head>small{color:var(--muted);font-size:10px}
+.sticker-studio-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.sticker-studio-card{min-width:0;padding:11px;border:1px solid var(--line);border-radius:15px;background:var(--panel);transition:border-color .18s ease,transform .18s ease,background .18s ease;animation:stickerStudioIn .25s ease both}
+.sticker-studio-card:hover{border-color:color-mix(in srgb,var(--orange) 35%,var(--line));transform:translateY(-2px)}
+.sticker-studio-preview{position:relative;display:grid;place-items:center;min-height:155px;border:1px solid rgba(255,255,255,.07);border-radius:11px;background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.055),transparent 66%),#12141a;overflow:hidden}
+.sticker-studio-preview .sticker-preview-image{width:128px;height:128px;object-fit:contain;opacity:0;transition:opacity .2s ease}
+.sticker-studio-preview .sticker-preview-image.loaded{opacity:1}
+.sticker-studio-preview .sticker-preview-placeholder{position:absolute;color:rgba(255,255,255,.18);font-size:36px;pointer-events:none}
+.sticker-studio-preview.has-preview .sticker-preview-placeholder{display:none}
+.sticker-studio-preview>small{position:absolute;right:8px;bottom:7px;color:var(--muted);font-size:10px}
+.sticker-studio-edit{display:grid;gap:8px;margin-top:10px}
+.sticker-studio-edit label{display:grid;gap:5px;color:var(--muted);font-size:10px;font-weight:700}
+.sticker-studio-edit input{width:100%;min-width:0;min-height:36px;padding:8px 9px;border:1px solid var(--line);border-radius:9px;background:#15171e;color:var(--text);font:inherit;font-size:11px;outline:none}
+.sticker-studio-edit input:focus,.sticker-studio-overview input:focus,.sticker-studio-select-wrap select:focus{border-color:var(--orange);box-shadow:0 0 0 3px color-mix(in srgb,var(--orange) 12%,transparent)}
+.sticker-studio-card-actions{display:flex;gap:6px;margin-top:8px}
+.sticker-studio-card-actions button{flex:1;min-width:0;padding-inline:8px}
+.sticker-studio-card-actions .danger{border-color:rgba(248,103,103,.35);background:rgba(160,50,50,.12);color:#ffaaaa}
+.sticker-studio-empty{grid-column:1/-1;padding:22px;text-align:center;border:1px dashed var(--line);border-radius:13px;color:var(--muted);font-size:12px}
+.sticker-studio-create{margin:16px 0;padding:17px;border:1px solid var(--line);border-radius:15px;background:var(--panel);animation:stickerStudioIn .2s ease both}
+.sticker-studio-create[hidden]{display:none!important}
+.sticker-studio-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.sticker-studio-panel-head>div{display:grid;gap:4px}
+.sticker-studio-panel-head b{font-size:14px}
+.sticker-studio-panel-head small{color:var(--muted);font-size:10px}
+.sticker-studio-create form{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:11px}
+.sticker-studio-create form label{display:grid;gap:7px}
+.sticker-studio-create input[type=file]{padding:7px}
+.sticker-studio-loading{display:flex;align-items:center;gap:12px;padding:25px;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--text)}
+.sticker-studio-loading>div{display:grid;gap:4px}
+.sticker-studio-loading small{color:var(--muted);font-size:10px}
+.sticker-studio-footnote{margin:17px 2px 6px}
+.sticker-studio-head button,.sticker-studio-toolbar button,.sticker-studio-toolbar a,.sticker-studio-overview button,.sticker-studio-create button,.sticker-studio-edit button,.sticker-studio-card-actions button{white-space:nowrap;flex-wrap:nowrap;word-break:normal;overflow-wrap:normal;line-height:1.15;justify-content:center;gap:7px;min-width:0}
+.sticker-studio-toolbar a,.sticker-studio-no-packs button{display:inline-flex;align-items:center}
+button,.primary,.outline,.danger,.google,.telegram-login{white-space:nowrap;word-break:normal;overflow-wrap:normal}
+button .button-label,.primary b,.outline b{white-space:nowrap}
+.icon-button{width:34px;height:34px;display:grid;place-items:center;flex:none;border:1px solid var(--line);border-radius:9px;background:transparent;color:var(--muted);font-size:20px}
+.sticker-studio-head button{flex:none}
+.sticker-studio-toolbar-actions>*{flex:none}
+@keyframes stickerStudioIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:760px){
+ .sticker-studio-toolbar{align-items:stretch}
+ .sticker-studio-select-wrap{width:100%;flex:auto}
+ .sticker-studio-toolbar-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sticker-studio-toolbar-actions>*{width:100%;min-width:0}
+ .sticker-studio-toolbar-actions a{justify-content:center}
+ .sticker-studio-no-packs{flex-wrap:wrap}
+ .sticker-studio-create form{grid-template-columns:1fr}
+ .sticker-studio-create form button{width:100%}
+}
+@media(max-width:520px){
+ .sticker-studio-head{align-items:flex-start}
+ .sticker-studio-head h1{font-size:25px}
+ .sticker-studio-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .sticker-studio-card{padding:7px}
+ .sticker-studio-preview{min-height:120px}
+ .sticker-studio-preview .sticker-preview-image{width:100px;height:100px}
+ .sticker-studio-edit label{font-size:9px}
+ .sticker-studio-edit input{min-height:34px;padding:6px;font-size:10px}
+ .sticker-studio-card-actions{gap:4px}
+ .sticker-studio-card-actions button{padding:7px 5px;font-size:10px}
+ .sticker-studio-overview{padding:13px}
+ .sticker-studio-overview>form{grid-template-columns:1fr}
+ .sticker-studio-overview>form button{width:100%}
+ .sticker-studio-toolbar-actions{gap:6px}
+ .sticker-studio-toolbar-actions button,.sticker-studio-toolbar-actions a{padding:9px 7px;font-size:10px}
+ .sticker-studio-section-head>small{max-width:45%;text-align:right}
+}
+@media(prefers-reduced-motion:reduce){
+ .sticker-studio-head,.sticker-studio-card,.sticker-studio-overview,.sticker-studio-create{animation:none!important;transition:none!important}
+}
