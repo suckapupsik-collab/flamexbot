@@ -57,23 +57,12 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({
         supports_inline_queries: true,
         inline_query_placeholder: "Стикеры, цитаты и быстрые действия",
+        supports_guest_queries: false,
       }),
     });
     const inlineSettingsResult = await inlineSettingsResponse.json();
     if (!inlineSettingsResponse.ok || !inlineSettingsResult.ok) {
       throw new Error(inlineSettingsResult.description ?? "Could not enable Telegram Inline Mode");
-    }
-
-    let guestSetupError: string | null = null;
-    const guestSettingsResponse = await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/setMySettings", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ supports_guest_queries: true }),
-    });
-    const guestSettingsResult = await guestSettingsResponse.json();
-    if (!guestSettingsResponse.ok || !guestSettingsResult.ok) {
-      guestSetupError = String(guestSettingsResult.description ?? "Could not enable Telegram Guest Mode").slice(0, 180);
-      console.warn("Guest Mode needs Telegram account configuration:", guestSetupError);
     }
 
     const [currentBotInfoResponse, currentWebhookResponse] = await Promise.all([
@@ -89,12 +78,12 @@ Deno.serve(async (req: Request) => {
       throw new Error(currentWebhookInfo?.description ?? "Could not inspect current webhook subscriptions; refusing to replace them blindly");
     }
     const requiredUpdates = [
-      "message", "inline_query", "guest_message", "callback_query",
+      "message", "inline_query", "callback_query",
       "pre_checkout_query", "business_connection", "business_message",
       "edited_business_message", "deleted_business_messages",
     ];
     const previousUpdates = Array.isArray(currentWebhookInfo?.result?.allowed_updates)
-      ? currentWebhookInfo.result.allowed_updates.filter((value: unknown) => typeof value === "string")
+      ? currentWebhookInfo.result.allowed_updates.filter((value: unknown) => typeof value === "string" && value !== "guest_message")
       : [];
     const allowedUpdates = [...new Set([...previousUpdates, ...requiredUpdates])];
 
@@ -116,13 +105,13 @@ Deno.serve(async (req: Request) => {
     ]);
     const verifiedBot = await verifiedBotResponse.json();
     const verifiedWebhook = await verifiedWebhookResponse.json();
-    const guestModeEnabled = verifiedBot?.ok === true && verifiedBot?.result?.supports_guest_queries === true;
     const inlineModeEnabled = verifiedBot?.ok === true && verifiedBot?.result?.supports_inline_queries === true;
-    const guestUpdateAllowed = verifiedWebhook?.ok === true &&
+    const guestModeStillEnabled = verifiedBot?.ok === true && verifiedBot?.result?.supports_guest_queries === true;
+    const guestUpdateStillAllowed = verifiedWebhook?.ok === true &&
       Array.isArray(verifiedWebhook?.result?.allowed_updates) &&
       verifiedWebhook.result.allowed_updates.includes("guest_message");
-    if (!inlineModeEnabled || !guestUpdateAllowed) {
-      throw new Error("Telegram did not confirm Inline Mode and guest_message webhook subscription");
+    if (!inlineModeEnabled || guestModeStillEnabled || guestUpdateStillAllowed) {
+      throw new Error("Telegram settings verification failed: Inline Mode must remain enabled and Guest Mode must be disabled");
     }
 
     const { error: retireError } = await admin.rpc("retire_flamexbot_telegram_webhook_legacy_secret");
@@ -132,10 +121,6 @@ Deno.serve(async (req: Request) => {
       ok: true,
       configured: true,
       inline_mode_enabled: inlineModeEnabled,
-      guest_mode_enabled: guestModeEnabled,
-      guest_message_allowed: guestUpdateAllowed,
-      guest_mode_setup_required: !guestModeEnabled,
-      guest_mode_setup_error: guestModeEnabled ? null : guestSetupError,
       allowed_updates: verifiedWebhook.result.allowed_updates,
     });
   } catch (error) {
