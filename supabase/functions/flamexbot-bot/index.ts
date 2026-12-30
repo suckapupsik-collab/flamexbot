@@ -4248,6 +4248,153 @@ async function sendRequiredSubscriptionPrompt(chatId: number | string, technical
     : "🔒 Для использования FLAMEXBOT обязательна подписка на канал @flamexbot1.";
   await sendRichTelegramMessage(chatId, title + "\n\n1. Подпишись на канал.\n2. Нажми «Я подписался — проверить».\n3. После проверки откроется FLAMEXBOT.", "HTML", requiredSubscriptionMarkup());
 }
+
+function buildFlamexInlineArticle(
+  id: string,
+  title: string,
+  description: string,
+  message: string,
+  buttons: Array<Array<Record<string, unknown>>> = [],
+) {
+  return {
+    type: "article",
+    id,
+    title,
+    description,
+    input_message_content: {
+      message_text: message,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+    },
+    ...(buttons.length ? { reply_markup: { inline_keyboard: buttons } } : {}),
+  };
+}
+async function answerFlamexInlineQuery(query: any) {
+  const startedAt = Date.now();
+  const telegramUserId = String(query?.from?.id ?? "");
+  const rawQuery = String(query?.query ?? "").trim().slice(0, 256);
+  const normalized = rawQuery.toLocaleLowerCase("ru-RU");
+  const miniAppUrl = "https://t.me/Flamexgame?startapp=";
+  let results: any[] = [];
+  try {
+    if (!telegramUserId || !/^\d{5,20}$/.test(telegramUserId)) {
+      throw new Error("Telegram user is missing from inline query.");
+    }
+    const [access, subscribed] = await Promise.all([
+      getTelegramProfileAccess(telegramUserId),
+      isRequiredChannelMember(telegramUserId),
+    ]);
+    if (access.ban) {
+      results = [buildFlamexInlineArticle(
+        "flamex_blocked", "⛔ Доступ ограничен",
+        "Аккаунт FLAMEXBOT заблокирован.",
+        "<b>Доступ к FLAMEXBOT ограничен.</b>\nОбратись в техподдержку проекта.",
+      )];
+    } else if (!subscribed) {
+      results = [buildFlamexInlineArticle(
+        "flamex_subscribe", "🔒 Подписка на канал",
+        "Подпишись на @flamexbot1, чтобы использовать FLAMEXBOT.",
+        "<b>Для работы FLAMEXBOT нужна подписка на канал.</b>\nПодпишись и повтори запрос.",
+        [[{ text: "Открыть @flamexbot1", url: "https://t.me/flamexbot1" }]],
+      )];
+    } else if (!access.registered) {
+      results = [buildFlamexInlineArticle(
+        "flamex_register", "Открыть FLAMEXBOT",
+        "Заверши регистрацию в Mini App.",
+        "<b>Открой FLAMEXBOT и заверши регистрацию.</b>",
+        [[{ text: "Открыть FLAMEXBOT", url: miniAppUrl + "home" }]],
+      )];
+    } else if (!normalized) {
+      results = [
+        buildFlamexInlineArticle(
+          "flamex_group_stickers", "👥 Групповой стикер-пак",
+          "Общий набор стикеров для участников этой группы.",
+          "<b>Групповой стикер-пак FLAMEXBOT</b>\nОткрой пространство из этой группы, чтобы участники могли совместно добавлять стикеры.",
+          [[{ text: "Открыть групповое пространство", url: miniAppUrl + "group_stickers" }]],
+        ),
+        buildFlamexInlineArticle(
+          "flamex_personal_stickers", "🖼 Мои стикер-паки",
+          "Создавай и редактируй личные наборы.",
+          "<b>Личные стикер-паки FLAMEXBOT</b>\nСоздание, редактирование, порядок и управление стикерами.",
+          [[{ text: "Открыть Sticker Studio", url: miniAppUrl + "stickers" }]],
+        ),
+        buildFlamexInlineArticle(
+          "flamex_open_app", "⚙️ Открыть FLAMEXBOT",
+          "Профиль, настройки, команды и техподдержка.",
+          "<b>FLAMEXBOT</b>\nОткрой Mini App для управления аккаунтом и функциями.",
+          [[{ text: "Открыть приложение", url: miniAppUrl + "home" }]],
+        ),
+        buildFlamexInlineArticle(
+          "flamex_help", "❓ Помощь",
+          "Краткая справка по возможностям бота.",
+          "<b>FLAMEXBOT · INLINE MODE</b>\n• Стикер-паки — личные наборы.\n• Групповой пак — совместное пространство.\n• Mini App — настройки и техподдержка.\n\nВызов: <code>@Flamexgame</code>.",
+          [[{ text: "Открыть FLAMEXBOT", url: miniAppUrl + "home" }]],
+        ),
+      ];
+    } else if (/(стикер|sticker|пак|pack|групп)/i.test(normalized)) {
+      results = [
+        buildFlamexInlineArticle(
+          "flamex_group_stickers", "👥 Групповой стикер-пак",
+          "Совместное управление стикерами в контексте этой группы.",
+          "<b>Групповой стикер-пак</b>\nУчастники смогут добавлять стикеры после открытия пространства из этой группы.",
+          [[{ text: "Открыть групповое пространство", url: miniAppUrl + "group_stickers" }]],
+        ),
+        buildFlamexInlineArticle(
+          "flamex_personal_stickers", "🖼 Личные стикер-паки",
+          "Создать или изменить собственный Telegram-набор.",
+          "<b>Sticker Studio</b>\nУправляй личными стикер-паками через Mini App.",
+          [[{ text: "Открыть Sticker Studio", url: miniAppUrl + "stickers" }]],
+        ),
+      ];
+    } else if (/^(привет|хай|здравствуй|hello|hi|hey)[!. ]*$/i.test(normalized)) {
+      results = [buildFlamexInlineArticle(
+        "flamex_hello", "Привет! 🔥",
+        "Ответ FLAMEXBOT.",
+        "Привет! 🔥 Чем могу помочь?\n\nВведи <code>@Flamexgame</code> без запроса, чтобы открыть меню.",
+        [[{ text: "Открыть меню", switch_inline_query_current_chat: "" }]],
+      )];
+    } else if (/(помощь|help|команд|умеешь|возможност)/i.test(normalized)) {
+      results = [buildFlamexInlineArticle(
+        "flamex_help", "❓ Возможности FLAMEXBOT",
+        "Стикеры, групповое пространство и Mini App.",
+        "<b>FLAMEXBOT умеет:</b>\n• создавать и редактировать личные стикер-паки;\n• создавать групповой стикер-пак;\n• помогать с настройками и профилем;\n• принимать обращения в техподдержку.\n\nВведи <code>@Flamexgame</code> без запроса, чтобы открыть меню.",
+        [[{ text: "Групповой стикер-пак", url: miniAppUrl + "group_stickers" }]],
+      )];
+    } else {
+      const safeQuery = rawQuery.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      results = [buildFlamexInlineArticle(
+        "flamex_query_help", "FLAMEXBOT · быстрые действия",
+        "Запрос принят. Выбери подходящий раздел.",
+        "Запрос: <b>" + safeQuery + "</b>\n\nЯ могу открыть Sticker Studio, групповое пространство стикеров или настройки FLAMEXBOT.",
+        [
+          [{ text: "Групповой стикер-пак", url: miniAppUrl + "group_stickers" }],
+          [{ text: "Sticker Studio", url: miniAppUrl + "stickers" }],
+        ],
+      )];
+    }
+  } catch (error) {
+    console.error("FLAMEXBOT inline query failed:", String((error as any)?.message ?? error).slice(0, 180));
+    results = [buildFlamexInlineArticle(
+      "flamex_inline_retry", "FLAMEXBOT временно недоступен",
+      "Не удалось проверить доступ к аккаунту.",
+      "Не удалось обработать inline-запрос. Повтори попытку через несколько секунд.",
+    )];
+  }
+
+  await telegram("answerInlineQuery", {
+    inline_query_id: query.id,
+    results,
+    cache_time: 0,
+    is_personal: true,
+  });
+  console.log("FLAMEXBOT_INLINE_QUERY_DURATION", JSON.stringify({
+    duration_ms: Date.now() - startedAt,
+    user_id: telegramUserId,
+    query_length: rawQuery.length,
+    result_count: results.length,
+  }));
+}
+
 async function processTelegramUpdate(update: any) {
   const startedAt=Date.now();
   try {
@@ -4257,6 +4404,10 @@ async function processTelegramUpdate(update: any) {
       business_enabled: update.business_connection?.is_enabled ?? null,
       business_user_id: update.business_connection?.user?.id != null ? String(update.business_connection.user.id) : null,
     }));
+    if (update.inline_query) {
+      await answerFlamexInlineQuery(update.inline_query);
+      return new Response("OK", { status: 200 });
+    }
     // Fast-path Business commands before unrelated inbox, notification, and moderation work.
     // An update already delivered to this webhook remains usable even if another bot deletes
     // the original message moments later. Dispatch from the captured update immediately.
@@ -4791,7 +4942,14 @@ ${connectionStatus}`;
     throw error;
   } finally {
     if (update.callback_query?.id) callbackFeedbackContexts.delete(String(update.callback_query.id));
-    console.log("telegram update processed", JSON.stringify({update_id:update.update_id??null,duration_ms:Date.now()-startedAt}));
+    const updateText = String(update.business_message?.text ?? update.message?.text ?? "");
+    const commandName = /^[./][a-zа-яё0-9]+/i.test(updateText) ? updateText.trim().slice(1).split(/\s+/)[0].replace(/@\w+$/, "").toLowerCase() : null;
+    console.log("FLAMEXBOT_PERF", JSON.stringify({
+      update_id: update.update_id ?? null,
+      update_type: Object.keys(update).find(key => key !== "update_id") ?? "unknown",
+      command: commandName,
+      duration_ms: Date.now() - startedAt,
+    }));
   }
 }
 
@@ -4816,6 +4974,8 @@ Deno.serve(async (req: Request) => {
         ok: true,
         bot_username: me.username ?? null,
         can_connect_to_business: me.can_connect_to_business === true,
+        supports_inline_queries: me.supports_inline_queries === true,
+        inline_query_placeholder: me.inline_query_placeholder ?? null,
         required_channel: "@flamexbot1",
         required_channel_bot_status: requiredChannelBotStatus,
         required_channel_check_ready: requiredChannelCheckReady,
