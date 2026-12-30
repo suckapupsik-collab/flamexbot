@@ -83,7 +83,7 @@ async function verifyInitData(initData: string) {
   const chatInstance = String(params.get("chat_instance") ?? "");
   if (!Number.isSafeInteger(user?.id) || Number(user.id) <= 0 ||
       !String(user.first_name ?? "").trim()) throw new Error("Профиль Telegram некорректен.");
-  if (!["group", "supergroup"].includes(chatType) || !/^[0-9]{1,128}$/.test(chatInstance)) {
+  if (!["group", "supergroup"].includes(chatType) || !/^-?\d{1,20}$/.test(chatInstance)) {
     throw new Error("Открой групповой стикер-пак по ссылке из нужной группы Telegram. В личном чате групповое пространство не определяется.");
   }
   return { user, chatType, chatInstance };
@@ -128,7 +128,8 @@ async function fileSha256(file: File) {
 }
 function makeStickerSetName(chatInstance: string) {
   const random = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
-  return "fxg_" + chatInstance.slice(-12) + "_" + random + "_by_" + BOT_USERNAME;
+  const numericContext = chatInstance.replace(/[^0-9]/g, "").slice(-12) || "0";
+  return "fxg_" + numericContext + "_" + random + "_by_" + BOT_USERNAME;
 }
 function makeStickerForm(method: "createNewStickerSet" | "addStickerToSet", args: {
   ownerTelegramId: string;
@@ -320,10 +321,12 @@ Deno.serve(async (req: Request) => {
         is_pack_owner: isPackOwner,
         is_editor: isEditor,
         can_add: workspace.members_can_add || isPackManager,
-        can_delete: workspace.members_can_delete || isPackManager,
+        can_delete: workspace.members_can_delete || isWorkspaceCreator || isPackOwner,
         can_manage: isWorkspaceCreator || isPackOwner,
       },
-      invite_url: "https://t.me/" + BOT_USERNAME + "?startapp=group_stickers",
+      invite_url: workspace.members_can_invite || isWorkspaceCreator || isPackOwner
+        ? "https://t.me/" + BOT_USERNAME + "?startapp=group_stickers"
+        : null,
     });
 
     if (action === "get") {
@@ -490,7 +493,9 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "delete") {
-      if (!isPackManager && !workspace.members_can_delete) return json({ error: "Удалять стикеры могут только владелец, создатель или редактор." }, 403);
+      if (!isWorkspaceCreator && !isPackOwner && !workspace.members_can_delete) {
+        return json({ error: "Удаление отключено владельцем пространства. Попроси его включить право удаления." }, 403);
+      }
       const fileUniqueId = String(body?.file_unique_id ?? "");
       const { data: fileRecord, error: fileError } = await admin.from("flamexbot_group_sticker_files")
         .select("sticker_file_id,sticker_file_unique_id,position")
