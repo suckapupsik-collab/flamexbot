@@ -547,10 +547,13 @@ Deno.serve(async (req: Request) => {
       const { data: remaining, error: remainingError } = await admin.from("flamexbot_group_sticker_files")
         .select("id,sticker_file_unique_id").eq("workspace_id", workspace.id);
       if (remainingError) throw remainingError;
-      await Promise.all((remaining ?? []).map((item: any) => {
+      const positionUpdates = await Promise.all((remaining ?? []).map(async (item: any) => {
         const position = currentPosition.get(item.sticker_file_unique_id);
-        return admin.from("flamexbot_group_sticker_files").update({ position: Number(position ?? 0) }).eq("id", item.id);
+        return await admin.from("flamexbot_group_sticker_files")
+          .update({ position: Number(position ?? 0) }).eq("id", item.id);
       }));
+      const positionError = positionUpdates.find((item: any) => item.error)?.error;
+      if (positionError) throw positionError;
       const now = new Date().toISOString();
       await admin.from("flamexbot_group_sticker_workspaces").update({
         revision: Number(workspace.revision || 0) + 1,
@@ -591,10 +594,12 @@ Deno.serve(async (req: Request) => {
       if (!sticker) return json({ error: "Стикер не найден." }, 404);
       await telegram("setStickerPositionInSet", { sticker: sticker.file_id, position });
       const refreshed = await telegram("getStickerSet", { name: workspace.sticker_set_name });
-      await Promise.all((refreshed.stickers ?? []).map((item: any, index: number) =>
-        admin.from("flamexbot_group_sticker_files").update({
+      const moveUpdates = await Promise.all((refreshed.stickers ?? []).map(async (item: any, index: number) =>
+        await admin.from("flamexbot_group_sticker_files").update({
           position: index, sticker_file_id: item.file_id, updated_at: new Date().toISOString(),
         }).eq("workspace_id", workspace.id).eq("sticker_file_unique_id", item.file_unique_id)));
+      const moveUpdateError = moveUpdates.find((item: any) => item.error)?.error;
+      if (moveUpdateError) throw moveUpdateError;
       const now = new Date().toISOString();
       await admin.from("flamexbot_group_sticker_workspaces").update({
         revision: Number(workspace.revision || 0) + 1,
