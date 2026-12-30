@@ -3294,6 +3294,12 @@ async function createStickerAttributionInvoice(chatId: number | string, telegram
   const nowIso = new Date().toISOString();
   await admin.from("flamexbot_sticker_pack_payments").update({ status: "expired" })
     .eq("sticker_pack_id", pack.id).eq("status", "pending").lte("valid_until", nowIso);
+  const { data: payerProfile, error: payerProfileError } = await admin.from("profiles")
+    .select("id,telegram_id,is_banned").eq("telegram_id", String(telegramUserId)).maybeSingle();
+  if (payerProfileError) throw payerProfileError;
+  if (!payerProfile?.id || payerProfile.telegram_id !== String(telegramUserId) || payerProfile.is_banned) {
+    throw new Error("Для оплаты нужен активный аккаунт FLAMEXBOT с привязанным Telegram.");
+  }
   let { data: payment, error: paymentError } = await admin.from("flamexbot_sticker_pack_payments")
     .select("invoice_payload,valid_until")
     .eq("sticker_pack_id", pack.id).eq("telegram_user_id", String(telegramUserId))
@@ -3301,12 +3307,6 @@ async function createStickerAttributionInvoice(chatId: number | string, telegram
     .order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (paymentError) throw paymentError;
   if (!payment) {
-    const { data: payerProfile, error: payerProfileError } = await admin.from("profiles")
-      .select("id,telegram_id,is_banned").eq("telegram_id", String(telegramUserId)).maybeSingle();
-    if (payerProfileError) throw payerProfileError;
-    if (!payerProfile?.id || payerProfile.telegram_id !== String(telegramUserId) || payerProfile.is_banned) {
-      throw new Error("Для оплаты нужен активный аккаунт FLAMEXBOT с привязанным Telegram.");
-    }
     const payload = "flamexbot_sticker_attribution:" + pack.id + ":" + crypto.randomUUID();
     const { data: inserted, error: insertError } = await admin.from("flamexbot_sticker_pack_payments").insert({
       sticker_pack_id: pack.id,
