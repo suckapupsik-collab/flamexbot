@@ -167,7 +167,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "list") {
       const { data, error } = await admin.from("flamexbot_support_chats")
-        .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,last_message_preview,last_message_at,unread_count,status")
+        .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,last_message_preview,last_message_at,unread_count,status,subject,category,priority")
         .order("last_message_at", { ascending: false }).limit(100);
       if (error) throw error;
       return response({ chats: data ?? [] });
@@ -176,7 +176,7 @@ Deno.serve(async (req: Request) => {
     const chatId = String(body?.chat_id ?? "");
     if (!/^[0-9a-f-]{36}$/i.test(chatId)) return response({ error: "Invalid chat_id" }, 400);
     const { data: chat, error: chatError } = await admin.from("flamexbot_support_chats")
-      .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,status")
+      .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,status,subject,category,priority,closed_at")
       .eq("id", chatId).maybeSingle();
     if (chatError) throw chatError;
     if (!chat) return response({ error: "Chat not found" }, 404);
