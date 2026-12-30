@@ -1826,6 +1826,13 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
 <code>.monitor</code> / <code>.stopmonitor</code> — журнал активности
 <code>.monitorlog</code> — показать журнал
 
+<b>Интерактивные сообщения</b>
+<code>.poll вопрос | да | нет</code> — нативный опрос
+<code>.checklist список | задача 1 | задача 2</code> — общий чек-лист
+<code>.location широта долгота</code> — точка на карте
+<code>.contact телефон | имя | фамилия</code> — отправить контакт
+<code>.dice 🎯</code> — анимированный кубик (🎲 🎯 🏀 ⚽ 🎳 🎰)
+
 <b>Медиа</b>
 <code>.sticker</code> — стикер из фото
 <code>.stories</code> — история 3×3
@@ -2331,7 +2338,8 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
     const phone = parts[0] || "";
     const firstName = parts[1] || "";
     const lastName = parts[2] || "";
-    if (!/^\\+?[0-9][0-9\\s()\\-]{5,19}$/.test(phone) || firstName.length < 1 || firstName.length > 64 ||
+    const normalizedPhone = phone.replace(/[\s()\-]/g, "");
+    if (!/^\+?[0-9]{7,20}$/.test(normalizedPhone) || firstName.length < 1 || firstName.length > 64 ||
         lastName.length > 64 || parts.length > 3) {
       await reply("Формат: .contact +79991234567 | Имя | Фамилия. Имя обязательно; телефон и имя проверь перед отправкой.");
       return true;
@@ -2340,7 +2348,7 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
       await telegram("sendContact", {
         business_connection_id: businessConnectionId,
         chat_id: message.chat.id,
-        phone_number: phone.replace(/[\\s()\\-]/g, ""),
+        phone_number: normalizedPhone,
         first_name: firstName,
         ...(lastName ? { last_name: lastName } : {}),
       });
