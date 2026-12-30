@@ -22,7 +22,7 @@ test("quote content is XML-escaped", () => {
 });
 
 test("long text wraps without losing words unless the sticker's fixed canvas is exceeded", () => {
-  const text = "слово ".repeat(110);
+  const text = "слово ".repeat(400);
   const lines = wrapFlamexQuoteText(text, 40);
   assert.ok(lines.length > 1);
   assert.equal(lines.join(" ").replace(/\s+/g, " ").trim(), text.trim());
