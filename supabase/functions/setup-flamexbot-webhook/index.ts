@@ -51,13 +51,26 @@ Deno.serve(async (req: Request) => {
       throw new Error("Could not read the Telegram webhook secret from Vault");
     }
 
+    const settingsResponse = await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/setMySettings", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        supports_inline_queries: true,
+        inline_query_placeholder: "Стикеры, групповые паки и быстрые действия",
+      }),
+    });
+    const settingsResult = await settingsResponse.json();
+    if (!settingsResponse.ok || !settingsResult.ok) {
+      throw new Error(settingsResult.description ?? "Could not enable Telegram inline mode");
+    }
+
     const telegramResponse = await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/setWebhook", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         url: WEBHOOK_URL,
         secret_token: webhookSecret,
-        allowed_updates: ["message", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
+        allowed_updates: ["message", "inline_query", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
         drop_pending_updates: false,
       }),
     });
@@ -69,7 +82,8 @@ Deno.serve(async (req: Request) => {
     return response({
       ok: true,
       configured: true,
-      allowed_updates: ["message", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
+      inline_mode_enabled: true,
+      allowed_updates: ["message", "inline_query", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
     });
   } catch (error) {
     console.error("setup-flamexbot-webhook:", error?.message ?? error);
