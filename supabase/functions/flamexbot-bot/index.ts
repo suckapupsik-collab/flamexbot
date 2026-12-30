@@ -3364,6 +3364,9 @@ async function handleStickerPacksCallback(query: any) {
       if (!Number.isInteger(index) || index < 0 || index >= stickers.length) throw new Error("Стикер больше не найден. Обнови список.");
       if (stickers.length <= 1) throw new Error("В наборе должен остаться хотя бы один стикер.");
       await telegram("deleteStickerFromSet", { sticker: stickers[index].file_id });
+      const { error: metadataDeleteError } = await admin.from("flamexbot_sticker_metadata")
+        .delete().eq("sticker_pack_id", pack.id).eq("sticker_file_unique_id", stickers[index].file_unique_id);
+      if (metadataDeleteError) console.warn("Telegram menu sticker metadata cleanup failed:", metadataDeleteError.message);
       await sendRichTelegramMessage(chatId, "Стикер удалён из набора Telegram.", "HTML", {
         inline_keyboard: [[{ text: "Открыть меню набора", callback_data: "fx:stickerpacks:open:" + pack.id }]],
       });
@@ -3514,6 +3517,25 @@ async function handleStickerPackPendingMessage(message: any) {
     } else {
       await sendRichTelegramMessage(message.chat.id, "Пришли фотографию или стикер, а не текст.", "HTML");
       return true;
+    }
+    try {
+      const updatedSet = await telegram("getStickerSet", { name: pack.sticker_set_name });
+      const lastSticker = updatedSet?.stickers?.[updatedSet.stickers.length - 1];
+      if (lastSticker?.file_unique_id) {
+        const { error: metadataSaveError } = await admin.from("flamexbot_sticker_metadata").upsert({
+          sticker_pack_id: pack.id,
+          telegram_user_id: telegramUserId,
+          sticker_file_unique_id: lastSticker.file_unique_id,
+          sticker_file_id: lastSticker.file_id,
+          emoji_list: lastSticker.emoji ? [lastSticker.emoji] : ["✨"],
+          keywords: [],
+          position: (updatedSet.stickers.length || 1) - 1,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "sticker_pack_id,sticker_file_unique_id" });
+        if (metadataSaveError) console.warn("Telegram added sticker metadata save failed:", metadataSaveError.message);
+      }
+    } catch (metadataSyncError) {
+      console.warn("Telegram added sticker metadata sync skipped:", (metadataSyncError as any)?.message ?? metadataSyncError);
     }
     await admin.from("flamexbot_sticker_menu_sessions").delete().eq("telegram_user_id", telegramUserId);
     await admin.from("flamexbot_sticker_packs").update({
