@@ -1,5 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { render as renderSvgToPng } from "jsr:@nick/resvg@0.1.0-rc.1";
+import { buildFlamexQuoteSvg } from "./quote-render.js";
 import { buildFlamexStickerSetTitle, convertFlamexFont, getAudioCommandSource, getFlamexStickerSetName, getStoryTileBounds, isBusinessCommandText } from "./media-command-logic.js";
 
 const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
@@ -513,15 +515,49 @@ async function sendBusinessReply(
 ) {
   return sendRichTelegramMessage(chatId, body, parseMode, replyMarkup, connectionId);
 }
+function mergeFlamexAllowedUpdates(existing: unknown) {
+  const required = ["message", "inline_query", "guest_message", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"];
+  const previous = Array.isArray(existing) ? existing.filter((value): value is string => typeof value === "string") : [];
+  return [...new Set([...previous, ...required])];
+}
+
+async function ensureFlamexBotFeaturesEnabled(currentMe?: any) {
+  const me = currentMe ?? await telegram("getMe", {});
+  if (me?.supports_inline_queries !== true || me?.supports_guest_queries !== true) {
+    await telegram("setMySettings", {
+      supports_inline_queries: true,
+      supports_guest_queries: true,
+      inline_query_placeholder: "Стикеры, цитаты и быстрые действия",
+    });
+  }
+  const verified = await telegram("getMe", {});
+  if (verified?.supports_inline_queries !== true || verified?.supports_guest_queries !== true) {
+    throw new Error("Telegram did not confirm both Inline Mode and Guest Mode in getMe");
+  }
+  return verified;
+}
+
 async function enableBusinessUpdates() {
+  const [webhook, me] = await Promise.all([
+    telegram("getWebhookInfo", {}),
+    telegram("getMe", {}),
+  ]);
+  await ensureFlamexBotFeaturesEnabled(me);
+  const allowedUpdates = mergeFlamexAllowedUpdates(webhook?.allowed_updates);
   const webhookSecret = await getTelegramWebhookSecret();
   await telegram("setWebhook", {
-    url: WEBHOOK_URL, secret_token: webhookSecret,
-    allowed_updates: ["message", "inline_query", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
+    url: WEBHOOK_URL,
+    secret_token: webhookSecret,
+    allowed_updates: allowedUpdates,
     drop_pending_updates: false,
   });
   await retireLegacyTelegramWebhookSecret();
   console.info("FLAMEXBOT_TELEGRAM_WEBHOOK_SECRET_ROTATED_FROM_VAULT");
+  console.info("FLAMEXBOT_GUEST_AND_INLINE_MODE_ENABLED", JSON.stringify({
+    supports_guest_queries: true,
+    supports_inline_queries: true,
+    allowed_updates: allowedUpdates,
+  }));
 }
 let telegramGlobalSetupPromise: Promise<void> | null = null;
 const telegramChatMenuSetup = new Map<string, Promise<void>>();
@@ -4266,6 +4302,413 @@ async function sendRequiredSubscriptionPrompt(chatId: number | string, technical
   await sendRichTelegramMessage(chatId, title + "\n\n1. Подпишись на канал.\n2. Нажми «Я подписался — проверить».\n3. После проверки откроется FLAMEXBOT.", "HTML", requiredSubscriptionMarkup());
 }
 
+
+
+function buildFlamexGuestArticle(id: string, title: string, message: string, description = "") {
+  return {
+    type: "article",
+    id: String(id).slice(0, 64),
+    title,
+    description,
+    input_message_content: {
+      message_text: message,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+    },
+  };
+}
+
+async function answerFlamexGuestQuery(message: any, result: Record<string, unknown>) {
+  const guestQueryId = String(message?.guest_query_id ?? "");
+  if (!guestQueryId) throw new Error("Telegram guest message did not include guest_query_id");
+  return telegram("answerGuestQuery", {
+    guest_query_id: guestQueryId,
+    result,
+  });
+}
+
+function flamexQuoteMediaLabel(message: any) {
+  if (Array.isArray(message?.photo) && message.photo.length) return "PHOTO";
+  if (message?.video) return "VIDEO";
+  if (message?.animation) return "GIF";
+  if (message?.sticker) return "STICKER";
+  if (message?.voice) return "VOICE";
+  if (message?.audio) return "AUDIO";
+  if (message?.video_note) return "VIDEO NOTE";
+  if (message?.document) return "DOCUMENT";
+  if (message?.contact) return "CONTACT";
+  if (message?.location || message?.venue) return "LOCATION";
+  if (message?.poll) return "POLL";
+  return "";
+}
+
+function flamexQuoteAuthor(message: any) {
+  const senderChat = message?.sender_chat;
+  if (senderChat?.title) return String(senderChat.title).slice(0, 42);
+  const from = message?.from ?? {};
+  const name = [from.first_name, from.last_name].filter(Boolean).join(" ").trim();
+  return String(name || from.username || "Пользователь").slice(0, 42);
+}
+
+function flamexQuoteDate(unixSeconds: unknown) {
+  const value = Number(unixSeconds);
+  if (!Number.isFinite(value) || value <= 0) return "";
+  try {
+    return new Intl.DateTimeFormat("ru-RU", {
+      timeZone: "Europe/Amsterdam",
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(value * 1000));
+  } catch {
+    return "";
+  }
+}
+
+function isMissingTelegramStickerSet(error: unknown) {
+  const code = Number((error as any)?.telegramErrorCode ?? 0);
+  const message = String((error as any)?.message ?? error ?? "").toLowerCase();
+  return code === 400 && /(sticker.?set.*(not found|invalid)|stickerset_invalid|there is no sticker set)/i.test(message);
+}
+
+async function telegramMultipartRequest(method: string, form: FormData) {
+  const response = await fetch(API + "/" + method, {
+    method: "POST",
+    body: form,
+    signal: AbortSignal.timeout(18_000),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result?.ok) {
+    const error = new Error(String(result?.description ?? ("Telegram " + method + " failed")));
+    Object.assign(error, {
+      telegramErrorCode: Number(result?.error_code ?? response.status),
+      retryAfterSeconds: Number(result?.parameters?.retry_after ?? 0),
+      telegramMethod: method,
+    });
+    throw error;
+  }
+  return result.result;
+}
+
+function flamexQuoteStickerUploadForm(method: "createNewStickerSet" | "addStickerToSet", args: {
+  telegramUserId: string;
+  stickerSetName: string;
+  png: Uint8Array;
+  title?: string;
+}) {
+  const form = new FormData();
+  const file = new File([args.png], "flamex-quote.png", { type: "image/png" });
+  form.set("user_id", args.telegramUserId);
+  form.set("name", args.stickerSetName);
+  form.set("sticker_file", file, "flamex-quote.png");
+  const inputSticker = {
+    sticker: "attach://sticker_file",
+    format: "static",
+    emoji_list: ["💬"],
+  };
+  if (method === "createNewStickerSet") {
+    form.set("title", String(args.title ?? "FLAMEX Quotes | by @Flamexgame"));
+    form.set("stickers", JSON.stringify([inputSticker]));
+  } else {
+    form.set("sticker", JSON.stringify(inputSticker));
+  }
+  return form;
+}
+
+async function getOrCreateFlamexQuoteSticker(message: any, telegramUserId: string, updateId: number) {
+  if (!admin) throw new Error("Quote storage is unavailable");
+  const source = message.reply_to_message;
+  const rawText = String(source?.text ?? source?.caption ?? "");
+  const mediaLabel = flamexQuoteMediaLabel(source);
+  const author = flamexQuoteAuthor(source);
+  const username = String(source?.from?.username ?? "");
+  const timestamp = flamexQuoteDate(source?.date);
+  const pngStartedAt = Date.now();
+  const svg = buildFlamexQuoteSvg({
+    text: rawText,
+    author,
+    username,
+    timestamp,
+    mediaLabel,
+    paletteIndex: Number(source?.from?.id ?? source?.sender_chat?.id ?? 0) % 6,
+  });
+  const png = renderSvgToPng(svg);
+  if (!(png instanceof Uint8Array) || png.byteLength < 100 || png.byteLength > 512 * 1024) {
+    throw new Error("Generated quote sticker is not a valid Telegram static sticker (PNG must be ≤512 KB)");
+  }
+  console.log("FLAMEX_QUOTE_RENDER", JSON.stringify({
+    duration_ms: Date.now() - pngStartedAt,
+    byte_length: png.byteLength,
+    text_length: rawText.length,
+    media: Boolean(mediaLabel),
+  }));
+
+  const ownerName = String(message?.from?.first_name ?? message?.from?.username ?? "Flame user").slice(0, 64);
+  const ownerUsername = message?.from?.username ? String(message.from.username).slice(0, 64) : null;
+  const title = "FLAMEX Quotes | by @Flamexgame";
+  const monthSuffix = new Date().toISOString().slice(0, 7).replace("-", "");
+  const namePrefix = "flamex_quotes_" + telegramUserId;
+  const candidateNames = [
+    namePrefix + "_by_flamexgame",
+    namePrefix + "_" + monthSuffix + "_by_flamexgame",
+    namePrefix + "_" + monthSuffix + "_02_by_flamexgame",
+    namePrefix + "_" + monthSuffix + "_03_by_flamexgame",
+  ];
+
+  let chosenSetName = "";
+  let shouldCreate = false;
+  for (const candidate of candidateNames) {
+    try {
+      const currentSet = await telegram("getStickerSet", { name: candidate });
+      if ((currentSet?.stickers ?? []).length < 120) {
+        chosenSetName = candidate;
+        break;
+      }
+    } catch (error) {
+      if (!isMissingTelegramStickerSet(error)) throw error;
+      chosenSetName = candidate;
+      shouldCreate = true;
+      break;
+    }
+  }
+  if (!chosenSetName) {
+    throw new Error("All available FLAMEX Quotes sticker packs for this account are full (120 stickers each)");
+  }
+
+  let createdSet = false;
+  if (shouldCreate) {
+    await telegramMultipartRequest("createNewStickerSet", flamexQuoteStickerUploadForm("createNewStickerSet", {
+      telegramUserId,
+      stickerSetName: chosenSetName,
+      png,
+      title,
+    }));
+    createdSet = true;
+  } else {
+    await telegramMultipartRequest("addStickerToSet", flamexQuoteStickerUploadForm("addStickerToSet", {
+      telegramUserId,
+      stickerSetName: chosenSetName,
+      png,
+    }));
+  }
+
+  const updatedSet = await telegram("getStickerSet", { name: chosenSetName });
+  const stickers = Array.isArray(updatedSet?.stickers) ? updatedSet.stickers : [];
+  const sticker = stickers[stickers.length - 1];
+  if (!sticker?.file_id || !sticker?.file_unique_id) {
+    throw new Error("Telegram added the quote, but did not return its sticker identifiers");
+  }
+
+  let { data: registry, error: registryError } = await admin.from("flamexbot_sticker_packs")
+    .select("id")
+    .eq("sticker_set_name", chosenSetName)
+    .maybeSingle();
+  if (registryError) throw registryError;
+  if (!registry) {
+    const now = new Date().toISOString();
+    const insertResult = await admin.from("flamexbot_sticker_packs").insert({
+      telegram_user_id: telegramUserId,
+      owner_username: ownerUsername,
+      owner_display_name: ownerName,
+      sticker_set_name: chosenSetName,
+      expected_title: title,
+      is_active: true,
+      remove_bot_attribution: false,
+      last_checked_at: now,
+      last_error: null,
+      updated_at: now,
+    }).select("id").single();
+    if (insertResult.error) throw insertResult.error;
+    registry = insertResult.data;
+  }
+
+  const { error: metadataError } = await admin.from("flamexbot_sticker_metadata").upsert({
+    sticker_pack_id: registry.id,
+    telegram_user_id: telegramUserId,
+    sticker_file_unique_id: sticker.file_unique_id,
+    sticker_file_id: sticker.file_id,
+    emoji_list: ["💬"],
+    keywords: ["quote", "flamex", "цитата"],
+    position: stickers.length - 1,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "sticker_pack_id,sticker_file_unique_id" });
+  if (metadataError) console.warn("FLAMEX_QUOTE_METADATA_SAVE_FAILED", metadataError.message);
+
+  const { error: registryUpdateError } = await admin.from("flamexbot_sticker_packs")
+    .update({
+      owner_username: ownerUsername,
+      owner_display_name: ownerName,
+      last_checked_at: new Date().toISOString(),
+      last_error: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("sticker_set_name", chosenSetName);
+  if (registryUpdateError) console.warn("FLAMEX_QUOTE_PACK_REFRESH_FAILED", registryUpdateError.message);
+
+  return {
+    stickerFileId: String(sticker.file_id),
+    stickerUniqueId: String(sticker.file_unique_id),
+    stickerSetName: chosenSetName,
+    stickerCount: stickers.length,
+    createdSet,
+  };
+}
+
+async function handleFlamexGuestQuote(message: any, updateId: number) {
+  const guestQueryId = String(message?.guest_query_id ?? "");
+  if (!guestQueryId) {
+    console.warn("FLAMEX_GUEST_MESSAGE_WITHOUT_QUERY_ID", JSON.stringify({ update_id: updateId }));
+    return;
+  }
+
+  const source = message?.reply_to_message;
+  if (!source) {
+    await answerFlamexGuestQuery(message, buildFlamexGuestArticle(
+      "flamex_guest_help",
+      "Как создать цитату",
+      "<b>Ответь на сообщение, которое нужно процитировать, и отправь только @Flamexgame.</b>\n\nFLAMEXBOT создаст стикер и опубликует его прямо в этом чате. Добавлять бота в группу не нужно.",
+      "Ответ на сообщение + @Flamexgame"
+    ));
+    return;
+  }
+
+  if (message?.chat?.has_protected_content === true || source?.has_protected_content === true) {
+    await answerFlamexGuestQuery(message, buildFlamexGuestArticle(
+      "flamex_guest_protected",
+      "Цитата недоступна",
+      "Telegram не передал это сообщение для гостевого ответа. Защищённое содержимое нельзя преобразовать в цитату.",
+      "Ограничение защиты содержимого Telegram"
+    ));
+    return;
+  }
+
+  const requesterId = String(message?.from?.id ?? "");
+  if (!/^\d{5,20}$/.test(requesterId) || message?.from?.is_bot === true) {
+    await answerFlamexGuestQuery(message, buildFlamexGuestArticle(
+      "flamex_guest_sender",
+      "Не удалось определить автора запроса",
+      "Отправь @Flamexgame от личного Telegram-аккаунта в ответ на нужное сообщение. Сообщения от имени анонимного чата не могут владеть личным стикер-паком.",
+      "Нужен обычный Telegram-пользователь"
+    ));
+    return;
+  }
+
+  const sourceText = String(source?.text ?? source?.caption ?? "");
+  const sourceMedia = flamexQuoteMediaLabel(source);
+  if (!sourceText.trim() && !sourceMedia) {
+    await answerFlamexGuestQuery(message, buildFlamexGuestArticle(
+      "flamex_guest_unsupported",
+      "Этот тип сообщения пока не поддерживается",
+      "Попробуй ответить на текстовое сообщение, фото, видео, GIF, стикер или файл. Если Telegram не передал содержимое, FLAMEXBOT не сможет восстановить его из истории чата.",
+      "Доступен только контекст, переданный Telegram"
+    ));
+    return;
+  }
+
+  if (!admin) throw new Error("Quote database connection is unavailable");
+  const now = new Date().toISOString();
+  const { error: requestInsertError } = await admin.from("flamexbot_quote_requests").upsert({
+    guest_query_id: guestQueryId,
+    update_id: Number.isSafeInteger(updateId) ? updateId : null,
+    telegram_user_id: requesterId,
+    source_chat_id: message?.chat?.id != null ? String(message.chat.id) : null,
+    source_message_id: Number.isSafeInteger(Number(source?.message_id)) ? Number(source.message_id) : null,
+    status: "processing",
+    updated_at: now,
+  }, { onConflict: "guest_query_id", ignoreDuplicates: true });
+  if (requestInsertError) throw requestInsertError;
+
+  const { data: priorRequest, error: priorRequestError } = await admin.from("flamexbot_quote_requests")
+    .select("status,sticker_set_name,sticker_file_id")
+    .eq("guest_query_id", guestQueryId)
+    .maybeSingle();
+  if (priorRequestError) throw priorRequestError;
+  if (priorRequest?.status === "published" && priorRequest?.sticker_file_id) {
+    await answerFlamexGuestQuery(message, {
+      type: "sticker",
+      id: ("quote_" + String(updateId || guestQueryId)).slice(0, 64),
+      sticker_file_id: String(priorRequest.sticker_file_id),
+    });
+    return;
+  }
+
+  const lockToken = crypto.randomUUID();
+  const { data: lockAcquired, error: lockError } = await admin.rpc("try_acquire_flamexbot_quote_pack_lock", {
+    p_telegram_user_id: requesterId,
+    p_lock_token: lockToken,
+    p_ttl_seconds: 45,
+  });
+  if (lockError) throw lockError;
+  if (lockAcquired !== true) {
+    await admin.from("flamexbot_quote_requests")
+      .update({ status: "error", error_code: "quote_pack_busy", updated_at: new Date().toISOString() })
+      .eq("guest_query_id", guestQueryId);
+    await answerFlamexGuestQuery(message, buildFlamexGuestArticle(
+      "flamex_quote_busy",
+      "Уже создаётся другая цитата",
+      "Для этого аккаунта уже обрабатывается другой стикер. Подожди несколько секунд и повтори упоминание @Flamexgame в ответе на сообщение.",
+      "Защита от одновременного изменения одного стикер-пака"
+    ));
+    return;
+  }
+
+  try {
+    const quote = await getOrCreateFlamexQuoteSticker(message, requesterId, updateId);
+    const completedAt = new Date().toISOString();
+    const { error: requestUpdateError } = await admin.from("flamexbot_quote_requests")
+      .update({
+        status: "published",
+        sticker_set_name: quote.stickerSetName,
+        sticker_file_id: quote.stickerFileId,
+        error_code: null,
+        updated_at: completedAt,
+        completed_at: completedAt,
+      })
+      .eq("guest_query_id", guestQueryId);
+    if (requestUpdateError) throw requestUpdateError;
+
+    await answerFlamexGuestQuery(message, {
+      type: "sticker",
+      id: ("quote_" + String(updateId || guestQueryId)).slice(0, 64),
+      sticker_file_id: quote.stickerFileId,
+    });
+    console.log("FLAMEX_GUEST_QUOTE_PUBLISHED", JSON.stringify({
+      update_id: updateId,
+      requester_id: requesterId,
+      sticker_set_name: quote.stickerSetName,
+      sticker_count: quote.stickerCount,
+      created_set: quote.createdSet,
+    }));
+  } catch (error) {
+    const reason = String((error as any)?.message ?? error ?? "unknown quote error").slice(0, 200);
+    await admin.from("flamexbot_quote_requests")
+      .update({
+        status: "error",
+        error_code: reason,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("guest_query_id", guestQueryId);
+    console.error("FLAMEX_GUEST_QUOTE_FAILED", JSON.stringify({
+      update_id: updateId,
+      requester_id: requesterId,
+      error: reason,
+    }));
+    await answerFlamexGuestQuery(message, buildFlamexGuestArticle(
+      "flamex_quote_failed",
+      "Не удалось создать цитату",
+      "FLAMEXBOT не смог завершить создание стикера. Проверь, что Telegram разрешает эту операцию, и повтори попытку. Текст сообщения не сохраняется в архиве.",
+      "Ошибка генерации или сохранения стикера"
+    ));
+  } finally {
+    const { error: releaseError } = await admin.rpc("release_flamexbot_quote_pack_lock", {
+      p_telegram_user_id: requesterId,
+      p_lock_token: lockToken,
+    });
+    if (releaseError) console.warn("FLAMEX_QUOTE_LOCK_RELEASE_FAILED", releaseError.message);
+  }
+}
+
 function buildFlamexInlineArticle(
   id: string,
   title: string,
@@ -4434,6 +4877,10 @@ async function processTelegramUpdate(update: any) {
       business_enabled: update.business_connection?.is_enabled ?? null,
       business_user_id: update.business_connection?.user?.id != null ? String(update.business_connection.user.id) : null,
     }));
+    if (update.guest_message) {
+      await handleFlamexGuestQuote(update.guest_message, Number(update.update_id ?? 0));
+      return new Response("OK", { status: 200 });
+    }
     if (update.inline_query) {
       await answerFlamexInlineQuery(update.inline_query);
       return new Response("OK", { status: 200 });
@@ -5100,7 +5547,9 @@ Deno.serve(async (req: Request) => {
         bot_username: me.username ?? null,
         can_connect_to_business: me.can_connect_to_business === true,
         supports_inline_queries: me.supports_inline_queries === true,
+        supports_guest_queries: me.supports_guest_queries === true,
         inline_query_placeholder: me.inline_query_placeholder ?? null,
+        guest_message_allowed: Array.isArray(webhook.allowed_updates) && webhook.allowed_updates.includes("guest_message"),
         required_channel: "@flamexbot1",
         required_channel_bot_status: requiredChannelBotStatus,
         required_channel_check_ready: requiredChannelCheckReady,
@@ -5141,23 +5590,25 @@ Deno.serve(async (req: Request) => {
         telegram("getWebhookInfo", {}),
         telegram("getMe", {}),
       ]);
-      if (currentMe?.supports_inline_queries !== true) {
-        await telegram("setMySettings", {
-          supports_inline_queries: true,
-          inline_query_placeholder: "Стикеры, групповые паки и быстрые действия",
-        });
-        console.info("FLAMEXBOT_INLINE_MODE_ENABLED");
-      }
+      const verifiedMe = await ensureFlamexBotFeaturesEnabled(currentMe);
+      const allowedUpdates = mergeFlamexAllowedUpdates(currentWebhook?.allowed_updates);
+      const guestUpdateConfigured = Array.isArray(currentWebhook?.allowed_updates) &&
+        currentWebhook.allowed_updates.includes("guest_message");
       const inlineUpdateConfigured = Array.isArray(currentWebhook?.allowed_updates) &&
         currentWebhook.allowed_updates.includes("inline_query");
-      if (String(currentWebhook?.url ?? "") !== WEBHOOK_URL || !inlineUpdateConfigured) {
+      if (String(currentWebhook?.url ?? "") !== WEBHOOK_URL || !inlineUpdateConfigured || !guestUpdateConfigured) {
         const webhookSecret = await getTelegramWebhookSecret();
         await telegram("setWebhook", {
           url: WEBHOOK_URL,
           secret_token: webhookSecret,
-          allowed_updates: ["message", "inline_query", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
+          allowed_updates: allowedUpdates,
           drop_pending_updates: false,
         });
+        console.info("FLAMEXBOT_WEBHOOK_GUEST_MODE_SYNCED", JSON.stringify({
+          supports_guest_queries: verifiedMe.supports_guest_queries === true,
+          supports_inline_queries: verifiedMe.supports_inline_queries === true,
+          guest_message_allowed: allowedUpdates.includes("guest_message"),
+        }));
         console.warn("FLAMEXBOT_TELEGRAM_WEBHOOK_REPAIRED", JSON.stringify({
           previous_url_set: Boolean(currentWebhook?.url),
           pending_update_count: Number(currentWebhook?.pending_update_count ?? 0),
