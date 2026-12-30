@@ -572,11 +572,7 @@ function refreshMissingBusinessAvatars(host) {
       if(active&&head)head.innerHTML=avatar(active.photo_url,[active.first_name,active.last_name].filter(Boolean).join(' ')||active.username,'chat-avatar')+head.querySelector('div')?.outerHTML;
       if(state.activeBusinessChat)scheduleBusinessMessagesRefresh(state.activeBusinessChat,120);
     }
-    const moreDue=state.businessChats.some(chat=>{
-      const refreshed=chat.avatar_refreshed_at?Date.parse(chat.avatar_refreshed_at):0;
-      return !state.avatarRefreshAttempted.has(chat.id)&&(!refreshed||now-refreshed>=60*60*1000);
-    });
-    if(host.isConnected&&moreDue)setTimeout(()=>refreshMissingBusinessAvatars(host),1200);
+    // Next batch runs on the existing 12-second chat-list refresh; keep Telegram/DB load bounded.
   }).catch(error=>console.warn('Business avatar refresh skipped:',error?.message||error));
 }
 
