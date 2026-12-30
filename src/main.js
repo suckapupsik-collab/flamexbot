@@ -2532,6 +2532,237 @@ async function renderProfile(host) {
 }
 
 
+async function renderUsernameFinder(host) {
+  let mtproto = { configured: false, status: 'not_configured', reason: 'Для проверки Telegram username нужен отдельный MTProto worker с разрешённой пользовательской сессией.' };
+  let candidates = [];
+  let favorites = [];
+  let watches = [];
+  let generatedTotal = 0;
+  let sortMode = 'quality';
+
+  host.innerHTML = '<div class="username-loading"><div class="loader-mark"><span>⌕</span></div><b>Открываем Username Finder…</b></div>';
+  const [statusResult, favoritesResult, watchesResult] = await Promise.all([
+    supabase.functions.invoke('flamexbot-username-finder', { body: { action: 'status' } }),
+    supabase.functions.invoke('flamexbot-username-finder', { body: { action: 'favorites' } }),
+    supabase.functions.invoke('flamexbot-username-finder', { body: { action: 'watches' } }),
+  ]);
+  if (statusResult.data?.mtproto) mtproto = statusResult.data.mtproto;
+  favorites = favoritesResult.data?.favorites || [];
+  watches = watchesResult.data?.watches || [];
+  const favoriteNames = new Set(favorites.map(item => item.username));
+
+  const statusLabel = status => ({
+    free: ['СВОБОДЕН','is-free'],
+    occupied: ['ЗАНЯТ','is-occupied'],
+    fragment: ['FRAGMENT','is-fragment'],
+    unavailable: ['НЕДОСТУПЕН','is-unavailable'],
+    invalid: ['НЕКОРРЕКТНЫЙ','is-invalid'],
+    error: ['НЕ УДАЛОСЬ ПРОВЕРИТЬ','is-error'],
+    unknown: ['НЕ ПРОВЕРЕНО','is-unknown'],
+    pending_setup: ['ОЖИДАЕТ НАСТРОЙКИ','is-unknown'],
+  }[status] || ['НЕ ПРОВЕРЕНО','is-unknown']);
+
+  const renderCandidate = item => {
+    const [label, className] = statusLabel(item.status || 'unknown');
+    const favorite = favoriteNames.has(item.username);
+    const watched = watches.some(entry => entry.username === item.username);
+    return `<article class="username-result-card" data-username-card="${esc(item.username)}">
+      <div class="username-result-top">
+        <div class="username-name-wrap">
+          <code>@${esc(item.username)}</code>
+          <span class="username-status ${className}">${label}</span>
+        </div>
+        <span class="username-score">${Number(item.quality_score)||0}<small> / 100</small></span>
+      </div>
+      <div class="username-meta">
+        <span>${Number(item.length)||item.username.length} символов</span>
+        <span>${esc(item.category||'Кандидат')}</span>
+        <span>${item.last_checked_at?'Проверен '+esc(formatMskDateTime(item.last_checked_at)):'Проверки ещё не было'}</span>
+      </div>
+      <div class="username-result-actions">
+        <button type="button" class="outline small" data-username-copy="${esc(item.username)}">Копировать</button>
+        <button type="button" class="outline small" data-username-favorite="${esc(item.username)}" data-score="${Number(item.quality_score)||0}" data-category="${esc(item.category||'Кандидат')}">${favorite?'В избранном':'В избранное'}</button>
+        <button type="button" class="outline small" data-username-check="${esc(item.username)}">Проверить</button>
+        <button type="button" class="outline small" data-username-watch="${esc(item.username)}">${watched?'В списке':'Сохранить для отслеживания'}</button>
+        <a class="username-open-link" href="https://t.me/${encodeURIComponent(item.username)}" target="_blank" rel="noopener noreferrer">Открыть в Telegram ↗</a>
+        ${item.status==='fragment'?'<a class="username-open-link" href="https://fragment.com/username/'+encodeURIComponent(item.username)+'" target="_blank" rel="noopener noreferrer">Fragment ↗</a>':''}
+      </div>
+    </article>`;
+  };
+
+  const sortedCandidates = () => [...candidates].sort((a,b) => sortMode === 'length'
+    ? a.length - b.length || b.quality_score - a.quality_score
+    : b.quality_score - a.quality_score || a.length - b.length);
+
+  const updateStats = () => {
+    const checked = candidates.filter(item => item.status && item.status !== 'unknown').length;
+    const free = candidates.filter(item => item.status === 'free').length;
+    const generated = host.querySelector('#username-generated-count');
+    const checkedEl = host.querySelector('#username-checked-count');
+    const freeEl = host.querySelector('#username-free-count');
+    if (generated) generated.textContent = String(generatedTotal);
+    if (checkedEl) checkedEl.textContent = String(checked);
+    if (freeEl) freeEl.textContent = String(free);
+  };
+
+  const renderResults = () => {
+    const list=host.querySelector('#username-results-list');
+    if(list)list.innerHTML=sortedCandidates().map(renderCandidate).join('') || '<div class="empty-state">Нажми «Подобрать юзернеймы» — генератор начнёт с нуля, без исходного ника.</div>';
+    updateStats();
+  };
+
+  const renderSaved = () => {
+    const favList=host.querySelector('#username-favorites-list');
+    const watchList=host.querySelector('#username-watches-list');
+    const favCount=host.querySelector('#username-favorites-count');
+    const watchCount=host.querySelector('#username-watches-count');
+    if(favCount)favCount.textContent=String(favorites.length);
+    if(watchCount)watchCount.textContent=watches.length+'/10';
+    if(favList)favList.innerHTML=favorites.map(item=>'<div class="username-saved-row"><code>@'+esc(item.username)+'</code><button type="button" data-username-favorite-remove="'+esc(item.username)+'">Убрать</button></div>').join('')||'<small class="muted">Сохраняй понравившиеся варианты.</small>';
+    if(watchList)watchList.innerHTML=watches.map(item=>'<div class="username-saved-row"><div><code>@'+esc(item.username)+'</code><small>Ожидает подключения MTProto</small></div><button type="button" data-username-watch-remove="'+esc(item.username)+'">Убрать</button></div>').join('')||'<small class="muted">Здесь будут сохранённые имена для будущего мониторинга.</small>';
+  };
+
+  host.innerHTML = `
+    <section class="username-finder-heading">
+      <div class="username-finder-copy">
+        <div class="eyebrow">FLAMEXBOT · DISCOVERY</div>
+        <h1>Поиск юзернеймов</h1>
+        <p>Автономно подбирай редкие и запоминающиеся варианты. Исходный username вводить не нужно.</p>
+        <div class="username-finder-status ${mtproto.configured?'is-ready':'is-blocked'}"><span></span><b>${mtproto.configured?'Проверка MTProto подключена':'Проверка доступности не подключена'}</b></div>
+      </div>
+      <div class="username-finder-illustration">${featureIllustration('username-finder','Иллюстрация поиска юзернеймов','username-hero-art')}</div>
+    </section>
+    ${!mtproto.configured?'<section class="username-mtproto-notice"><b>Почему сейчас нельзя показать свободные имена</b><p>'+esc(mtproto.reason||'Для account.checkUsername нужна авторизованная MTProto-сессия пользовательского аккаунта. Bot API не поддерживает такую проверку.')+'</p><small>Нужен отдельный постоянный worker на учётной записи, принадлежащей владельцу проекта. Сессия должна быть явно разрешена владельцем, храниться зашифрованно и никогда не попадать в браузер или GitHub.</small></section>':''}
+    <section class="username-finder-controls">
+      <div class="username-filter-grid">
+        <label>Минимум символов<input id="username-min-length" type="number" min="5" max="32" value="5"></label>
+        <label>Максимум символов<input id="username-max-length" type="number" min="5" max="32" value="16"></label>
+        <label>Стиль<select id="username-style"><option value="all">Все варианты</option><option value="short">Короткие</option><option value="rare">Редкие</option><option value="readable">Читаемые</option></select></label>
+        <label class="username-filter-check"><input id="username-allow-digits" type="checkbox"> Разрешить цифры</label>
+        <label class="username-filter-check"><input id="username-allow-underscore" type="checkbox"> Разрешить подчёркивания</label>
+        <label>Сортировка<select id="username-sort"><option value="quality">По оценке</option><option value="length">По длине</option></select></label>
+      </div>
+      <div class="username-finder-actions">
+        <button type="button" class="primary" id="username-generate">${mtproto.configured?'Найти свободные юзернеймы':'Подобрать юзернеймы'}</button>
+        <button type="button" class="outline" id="username-generate-more" disabled>Ещё варианты</button>
+      </div>
+    </section>
+    <section class="username-stats-grid">
+      <div><small>СГЕНЕРИРОВАНО</small><b id="username-generated-count">0</b></div>
+      <div><small>ПРОВЕРЕНО</small><b id="username-checked-count">0</b></div>
+      <div><small>ПОДТВЕРЖДЕНО СВОБОДНЫХ</small><b id="username-free-count">0</b></div>
+    </section>
+    <div class="username-results-head"><div><div class="eyebrow">CANDIDATES</div><h2>Подходящие варианты</h2></div><span id="username-search-status">Ожидает запуска</span></div>
+    <div class="username-results-list" id="username-results-list"><div class="empty-state">Нажми «Подобрать юзернеймы» — генератор начнёт с нуля, без исходного ника.</div></div>
+    <section class="username-secondary-grid">
+      <div class="username-saved-panel"><div class="section-heading"><h3>Избранное</h3><span id="username-favorites-count">0</span></div><div id="username-favorites-list"></div></div>
+      <div class="username-saved-panel"><div class="section-heading"><h3>Отслеживание</h3><span id="username-watches-count">0/10</span></div><div id="username-watches-list"></div><small class="username-monitor-note">Сохранение в список не запускает проверку. Периодические запросы и уведомления включатся только после подключения worker.</small></div>
+    </section>
+  `;
+
+  const refreshSaved = async () => {
+    const [f,w]=await Promise.all([
+      supabase.functions.invoke('flamexbot-username-finder',{body:{action:'favorites'}}),
+      supabase.functions.invoke('flamexbot-username-finder',{body:{action:'watches'}})
+    ]);
+    if(f.data?.favorites)favorites=f.data.favorites;
+    if(w.data?.watches)watches=w.data.watches;
+    favoriteNames.clear();
+    favorites.forEach(item=>favoriteNames.add(item.username));
+    renderSaved();
+    renderResults();
+  };
+
+  async function generateBatch(reset) {
+    const minLength=Number(host.querySelector('#username-min-length')?.value||5);
+    const maxLength=Number(host.querySelector('#username-max-length')?.value||16);
+    if(minLength<5||maxLength>32||maxLength<minLength){toast('Укажи длину от 5 до 32 символов.');return;}
+    const filters={
+      min_length:minLength,max_length:maxLength,
+      style:host.querySelector('#username-style')?.value||'all',
+      allow_digits:Boolean(host.querySelector('#username-allow-digits')?.checked),
+      allow_underscore:Boolean(host.querySelector('#username-allow-underscore')?.checked)
+    };
+    const button=host.querySelector('#username-generate');
+    const more=host.querySelector('#username-generate-more');
+    button.disabled=true;more.disabled=true;
+    host.querySelector('#username-search-status').textContent='Подбираем варианты…';
+    try{
+      const {data,error}=await supabase.functions.invoke('flamexbot-username-finder',{body:{action:'generate',filters,count:36}});
+      if(error||data?.error)throw new Error(data?.error||error?.message||'Не удалось сгенерировать username.');
+      const seen=new Set(reset?[]:candidates.map(item=>item.username));
+      const incoming=(data.candidates||[]).filter(item=>!seen.has(item.username));
+      candidates=reset?incoming:[...candidates,...incoming];
+      generatedTotal+=data.generated_count||incoming.length;
+      host.querySelector('#username-search-status').textContent='Сгенерировано. Доступность не проверялась.';
+      more.disabled=false;
+      renderResults();
+    }catch(error){
+      host.querySelector('#username-search-status').textContent='Не удалось сгенерировать';
+      toast(error?.message||'Не удалось запустить поиск.');
+    }finally{button.disabled=false;}
+  }
+
+  host.addEventListener('click',async event=>{
+    const button=event.target.closest('button');
+    if(!button||!host.contains(button))return;
+    if(button.dataset.usernameCopy){
+      const value='@'+button.dataset.usernameCopy;
+      try{await navigator.clipboard.writeText(value);toast('Скопировано '+value);}
+      catch{window.prompt('Скопируй username',value);}
+      return;
+    }
+    if(button.dataset.usernameFavorite){
+      const username=button.dataset.usernameFavorite;
+      const action=favoriteNames.has(username)?'favorite_remove':'favorite_add';
+      const card=candidates.find(item=>item.username===username)||{};
+      const {data,error}=await supabase.functions.invoke('flamexbot-username-finder',{body:{action,username,quality_score:Number(button.dataset.score||card.quality_score||0),category:button.dataset.category||card.category||'candidate'}});
+      if(error||data?.error){toast(data?.error||error?.message||'Не удалось изменить избранное.');return;}
+      if(action==='favorite_add')favoriteNames.add(username);else favoriteNames.delete(username);
+      await refreshSaved();
+      return;
+    }
+    if(button.dataset.usernameCheck){
+      button.disabled=true;button.textContent='Проверяем…';
+      const {data,error}=await supabase.functions.invoke('flamexbot-username-finder',{body:{action:'check',username:button.dataset.usernameCheck}});
+      if(error||data?.status==='unknown'||data?.error){
+        toast(data?.message||data?.error||error?.message||'Username не проверен.');
+      }else{
+        const candidate=candidates.find(item=>item.username===button.dataset.usernameCheck);
+        if(candidate){candidate.status=data.status;candidate.last_checked_at=data.checked_at;}
+        renderResults();
+      }
+      button.disabled=false;button.textContent='Проверить';
+      return;
+    }
+    if(button.dataset.usernameWatch){
+      button.disabled=true;
+      const {data,error}=await supabase.functions.invoke('flamexbot-username-finder',{body:{action:'watch_add',username:button.dataset.usernameWatch}});
+      if(error||data?.error){toast(data?.error||error?.message||'Не удалось сохранить имя.');button.disabled=false;return;}
+      toast('Имя сохранено. Мониторинг ожидает подключения MTProto worker.');
+      await refreshSaved();
+      return;
+    }
+    if(button.dataset.usernameFavoriteRemove){
+      const {data,error}=await supabase.functions.invoke('flamexbot-username-finder',{body:{action:'favorite_remove',username:button.dataset.usernameFavoriteRemove}});
+      if(error||data?.error){toast(data?.error||error?.message||'Не удалось удалить имя.');return;}
+      await refreshSaved();return;
+    }
+    if(button.dataset.usernameWatchRemove){
+      const {data,error}=await supabase.functions.invoke('flamexbot-username-finder',{body:{action:'watch_remove',username:button.dataset.usernameWatchRemove}});
+      if(error||data?.error){toast(data?.error||error?.message||'Не удалось удалить имя.');return;}
+      await refreshSaved();return;
+    }
+    if(button.id==='username-generate')await generateBatch(true);
+    if(button.id==='username-generate-more')await generateBatch(false);
+  });
+
+  host.querySelector('#username-sort')?.addEventListener('change',event=>{
+    sortMode=event.target.value;renderResults();
+  });
+
+  renderSaved();
+}
 async function renderDailyMissions(host) {
   const uid=state.session.user.id;
   const today=moscowDateKey();
