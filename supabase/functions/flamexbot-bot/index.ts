@@ -3341,6 +3341,11 @@ async function handleStickerPacksCallback(query: any) {
   const chatId = query?.message?.chat?.id ?? query?.from?.id;
   const messageId = query?.message?.message_id;
   if (!telegramUserId || !chatId) return;
+  try {
+    await telegram("answerCallbackQuery", { callback_query_id: query.id });
+  } catch (ackError) {
+    console.warn("Sticker menu callback acknowledgement skipped:", (ackError as any)?.message ?? ackError);
+  }
   if (data === "fx:stickerpacks:noop") return;
   if (data === "fx:stickerpacks:list") {
     await renderStickerPackTelegramMenu(chatId, telegramUserId, messageId);
