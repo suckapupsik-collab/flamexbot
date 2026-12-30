@@ -4393,6 +4393,17 @@ async function answerFlamexInlineQuery(query: any) {
           "<b>FLAMEXBOT</b>\nОткрой Mini App для управления аккаунтом и функциями.",
           [[{ text: "Открыть приложение", url: miniAppUrl + "home" }]],
         ),
+          "flamex_usernames", "⌕ Поиск юзернеймов",
+          "Автономный генератор кандидатов и статусы проверки.",
+          "<b>Username Finder</b>\nОткрой поиск. Исходный username вводить не нужно.",
+          [[{ text: "Открыть Username Finder", url: miniAppUrl + "usernames" }]],
+        ),
+        buildFlamexInlineArticle(
+          "flamex_quotes", "✦ FLAMEX QUOTES",
+          "Инструменты для цитат и их оформления.",
+          "<b>FLAMEX QUOTES</b>\nОткрой редактор цитат FLAMEXBOT.",
+          [[{ text: "Открыть цитаты", url: miniAppUrl + "quotes" }]],
+        ),
         buildFlamexInlineArticle(
           "flamex_help", "❓ Помощь",
           "Краткая справка по возможностям бота.",
@@ -4400,6 +4411,20 @@ async function answerFlamexInlineQuery(query: any) {
           [[{ text: "Открыть FLAMEXBOT", url: miniAppUrl + "home" }]],
         ),
       ];
+    } else if (/(usernames?|username|search|юзернейм|ник)/i.test(normalized)) {
+      results = [buildFlamexInlineArticle(
+        "flamex_usernames", "⌕ Поиск юзернеймов",
+        "Автономно подбирай красивые варианты Telegram username.",
+        "<b>FLAMEXBOT · USERNAME FINDER</b>\nГенератор кандидатов, статусы проверки и отслеживание. Вводить исходный ник не нужно.",
+        [[{ text: "Открыть поиск юзернеймов", url: miniAppUrl + "usernames" }]],
+      )];
+    } else if (/(quote|quotes|цитат)/i.test(normalized)) {
+      results = [buildFlamexInlineArticle(
+        "flamex_quotes", "✦ FLAMEX QUOTES",
+        "Открой редактор цитат FLAMEXBOT.",
+        "<b>FLAMEX QUOTES</b>\nИнструменты создания и оформления цитат в Mini App.",
+        [[{ text: "Открыть цитаты", url: miniAppUrl + "quotes" }]],
+      )];
     } else if (/(стикер|sticker|пак|pack|групп)/i.test(normalized)) {
       results = [
         buildFlamexInlineArticle(
@@ -4450,12 +4475,21 @@ async function answerFlamexInlineQuery(query: any) {
     )];
   }
 
-  await telegram("answerInlineQuery", {
+  // This menu currently returns a small, complete set. Never share personalised results.
+  const answerPayload: Record<string, unknown> = {
     inline_query_id: query.id,
-    results,
+    results: results.slice(0, 50),
     cache_time: 0,
     is_personal: true,
-  });
+    next_offset: "",
+  };
+  if (!normalized) {
+    answerPayload.button = {
+      text: "Открыть FLAMEXBOT",
+      web_app: { url: "https://flamexbot.pages.dev/" },
+    };
+  }
+  await telegram("answerInlineQuery", answerPayload);
   console.log("FLAMEXBOT_INLINE_QUERY_DURATION", JSON.stringify({
     duration_ms: Date.now() - startedAt,
     user_id: telegramUserId,
