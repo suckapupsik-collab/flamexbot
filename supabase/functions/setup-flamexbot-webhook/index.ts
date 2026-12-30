@@ -56,7 +56,8 @@ Deno.serve(async (req: Request) => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         supports_inline_queries: true,
-        inline_query_placeholder: "Стикеры, групповые паки и быстрые действия",
+        supports_guest_queries: true,
+        inline_query_placeholder: "Стикеры, цитаты и быстрые действия",
       }),
     });
     const settingsResult = await settingsResponse.json();
@@ -64,26 +65,62 @@ Deno.serve(async (req: Request) => {
       throw new Error(settingsResult.description ?? "Could not enable Telegram inline mode");
     }
 
+    const [currentBotInfoResponse, currentWebhookResponse] = await Promise.all([
+      fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/getMe"),
+      fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/getWebhookInfo"),
+    ]);
+    const currentBotInfo = await currentBotInfoResponse.json();
+    const currentWebhookInfo = await currentWebhookResponse.json();
+    if (!currentBotInfoResponse.ok || !currentBotInfo?.ok) {
+      throw new Error(currentBotInfo?.description ?? "Could not verify bot settings before webhook setup");
+    }
+    const requiredUpdates = [
+      "message", "inline_query", "guest_message", "callback_query",
+      "pre_checkout_query", "business_connection", "business_message",
+      "edited_business_message", "deleted_business_messages",
+    ];
+    const previousUpdates = Array.isArray(currentWebhookInfo?.result?.allowed_updates)
+      ? currentWebhookInfo.result.allowed_updates.filter((value: unknown) => typeof value === "string")
+      : [];
+    const allowedUpdates = [...new Set([...previousUpdates, ...requiredUpdates])];
+
     const telegramResponse = await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/setWebhook", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         url: WEBHOOK_URL,
         secret_token: webhookSecret,
-        allowed_updates: ["message", "inline_query", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
+        allowed_updates: allowedUpdates,
         drop_pending_updates: false,
       }),
     });
     const result = await telegramResponse.json();
     if (!telegramResponse.ok || !result.ok) throw new Error(result.description ?? "Telegram webhook setup failed");
+    const [verifiedBotResponse, verifiedWebhookResponse] = await Promise.all([
+      fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/getMe"),
+      fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/getWebhookInfo"),
+    ]);
+    const verifiedBot = await verifiedBotResponse.json();
+    const verifiedWebhook = await verifiedWebhookResponse.json();
+    const guestModeEnabled = verifiedBot?.ok === true && verifiedBot?.result?.supports_guest_queries === true;
+    const inlineModeEnabled = verifiedBot?.ok === true && verifiedBot?.result?.supports_inline_queries === true;
+    const guestUpdateAllowed = verifiedWebhook?.ok === true &&
+      Array.isArray(verifiedWebhook?.result?.allowed_updates) &&
+      verifiedWebhook.result.allowed_updates.includes("guest_message");
+    if (!guestModeEnabled || !inlineModeEnabled || !guestUpdateAllowed) {
+      throw new Error("Telegram did not confirm Guest Mode, Inline Mode and guest_message webhook subscription");
+    }
+
     const { error: retireError } = await admin.rpc("retire_flamexbot_telegram_webhook_legacy_secret");
     if (retireError) console.warn("Legacy Telegram webhook token retirement skipped:", retireError.message);
     else console.info("FLAMEXBOT_TELEGRAM_WEBHOOK_SECRET_ROTATED_FROM_VAULT");
     return response({
       ok: true,
       configured: true,
-      inline_mode_enabled: true,
-      allowed_updates: ["message", "inline_query", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
+      inline_mode_enabled: inlineModeEnabled,
+      guest_mode_enabled: guestModeEnabled,
+      guest_message_allowed: guestUpdateAllowed,
+      allowed_updates: verifiedWebhook.result.allowed_updates,
     });
   } catch (error) {
     console.error("setup-flamexbot-webhook:", error?.message ?? error);
