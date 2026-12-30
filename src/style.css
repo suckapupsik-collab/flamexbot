@@ -2399,3 +2399,156 @@ button .button-label,.primary b,.outline b{white-space:nowrap}
 @media(prefers-reduced-motion:reduce){
  .sticker-studio-head,.sticker-studio-card,.sticker-studio-overview,.sticker-studio-create{animation:none!important;transition:none!important}
 }
+
+
+/* FLAMEXBOT · New Year 2027 */
+.new-year-event-banner[hidden]{display:none!important}
+.new-year-event-banner{
+  position:relative;display:flex;align-items:center;gap:14px;min-width:0;
+  margin:16px 0 0;padding:14px 18px;overflow:hidden;
+  border:1px solid rgba(242,198,92,.24);border-radius:15px;
+  background:linear-gradient(112deg,rgba(42,53,76,.94),rgba(49,39,72,.92) 58%,rgba(83,53,34,.88));
+  box-shadow:0 12px 32px rgba(0,0,0,.16),inset 0 1px rgba(255,255,255,.05);
+  isolation:isolate;
+}
+.new-year-event-banner::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.65;
+  background:radial-gradient(circle at 90% 25%,rgba(247,206,113,.18),transparent 30%),
+    linear-gradient(120deg,transparent 0 54%,rgba(255,255,255,.035) 54.2% 54.8%,transparent 55%);
+}
+.new-year-banner-mark{
+  display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:13px;
+  border:1px solid rgba(242,210,135,.22);background:rgba(227,195,121,.10);
+  color:#f4dfac;font-size:23px;box-shadow:0 0 22px rgba(239,205,127,.09);
+}
+.new-year-event-banner>div:nth-child(2){min-width:0;flex:1}
+.new-year-event-banner b{display:block;color:#ffedc5;font:800 14px/1.3 Manrope,sans-serif;letter-spacing:-.1px}
+.new-year-event-banner p{margin:4px 0 5px;color:rgba(250,243,226,.79);font-size:11px;line-height:1.55}
+.new-year-event-banner small{color:rgba(244,215,157,.72);font-size:8px;font-weight:800;letter-spacing:1.45px}
+.new-year-banner-spark{flex:none;padding-right:2px;color:#f8df9b;font-size:22px;animation:newYearSpark 4s ease-in-out infinite}
+html.new-year-active .topbar{border-bottom-color:rgba(237,201,125,.18)}
+html.new-year-active .profile-menu-trigger{border-color:rgba(230,194,111,.18)}
+html.new-year-active .primary{box-shadow:0 7px 22px rgba(231,174,79,.14),inset 0 1px rgba(255,255,255,.14)}
+html.new-year-active .business-card,
+html.new-year-active .home-feature-card,
+html.new-year-active .stat-card{border-color:color-mix(in srgb,var(--line) 78%,rgba(226,190,115,.32))}
+@keyframes newYearSpark{0%,100%{opacity:.55;transform:rotate(0) scale(.92)}50%{opacity:1;transform:rotate(18deg) scale(1.08)}}
+
+/* FLAMEXBOT · Shared group sticker workspace */
+.group-sticker-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:18px}
+.group-sticker-head h1{margin:0;font:800 clamp(24px,4vw,32px)/1.12 Manrope,sans-serif;letter-spacing:-.9px}
+.group-sticker-head p{margin:7px 0 0;color:var(--muted);font-size:11px}
+.group-sticker-overview,.group-sticker-create,.group-sticker-panel{
+  min-width:0;padding:17px;border:1px solid var(--line);border-radius:15px;background:var(--panel);
+}
+.group-sticker-overview{display:grid;gap:15px;margin-bottom:18px}
+.group-sticker-overview-main{display:flex;align-items:center;gap:13px;min-width:0}
+.group-sticker-overview-main>div:last-child{min-width:0}
+.group-sticker-overview-main h2{margin:3px 0 5px;font:800 19px/1.2 Manrope,sans-serif;overflow-wrap:anywhere}
+.group-sticker-overview-main small{color:var(--muted);font-size:10px}
+.group-sticker-icon{display:grid;place-items:center;flex:none;width:48px;height:48px;border:1px solid rgba(174,151,255,.2);border-radius:14px;background:rgba(135,104,219,.1);font-size:23px}
+.group-sticker-overview>form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:9px;padding-top:13px;border-top:1px solid var(--line)}
+.group-sticker-overview label,.group-sticker-create label{display:grid;gap:6px;color:var(--muted);font-size:10px;font-weight:700}
+.group-sticker-overview input,.group-sticker-create input:not([type=file]),.group-sticker-edit input{
+  width:100%;min-width:0;min-height:38px;padding:9px 10px;border:1px solid var(--line);
+  border-radius:9px;background:#151923;color:var(--text);font:inherit;font-size:11px;outline:none;
+}
+.group-sticker-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.group-sticker-toolbar a{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.group-sticker-toolbar button,.group-sticker-toolbar a,.group-sticker-head button,
+.group-sticker-actions button,.group-sticker-edit button,.group-sticker-create button{
+  white-space:nowrap;word-break:normal;overflow-wrap:normal;line-height:1.15;
+}
+.group-sticker-note,.group-sticker-footnote{margin:0;color:var(--muted);font-size:10px;line-height:1.55}
+.group-sticker-create{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr);gap:18px;margin:16px 0}
+.group-sticker-create h2{margin:4px 0 6px;font:800 18px/1.2 Manrope,sans-serif}
+.group-sticker-create p{margin:0;color:var(--muted);font-size:11px;line-height:1.55}
+.group-sticker-create form{display:grid;gap:10px}
+.group-sticker-create input[type=file]{width:100%;min-width:0;padding:8px;border:1px solid var(--line);border-radius:9px;background:#151923;color:var(--muted);font-size:10px}
+.group-sticker-create button{justify-self:start}
+.group-sticker-add{justify-content:space-between;margin:16px 0;padding:13px 15px;border:1px solid var(--line);border-radius:13px;background:var(--panel)}
+.group-sticker-add>div{display:grid;gap:4px;min-width:0}
+.group-sticker-add>div b{font-size:12px}
+.group-sticker-add>div small{color:var(--muted);font-size:10px}
+.group-sticker-section-head,.group-sticker-panel-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:24px 0 12px}
+.group-sticker-section-head h2,.group-sticker-panel-head h2{margin:4px 0 0;font:800 18px Manrope,sans-serif}
+.group-sticker-section-head h2 b,.group-sticker-panel-head h2 b{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:20px;background:rgba(143,116,226,.14);color:#c3b0ff;font-size:10px}
+.group-sticker-section-head>small{color:var(--muted);font-size:10px;text-align:right}
+.group-sticker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:11px}
+.group-sticker-card{min-width:0;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.group-sticker-preview{position:relative;display:grid;place-items:center;min-height:142px;overflow:hidden;border:1px solid rgba(255,255,255,.055);border-radius:10px;background:radial-gradient(circle,rgba(255,255,255,.055),transparent 68%),#11151d}
+.group-sticker-preview img{width:116px;height:116px;object-fit:contain;opacity:0;transition:opacity .2s ease}
+.group-sticker-preview img.loaded{opacity:1}
+.group-sticker-preview>span{position:absolute;color:rgba(255,255,255,.2);font-size:34px;pointer-events:none}
+.group-sticker-preview.has-preview>span{display:none}
+.group-sticker-preview>small{position:absolute;right:7px;bottom:6px;color:var(--muted);font-size:9px}
+.group-sticker-edit{display:grid;gap:7px;margin-top:9px}
+.group-sticker-edit label{display:grid;gap:4px;color:var(--muted);font-size:9px;font-weight:700}
+.group-sticker-edit input{min-height:33px;padding:7px 8px;font-size:10px}
+.group-sticker-actions{display:flex;gap:5px;margin-top:8px}
+.group-sticker-actions button{flex:1;min-width:0;padding:7px 5px;font-size:10px}
+.group-sticker-actions .danger{border-color:rgba(245,99,99,.3);background:rgba(163,55,55,.1);color:#ffadad}
+.group-sticker-readonly{color:var(--muted);font-size:9px;line-height:1.45}
+.group-sticker-empty{grid-column:1/-1;padding:24px;border:1px dashed var(--line);border-radius:13px;text-align:center;color:var(--muted);font-size:11px}
+.group-sticker-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:22px}
+.group-sticker-columns .group-sticker-panel-head{margin:0 0 13px}
+.group-sticker-member-list{display:grid;gap:8px}
+.group-sticker-member{display:flex;align-items:center;gap:9px;min-width:0;padding:8px 0;border-bottom:1px solid var(--line)}
+.group-sticker-member:last-child{border-bottom:0}
+.group-sticker-member .avatar{width:34px;height:34px;flex:none;border-radius:11px}
+.group-sticker-member>div{min-width:0;flex:1}
+.group-sticker-member>div b,.group-sticker-member>div small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.group-sticker-member>div b{font-size:11px}
+.group-sticker-member>div small{margin-top:3px;color:var(--muted);font-size:9px}
+.group-sticker-member select{max-width:100px;min-width:0;padding:7px;border:1px solid var(--line);border-radius:8px;background:#151923;color:var(--text);font-size:9px}
+.group-sticker-settings{display:grid;gap:11px}
+.group-sticker-settings label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.group-sticker-settings label:last-child{border-bottom:0}
+.group-sticker-settings label span{display:grid;gap:4px;min-width:0}
+.group-sticker-settings b{font-size:11px}
+.group-sticker-settings small{color:var(--muted);font-size:9px;line-height:1.4}
+.group-sticker-settings input{width:17px;height:17px;flex:none;accent-color:var(--orange)}
+.group-sticker-history{margin-top:13px}
+.group-sticker-history .group-sticker-panel-head{margin:0 0 11px}
+.group-sticker-history-row{display:flex;align-items:center;gap:9px;padding:8px 0;border-bottom:1px solid var(--line)}
+.group-sticker-history-row>span{display:grid;place-items:center;flex:none;width:27px;height:27px;border-radius:8px;background:rgba(255,255,255,.045);color:#c9b8ff}
+.group-sticker-history-row>div{min-width:0;display:grid;gap:3px}
+.group-sticker-history-row b{font-size:10px}
+.group-sticker-history-row small{color:var(--muted);font-size:9px}
+.group-sticker-loading{display:flex;align-items:center;gap:12px;padding:22px;border:1px solid var(--line);border-radius:13px;background:var(--panel)}
+.group-sticker-loading>div{display:grid;gap:4px}
+.group-sticker-loading small{color:var(--muted);font-size:10px}
+.group-sticker-footnote{margin:15px 2px}
+html.new-year-active .group-sticker-overview,html.new-year-active .group-sticker-panel{border-color:color-mix(in srgb,var(--line) 82%,rgba(237,201,125,.2))}
+@media(max-width:700px){
+ .group-sticker-create{grid-template-columns:1fr}
+ .group-sticker-create button{width:100%}
+ .group-sticker-toolbar{gap:7px}
+ .group-sticker-toolbar>*{max-width:100%}
+ .group-sticker-columns{grid-template-columns:1fr}
+}
+@media(max-width:500px){
+ .new-year-event-banner{gap:10px;padding:12px}
+ .new-year-banner-mark{width:36px;height:36px;border-radius:11px;font-size:19px}
+ .new-year-event-banner b{font-size:12px}
+ .new-year-event-banner p{font-size:10px}
+ .new-year-banner-spark{display:none}
+ .group-sticker-head{align-items:flex-start}
+ .group-sticker-head h1{font-size:24px}
+ .group-sticker-overview,.group-sticker-create,.group-sticker-panel{padding:13px}
+ .group-sticker-overview>form{grid-template-columns:1fr}
+ .group-sticker-overview>form button{width:100%}
+ .group-sticker-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .group-sticker-card{padding:7px}
+ .group-sticker-preview{min-height:112px}
+ .group-sticker-preview img{width:94px;height:94px}
+ .group-sticker-actions{gap:4px}
+ .group-sticker-actions button{padding:6px 4px;font-size:9px}
+ .group-sticker-toolbar{display:flex}
+ .group-sticker-add{align-items:flex-start}
+ .group-sticker-add>*{flex:none}
+}
+@media(prefers-reduced-motion:reduce){
+ .new-year-banner-spark{animation:none!important}
+ .group-sticker-preview img{transition:none!important}
+}
