@@ -23,6 +23,99 @@ let toastTimer = null;
 const toast = message => { const el = document.querySelector('.toast'); if (!el) return; clearTimeout(toastTimer); el.textContent = String(message || ''); el.classList.toggle('show', Boolean(message)); if (!message) return; toastTimer = setTimeout(() => { el.classList.remove('show'); el.textContent = ''; }, 3000); };
 const applyTheme = theme => { document.documentElement.dataset.theme = ['orange','blue','green','red','violet'].includes(theme) ? theme : 'orange'; };
 
+let telegramMiniAppReady = false;
+
+function markTelegramMiniAppReady() {
+  const webApp = window.Telegram?.WebApp;
+  if (!webApp || telegramMiniAppReady) return;
+  try {
+    webApp.ready();
+    telegramMiniAppReady = true;
+  } catch (error) {
+    console.warn('Telegram Mini App ready:', error?.message || error);
+  }
+}
+
+function initializeTelegramMiniApp() {
+  const webApp = window.Telegram?.WebApp;
+  if (!webApp) return;
+
+  const root = document.documentElement;
+  const safeInsetNames = ['top', 'right', 'bottom', 'left'];
+
+  const safeNumber = value => {
+    const number = Number(value);
+    return Number.isFinite(number) && number >= 0 && number <= 2000 ? number : 0;
+  };
+
+  const updateViewport = () => {
+    const stableHeight = safeNumber(webApp.viewportStableHeight);
+    const liveHeight = safeNumber(webApp.viewportHeight);
+    const fallbackHeight = safeNumber(window.visualViewport?.height || window.innerHeight);
+    const stable = stableHeight || liveHeight || fallbackHeight;
+    const live = liveHeight || fallbackHeight || stable;
+
+    if (stable > 0) root.style.setProperty('--flamex-viewport-stable-height', stable + 'px');
+    if (live > 0) root.style.setProperty('--flamex-viewport-live-height', live + 'px');
+
+    const safeArea = webApp.safeAreaInset || {};
+    const contentSafeArea = webApp.contentSafeAreaInset || {};
+    for (const side of safeInsetNames) {
+      root.style.setProperty('--flamex-safe-area-' + side, safeNumber(safeArea[side]) + 'px');
+      root.style.setProperty('--flamex-content-safe-area-' + side, safeNumber(contentSafeArea[side]) + 'px');
+    }
+  };
+
+  const normalizeTelegramColor = value => {
+    if (typeof value !== 'string') return null;
+    const color = value.trim();
+    return /^#[0-9a-f]{6}$/i.test(color) ? color : null;
+  };
+
+  const updateTelegramTheme = () => {
+    const params = webApp.themeParams || {};
+    const themeVariables = {
+      bg_color: '--flamex-telegram-bg-color',
+      text_color: '--flamex-telegram-text-color',
+      hint_color: '--flamex-telegram-hint-color',
+      link_color: '--flamex-telegram-link-color',
+      button_color: '--flamex-telegram-button-color',
+      button_text_color: '--flamex-telegram-button-text-color',
+      secondary_bg_color: '--flamex-telegram-secondary-bg-color',
+      header_bg_color: '--flamex-telegram-header-bg-color',
+      section_bg_color: '--flamex-telegram-section-bg-color',
+      accent_text_color: '--flamex-telegram-accent-text-color',
+      destructive_text_color: '--flamex-telegram-destructive-text-color'
+    };
+
+    root.dataset.telegramScheme = webApp.colorScheme === 'light' ? 'light' : 'dark';
+    for (const [telegramKey, cssVariable] of Object.entries(themeVariables)) {
+      const color = normalizeTelegramColor(params[telegramKey]);
+      if (color) root.style.setProperty(cssVariable, color);
+      else root.style.removeProperty(cssVariable);
+    }
+  };
+
+  try { webApp.expand?.(); } catch (error) {
+    console.warn('Telegram Mini App expand:', error?.message || error);
+  }
+
+  updateViewport();
+  updateTelegramTheme();
+
+  if (typeof webApp.onEvent === 'function') {
+    webApp.onEvent('viewportChanged', updateViewport);
+    webApp.onEvent('safeAreaChanged', updateViewport);
+    webApp.onEvent('contentSafeAreaChanged', updateViewport);
+    webApp.onEvent('themeChanged', updateTelegramTheme);
+  }
+
+  window.addEventListener('resize', updateViewport, { passive: true });
+  window.visualViewport?.addEventListener('resize', updateViewport, { passive: true });
+}
+
+initializeTelegramMiniApp();
+
 function stopNewYearSnow() {
   if (state.newYearSnowFrame) cancelAnimationFrame(state.newYearSnowFrame);
   if (state.newYearSnowResize) window.removeEventListener('resize', state.newYearSnowResize);
@@ -270,6 +363,7 @@ function renderSubscriptionGate(access = {}) {
       renderSubscriptionGate({ reason: "membership_check_unavailable", error: error?.message || "Не удалось проверить подписку." });
     }
   });
+  markTelegramMiniAppReady();
 }
 async function telegramAuthFlow({ linkCurrent = false } = {}) {
   const webApp = window.Telegram?.WebApp;
@@ -339,6 +433,7 @@ function renderBlockedScreen() {
     state.blockedReason=null;
     renderAuth();
   });
+  markTelegramMiniAppReady();
 }
 
 function renderAuth({ registration = false } = {}) {
@@ -359,6 +454,7 @@ function renderAuth({ registration = false } = {}) {
     </main><div class="toast"></div>`;
   const telegramButton = document.querySelector('#telegram-login');
   telegramButton.addEventListener('click', () => telegramAuthFlow());
+  markTelegramMiniAppReady();
 }
 
 function navItem(page, icon, label) { return `<button class="nav-item ${state.page === page ? 'selected' : ''}" data-page="${page}"><span>${icon}</span>${label}</button>`; }
@@ -535,6 +631,7 @@ function renderApp() {
   loadPage();
   if(state.profileClockTimer)clearInterval(state.profileClockTimer);
   state.profileClockTimer=setInterval(()=>{if(state.profile?.show_profile_time!==false)updateHeaderProfile();},60000);
+  markTelegramMiniAppReady();
 }
 
 async function loadPage() {

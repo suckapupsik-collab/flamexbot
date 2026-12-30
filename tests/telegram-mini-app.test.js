@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const [main, styles, html] = await Promise.all([
+  readFile(new URL("../src/main.js", import.meta.url), "utf8"),
+  readFile(new URL("../src/style.css", import.meta.url), "utf8"),
+  readFile(new URL("../index.html", import.meta.url), "utf8")
+]);
+
+test("Telegram Mini App is expanded and marked ready after its first screen renders", () => {
+  assert.match(main, /initializeTelegramMiniApp\(\)/);
+  assert.match(main, /webApp\.expand\?\.\(\)/);
+  assert.match(main, /webApp\.ready\(\)/);
+  assert.match(main, /markTelegramMiniAppReady\(\)/);
+  assert.equal((main.match(/initializeTelegramMiniApp\(\);/g) || []).length, 1);
+});
+
+test("viewport, safe-area and theme changes are tracked using Telegram WebApp events", () => {
+  for (const event of ["viewportChanged", "safeAreaChanged", "contentSafeAreaChanged", "themeChanged"]) {
+    assert.ok(main.includes("'" + event + "'"), "missing Telegram event: " + event);
+  }
+  assert.match(main, /viewportStableHeight/);
+  assert.match(main, /contentSafeAreaInset/);
+  assert.match(main, /themeParams/);
+  assert.match(main, /data\.telegramScheme/);
+});
+
+test("Mini App opts into edge-to-edge viewport and CSS reads stable Telegram viewport height", () => {
+  assert.match(html, /viewport-fit=cover/);
+  assert.match(styles, /--flamex-viewport-stable-height/);
+  assert.match(styles, /--flamex-content-safe-area-bottom/);
+  assert.match(styles, /env\(safe-area-inset-bottom, 0px\)/);
+});
