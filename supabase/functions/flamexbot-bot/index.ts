@@ -1832,6 +1832,8 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
 <code>.location широта долгота</code> — точка на карте
 <code>.venue широта долгота | место | адрес</code> — карточка места
 <code>.contact телефон | имя | фамилия</code> — отправить контакт
+<code>.pin</code> — закрепить сообщение (ответом)
+<code>.unpin</code> — открепить сообщение (ответом)
 <code>.dice 🎯</code> — анимированный кубик (🎲 🎯 🏀 ⚽ 🎳 🎰)
 
 <b>Медиа</b>
@@ -2357,6 +2359,37 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
       });
     } catch (error) {
       await reply("Не удалось отправить место: " + String((error as any)?.message || error));
+    }
+    return true;
+  }
+
+  if (command === "pin" || command === "unpin") {
+    const targetMessageId = Number(message.reply_to_message?.message_id || 0);
+    if (!Number.isSafeInteger(targetMessageId) || targetMessageId <= 0) {
+      await reply(command === "pin"
+        ? "Ответь командой .pin на сообщение, которое нужно закрепить."
+        : "Ответь командой .unpin на закреплённое сообщение, которое нужно открепить.");
+      return true;
+    }
+    try {
+      if (command === "pin") {
+        await telegram("pinChatMessage", {
+          business_connection_id: businessConnectionId,
+          chat_id: message.chat.id,
+          message_id: targetMessageId,
+          disable_notification: true,
+        });
+        await reply("Сообщение закреплено.");
+      } else {
+        await telegram("unpinChatMessage", {
+          business_connection_id: businessConnectionId,
+          chat_id: message.chat.id,
+          message_id: targetMessageId,
+        });
+        await reply("Сообщение откреплено.");
+      }
+    } catch (error) {
+      await reply("Не удалось изменить закреплённое сообщение: " + String((error as any)?.message || error));
     }
     return true;
   }
