@@ -130,7 +130,7 @@ function getTelegramGroupContext(initData) {
   const params = new URLSearchParams(initData);
   const chatType = params.get('chat_type');
   const chatInstance = params.get('chat_instance');
-  if (!['group', 'supergroup'].includes(chatType || '') || !/^-?\\d{1,20}$/.test(chatInstance || '')) return null;
+  if (!['group', 'supergroup'].includes(chatType || '') || !/^-?\d{1,20}$/.test(chatInstance || '')) return null;
   return { chatType, chatInstance };
 }
 
