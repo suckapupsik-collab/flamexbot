@@ -1405,6 +1405,19 @@ async function renderBotInbox(host) {
       await loadList();
       if(activeId){
         const {data}=await supabase.functions.invoke('flamexbot-support-inbox',{body:{action:'inbox_messages',chat_id:activeId}});
+        const currentChat=data?.chat||{};
+        const threadHead=thread.querySelector('.support-thread-head');
+        let threadAvatar=threadHead?.querySelector('.bot-inbox-thread-avatar');
+        if(currentChat.photo_url){
+          if(threadAvatar)threadAvatar.src=currentChat.photo_url;
+          else if(threadHead){
+            threadAvatar=document.createElement('img');
+            threadAvatar.className='bot-inbox-thread-avatar';
+            threadAvatar.alt='';
+            threadAvatar.src=currentChat.photo_url;
+            threadHead.insertBefore(threadAvatar,threadHead.querySelector('div'));
+          }
+        }else if(threadAvatar)threadAvatar.remove();
         const messageList=thread.querySelector('.support-message-list');
         if(data?.messages&&messageList){
           const near=messageList.scrollHeight-messageList.scrollTop-messageList.clientHeight<90;
