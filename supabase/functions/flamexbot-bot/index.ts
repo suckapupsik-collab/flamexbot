@@ -16,6 +16,23 @@ const ALLOW_BUSINESS_MESSAGE_DELETION = true;
 const ALLOW_PANIC_DELETION = false;
 const admin = SUPABASE_URL && SERVICE_ROLE_KEY ? createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { autoRefreshToken: false, persistSession: false } }) : null;
 
+function isFlamexNewYearEventActive(now = new Date()) {
+  const values = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Amsterdam",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now).map(item => [item.type, item.value]));
+  const localTime = String(values.year) + "-" + String(values.month) + "-" + String(values.day) +
+    "T" + String(values.hour) + ":" + String(values.minute) + ":" + String(values.second);
+  return localTime >= "2026-12-31T00:00:00" && localTime < "2027-01-04T00:00:00";
+}
+
+
 // Small per-isolate caches remove repeated membership/profile lookups on rapid Business commands.
 // Negative authorization results use shorter TTLs so new subscriptions/registrations take effect quickly.
 const telegramBanCache = new Map<string, { value: any; expiresAt: number }>();
@@ -4909,6 +4926,9 @@ async function processTelegramUpdate(update: any) {
       const defaultStartCaption = `${tgEmoji("sparkles")} <b>${welcomeBack ? "С возвращением в FLAMEXBOT!" : "Добро пожаловать в FLAMEXBOT!"}</b>
 
 ${tgEmoji("users")} Общайся с друзьями, поддерживай ваши огоньки и возвращайся к важным диалогам каждый день.`;
+      const newYearGreeting = isFlamexNewYearEventActive()
+        ? "\\n\\n🎄 <b>С Новым 2027 годом!</b>\\n\\nКоманда FLAMEXBOT поздравляет тебя с Новым годом! Желаем удачи, новых достижений и отличного настроения!\\n\\nВ группах вызывай меня через <code>@Flamexgame</code>."
+        : "";
       const connectionStatus = businessConnected
         ? (welcomeBack
           ? `${tgEmoji("success")} <b>С возвращением! Бот снова подключён к вашему аккаунту.</b>`
@@ -4921,7 +4941,7 @@ ${tgEmoji("users")} Общайся с друзьями, поддерживай �
 3. Найди FLAMEXBOT и подключи его.
 4. Выдай необходимые разрешения, включая «Удалять все сообщения» для антимута.
 5. Вернись в FLAMEXBOT и проверь статус подключения.`;
-      const startCaption = requestedGuide ? guideText : `${startBanner?.caption || defaultStartCaption}
+      const startCaption = requestedGuide ? guideText : `${startBanner?.caption || defaultStartCaption}${newYearGreeting}
 
 ${connectionStatus}`;
       if (startBanner?.enabled && startBanner.image_url && !requestedGuide) {
