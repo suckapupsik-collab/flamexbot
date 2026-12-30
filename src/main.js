@@ -632,6 +632,7 @@ async function refreshBusinessChatList(host) {
   if(!list)return;
   list.innerHTML=renderBusinessChatChoices(state.businessChats);
   bindBusinessChatChoices(list);bindBusinessChatPreferences(list);
+   refreshMissingBusinessAvatars(host);
 }
 
 async function renderBusinessMessageEvents(host,eventType) {
