@@ -90,7 +90,9 @@ Deno.serve(async (req: Request) => {
           const photos = await call("getUserProfilePhotos", { user_id: Number(telegramId), limit: 1 });
           const sizes = photos?.photos?.[0] || [];
           if (!sizes.length) {
-            await admin.from("flamexbot_bot_inbox_chats").update({ avatar_refreshed_at: checkedAt }).eq("id", chat.id);
+            await admin.from("flamexbot_bot_inbox_chats").update({
+              photo_url: null, avatar_refreshed_at: checkedAt, updated_at: checkedAt,
+            }).eq("id", chat.id);
             return;
           }
           const best = [...sizes].sort((a: any, b: any) => (b.width * b.height) - (a.width * a.height))[0];
