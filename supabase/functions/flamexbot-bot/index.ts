@@ -598,7 +598,7 @@ async function saveBusinessConnection(connection: any) {
       await sendRichTelegramMessage(Number(telegramUserId),
         `${tgEmoji(enabled ? "success" : "warning")} <b>${title}</b>\n\n${body}`,
         "HTML",
-        { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }]] },
+        { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }], [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }]] },
       );
     } catch (deliveryError) {
       // Telegram does not allow bot DMs before the user starts the bot; keep the in-app notice either way.
@@ -1535,7 +1535,7 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
         const ownerUsername = String(owner.username ?? "").replace(/^@/, "").trim();
         const ownerDisplayName = [owner.first_name, owner.last_name].filter(Boolean).join(" ").trim() || "Пользователь";
         const setName = getFlamexStickerSetName(ownerId, "flamexgame");
-        const expectedTitle = buildFlamexStickerSetTitle({
+        let expectedTitle = buildFlamexStickerSetTitle({
           username: ownerUsername,
           first_name: owner.first_name,
           last_name: owner.last_name,
@@ -1552,10 +1552,11 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
         }
 
         const { data: registeredPack, error: registeredPackError } = await admin.from("flamexbot_sticker_packs")
-          .select("sticker_set_name,expected_title").eq("telegram_user_id", String(ownerId)).maybeSingle();
+          .select("sticker_set_name,expected_title,remove_bot_attribution").eq("telegram_user_id", String(ownerId))
+          .eq("sticker_set_name", setName).maybeSingle();
         if (registeredPackError) throw registeredPackError;
-        if (registeredPack && registeredPack.sticker_set_name !== setName) {
-          throw new Error("Для этого аккаунта уже зарегистрирован другой стикер-пак. Обратись в поддержку FLAMEXBOT.");
+        if (registeredPack?.remove_bot_attribution === true) {
+          expectedTitle = expectedTitle.replace(/\s*\|\s*by\s+@flamexgame$/i, "").trim();
         }
 
         const stickerUpload = async (method: "createNewStickerSet" | "addStickerToSet") => {
@@ -1614,7 +1615,7 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
           last_checked_at: now,
           last_error: null,
           updated_at: now,
-        }, { onConflict: "telegram_user_id" });
+        }, { onConflict: "sticker_set_name" });
         if (registryError) {
           console.error("Sticker pack registry update failed:", registryError.message);
           await reply("Стикер создан, но не удалось включить автоматическую защиту названия. Обратись в поддержку FLAMEXBOT.");
@@ -3199,12 +3200,348 @@ async function sendTierInvoice(chatId: number, telegramUserId: number) {
     payload, currency: "XTR", prices: [{ label: "Premium · 30 дней", amount: PREMIUM_PRICE_STARS }],
   });
 }
+
+function stickerPackTitleWithoutAttribution(value: unknown) {
+  return String(value ?? "").replace(/\s*\|\s*by\s+@flamexgame$/i, "").trim();
+}
+async function renderStickerPackTelegramMenu(chatId: number | string, telegramUserId: number | string, messageId?: number) {
+  if (!admin) throw new Error("База данных FLAMEXBOT недоступна.");
+  const { data: packs, error } = await admin.from("flamexbot_sticker_packs")
+    .select("id,sticker_set_name,expected_title,remove_bot_attribution,created_at")
+    .eq("telegram_user_id", String(telegramUserId)).eq("is_active", true)
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  const rows = packs ?? [];
+  const keyboard: any[][] = [];
+  if (rows.length) {
+    for (const pack of rows.slice(0, 20)) {
+      keyboard.push([{ text: "🖼 " + String(pack.expected_title || "Стикер-пак").slice(0, 42), callback_data: "fx:stickerpacks:open:" + pack.id }]);
+    }
+  } else {
+    keyboard.push([{ text: "Создать первый набор", web_app: { url: APP_URL } }]);
+  }
+  keyboard.push([{ text: "Открыть редактор Mini App", web_app: { url: APP_URL } }]);
+  const text = rows.length
+    ? "<b>🖼 Управление стикер-паками</b>\n\nВыбери набор, чтобы открыть действия. Все изменения синхронизируются с Mini App."
+    : "<b>🖼 Стикер-паки</b>\n\nУ тебя пока нет зарегистрированных наборов. Создай первый набор в редакторе или добавь стикер командой <code>.sticker</code> в Telegram Business.";
+  if (messageId) {
+    try {
+      await telegram("editMessageText", {
+        chat_id: chatId, message_id: messageId, text, parse_mode: "HTML",
+        reply_markup: { inline_keyboard: keyboard },
+        disable_web_page_preview: true,
+      });
+      return;
+    } catch (editError) {
+      console.warn("Sticker menu message edit skipped:", (editError as any)?.message ?? editError);
+    }
+  }
+  await sendRichTelegramMessage(chatId, text, "HTML", { inline_keyboard: keyboard });
+}
+async function showTelegramStickerPack(chatId: number | string, packId: string, messageId?: number) {
+  if (!admin) throw new Error("База данных FLAMEXBOT недоступна.");
+  const { data: pack, error } = await admin.from("flamexbot_sticker_packs")
+    .select("id,telegram_user_id,sticker_set_name,expected_title,remove_bot_attribution")
+    .eq("id", packId).eq("is_active", true).maybeSingle();
+  if (error) throw error;
+  if (!pack) throw new Error("Стикер-пак не найден.");
+  const set = await telegram("getStickerSet", { name: pack.sticker_set_name });
+  const title = String(set.title || pack.expected_title || "Стикер-пак");
+  const count = Array.isArray(set.stickers) ? set.stickers.length : 0;
+  const paid = pack.remove_bot_attribution === true;
+  const keyboard = [
+    [{ text: "Открыть стикер-пак", url: "https://t.me/addstickers/" + pack.sticker_set_name }],
+    [{ text: "➕ Добавить стикер", callback_data: "fx:stickerpacks:add:" + pack.id },
+     { text: "✏️ Название", callback_data: "fx:stickerpacks:rename:" + pack.id }],
+    [{ text: "🗑 Удалить стикер", callback_data: "fx:stickerpacks:delete:" + pack.id }],
+    [paid
+      ? { text: "✓ Подпись отключена", callback_data: "fx:stickerpacks:noop" }
+      : { text: "Убрать подпись · 30 ⭐", callback_data: "fx:stickerpacks:buy:" + pack.id }],
+    [{ text: "Редактор Mini App", web_app: { url: APP_URL } }],
+    [{ text: "← Мои стикер-паки", callback_data: "fx:stickerpacks:list" }],
+  ];
+  const text = "<b>🖼 " + escapeHtml(title) + "</b>\n\n"
+    + "<b>Стикеров:</b> " + count + "\n"
+    + "<b>Подпись FLAMEXBOT:</b> " + (paid ? "отключена" : "включена") + "\n\n"
+    + "Выбери действие ниже. Изменения применяются к тому же набору, который отображается в Mini App.";
+  if (messageId) {
+    try {
+      await telegram("editMessageText", {
+        chat_id: chatId, message_id: messageId, text, parse_mode: "HTML",
+        reply_markup: { inline_keyboard: keyboard }, disable_web_page_preview: true,
+      });
+      return;
+    } catch (editError) {
+      console.warn("Sticker pack menu edit skipped:", (editError as any)?.message ?? editError);
+    }
+  }
+  await sendRichTelegramMessage(chatId, text, "HTML", { inline_keyboard: keyboard });
+}
+async function createStickerAttributionInvoice(chatId: number | string, telegramUserId: number | string, packId: string) {
+  if (!admin) throw new Error("База данных FLAMEXBOT недоступна.");
+  const { data: pack, error: packError } = await admin.from("flamexbot_sticker_packs")
+    .select("id,telegram_user_id,sticker_set_name,expected_title,remove_bot_attribution")
+    .eq("id", packId).eq("telegram_user_id", String(telegramUserId)).eq("is_active", true).maybeSingle();
+  if (packError) throw packError;
+  if (!pack) throw new Error("Стикер-пак не найден или не принадлежит этому аккаунту.");
+  if (pack.remove_bot_attribution === true) {
+    await sendRichTelegramMessage(chatId, "✓ Подпись уже отключена для этого набора.", "HTML");
+    return;
+  }
+  const nowIso = new Date().toISOString();
+  await admin.from("flamexbot_sticker_pack_payments").update({ status: "expired" })
+    .eq("sticker_pack_id", pack.id).eq("status", "pending").lte("valid_until", nowIso);
+  let { data: payment, error: paymentError } = await admin.from("flamexbot_sticker_pack_payments")
+    .select("invoice_payload,valid_until")
+    .eq("sticker_pack_id", pack.id).eq("telegram_user_id", String(telegramUserId))
+    .eq("status", "pending").gt("valid_until", nowIso)
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (paymentError) throw paymentError;
+  if (!payment) {
+    const payload = "flamexbot_sticker_attribution:" + pack.id + ":" + crypto.randomUUID();
+    const { data: inserted, error: insertError } = await admin.from("flamexbot_sticker_pack_payments").insert({
+      sticker_pack_id: pack.id,
+      user_id: (await admin.from("profiles").select("id").eq("telegram_id", String(telegramUserId)).single()).data?.id,
+      telegram_user_id: String(telegramUserId),
+      invoice_payload: payload,
+      currency: "XTR",
+      total_amount: 30,
+      status: "pending",
+      valid_until: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    }).select("invoice_payload,valid_until").single();
+    if (insertError) throw insertError;
+    payment = inserted;
+  }
+  const invoiceUrl = await telegram("createInvoiceLink", {
+    title: "Убрать подпись FLAMEXBOT",
+    description: "Убери видимую подпись by @flamexgame из названия выбранного стикер-пака.",
+    payload: payment.invoice_payload,
+    provider_token: "",
+    currency: "XTR",
+    prices: [{ label: "Убрать подпись бота", amount: 30 }],
+    start_parameter: "sticker-attribution",
+  });
+  await sendRichTelegramMessage(chatId,
+    "<b>Убрать подпись FLAMEXBOT</b>\n\nСтоимость: <b>30 ⭐</b>. Опция удалит подпись из отображаемого названия набора. Технический адрес Telegram останется прежним.",
+    "HTML",
+    { inline_keyboard: [[{ text: "Оплатить 30 ⭐", url: String(invoiceUrl) }], [{ text: "← Назад к набору", callback_data: "fx:stickerpacks:open:" + pack.id }]] });
+}
+async function handleStickerPacksCallback(query: any) {
+  const data = String(query?.data ?? "");
+  const telegramUserId = String(query?.from?.id ?? "");
+  const chatId = query?.message?.chat?.id ?? query?.from?.id;
+  const messageId = query?.message?.message_id;
+  if (!telegramUserId || !chatId) return;
+  if (data === "fx:stickerpacks:noop") return;
+  if (data === "fx:stickerpacks:list") {
+    await renderStickerPackTelegramMenu(chatId, telegramUserId, messageId);
+    return;
+  }
+  const match = /^fx:stickerpacks:(open|add|rename|delete|buy):([0-9a-f-]{36})$/i.exec(data);
+  if (!match) {
+    const delMatch = /^fx:stickerpacks:del:([0-9a-f-]{36}):(\d+)$/i.exec(data);
+    const pageMatch = /^fx:stickerpacks:delpage:([0-9a-f-]{36}):(\d+)$/i.exec(data);
+    const parsed = delMatch || pageMatch;
+    if (!parsed) return;
+    const { data: pack, error } = await admin.from("flamexbot_sticker_packs")
+      .select("id,telegram_user_id,sticker_set_name,expected_title")
+      .eq("id", parsed[1]).eq("telegram_user_id", telegramUserId).eq("is_active", true).maybeSingle();
+    if (error) throw error;
+    if (!pack) throw new Error("Стикер-пак не найден.");
+    const set = await telegram("getStickerSet", { name: pack.sticker_set_name });
+    const stickers = set.stickers ?? [];
+    if (delMatch) {
+      const index = Number(delMatch[2]);
+      if (!Number.isInteger(index) || index < 0 || index >= stickers.length) throw new Error("Стикер больше не найден. Обнови список.");
+      if (stickers.length <= 1) throw new Error("В наборе должен остаться хотя бы один стикер.");
+      await telegram("deleteStickerFromSet", { sticker: stickers[index].file_id });
+      await sendRichTelegramMessage(chatId, "Стикер удалён из набора Telegram.", "HTML", {
+        inline_keyboard: [[{ text: "Открыть меню набора", callback_data: "fx:stickerpacks:open:" + pack.id }]],
+      });
+      return;
+    }
+    const offset = Number(pageMatch?.[2] ?? 0);
+    const slice = stickers.slice(offset, offset + 20);
+    const keyboard = slice.map((sticker: any, i: number) => [{
+      text: (sticker.emoji || "✨") + " Удалить #" + (offset + i + 1),
+      callback_data: "fx:stickerpacks:del:" + pack.id + ":" + (offset + i),
+    }]);
+    const navigation: any[] = [];
+    if (offset > 0) navigation.push({ text: "← Назад", callback_data: "fx:stickerpacks:delpage:" + pack.id + ":" + Math.max(0, offset - 20) });
+    if (offset + 20 < stickers.length) navigation.push({ text: "Далее →", callback_data: "fx:stickerpacks:delpage:" + pack.id + ":" + (offset + 20) });
+    if (navigation.length) keyboard.push(navigation);
+    keyboard.push([{ text: "← К набору", callback_data: "fx:stickerpacks:open:" + pack.id }]);
+    const text = "<b>Удаление стикера</b>\n\nВыбери элемент для удаления. В наборе: " + stickers.length + ".";
+    try {
+      await telegram("editMessageText", { chat_id: chatId, message_id: messageId, text, parse_mode: "HTML", reply_markup: { inline_keyboard: keyboard } });
+    } catch {
+      await sendRichTelegramMessage(chatId, text, "HTML", { inline_keyboard: keyboard });
+    }
+    return;
+  }
+  const action = match[1];
+  const packId = match[2];
+  const { data: pack, error } = await admin.from("flamexbot_sticker_packs")
+    .select("id,telegram_user_id,sticker_set_name,expected_title,remove_bot_attribution")
+    .eq("id", packId).eq("telegram_user_id", telegramUserId).eq("is_active", true).maybeSingle();
+  if (error) throw error;
+  if (!pack) throw new Error("Стикер-пак не найден или не принадлежит этому аккаунту.");
+  if (action === "open") {
+    await showTelegramStickerPack(chatId, packId, messageId);
+    return;
+  }
+  if (action === "buy") {
+    await createStickerAttributionInvoice(chatId, telegramUserId, packId);
+    return;
+  }
+  if (action === "add" || action === "rename") {
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+    const { error: sessionError } = await admin.from("flamexbot_sticker_menu_sessions").upsert({
+      telegram_user_id: telegramUserId, sticker_pack_id: packId, action, expires_at: expiresAt,
+    }, { onConflict: "telegram_user_id" });
+    if (sessionError) throw sessionError;
+    if (action === "rename") {
+      await sendRichTelegramMessage(chatId, "Отправь новое название набора одним сообщением. Запрос действует 5 минут.", "HTML", { force_reply: true, input_field_placeholder: "Название стикер-пака" });
+    } else {
+      await sendRichTelegramMessage(chatId, "Отправь сюда фотографию или статический стикер. Я добавлю его в выбранный набор. Поддерживаются изображения PNG/JPG/WEBP до 20 МБ. Запрос действует 5 минут.", "HTML", { force_reply: true, input_field_placeholder: "Пришли изображение или стикер" });
+    }
+    return;
+  }
+  if (action === "delete") {
+    const set = await telegram("getStickerSet", { name: pack.sticker_set_name });
+    const stickers = set.stickers ?? [];
+    if (!stickers.length) throw new Error("Набор пуст.");
+    const keyboard = stickers.slice(0, 20).map((sticker: any, index: number) => [{
+      text: (sticker.emoji || "✨") + " Удалить #" + (index + 1),
+      callback_data: "fx:stickerpacks:del:" + pack.id + ":" + index,
+    }]);
+    if (stickers.length > 20) keyboard.push([{ text: "Далее →", callback_data: "fx:stickerpacks:delpage:" + pack.id + ":20" }]);
+    keyboard.push([{ text: "← К набору", callback_data: "fx:stickerpacks:open:" + pack.id }]);
+    const text = "<b>Выбери стикер для удаления</b>\n\nВ наборе: " + stickers.length + ".";
+    try {
+      await telegram("editMessageText", { chat_id: chatId, message_id: messageId, text, parse_mode: "HTML", reply_markup: { inline_keyboard: keyboard } });
+    } catch {
+      await sendRichTelegramMessage(chatId, text, "HTML", { inline_keyboard: keyboard });
+    }
+  }
+}
+async function handleStickerPackPendingMessage(message: any) {
+  if (!admin || !message?.chat?.id || !message?.from?.id || message.chat.type !== "private" || message.from.is_bot) return false;
+  const telegramUserId = String(message.from.id);
+  const { data: pending, error } = await admin.from("flamexbot_sticker_menu_sessions")
+    .select("telegram_user_id,sticker_pack_id,action,expires_at")
+    .eq("telegram_user_id", telegramUserId).maybeSingle();
+  if (error) throw error;
+  if (!pending) return false;
+  if (new Date(pending.expires_at).getTime() <= Date.now()) {
+    await admin.from("flamexbot_sticker_menu_sessions").delete().eq("telegram_user_id", telegramUserId);
+    await sendRichTelegramMessage(message.chat.id, "Время действия запроса истекло. Открой управление стикер-паками ещё раз.", "HTML");
+    return true;
+  }
+  const { data: pack, error: packError } = await admin.from("flamexbot_sticker_packs")
+    .select("id,sticker_set_name,expected_title,remove_bot_attribution")
+    .eq("id", pending.sticker_pack_id).eq("telegram_user_id", telegramUserId).eq("is_active", true).maybeSingle();
+  if (packError) throw packError;
+  if (!pack) {
+    await admin.from("flamexbot_sticker_menu_sessions").delete().eq("telegram_user_id", telegramUserId);
+    await sendRichTelegramMessage(message.chat.id, "Выбранный стикер-пак больше недоступен.", "HTML");
+    return true;
+  }
+  if (pending.action === "rename") {
+    const titleInput = String(message.text ?? "").trim();
+    if (!titleInput || titleInput.startsWith("/")) return false;
+    const suffix = pack.remove_bot_attribution ? " Стикер пак" : " Стикер пак | by @flamexgame";
+    const base = titleInput.replace(/\s*Стикер пак\s*$/i, "").replace(/\s*\|\s*by\s+@flamexgame$/i, "").trim();
+    const title = Array.from(base).slice(0, 64 - Array.from(suffix).length).join("").trim() + suffix;
+    if (!base) {
+      await sendRichTelegramMessage(message.chat.id, "Название не должно быть пустым. Отправь новое название.", "HTML");
+      return true;
+    }
+    await telegram("setStickerSetTitle", { name: pack.sticker_set_name, title });
+    const { error: saveError } = await admin.from("flamexbot_sticker_packs").update({
+      expected_title: title, last_checked_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString(),
+    }).eq("id", pack.id);
+    if (saveError) throw saveError;
+    await admin.from("flamexbot_sticker_menu_sessions").delete().eq("telegram_user_id", telegramUserId);
+    await sendRichTelegramMessage(message.chat.id, "Название стикер-пака обновлено.", "HTML", {
+      inline_keyboard: [[{ text: "Открыть управление", callback_data: "fx:stickerpacks:open:" + pack.id }]],
+    });
+    return true;
+  }
+  if (pending.action === "add") {
+    let stickerFile: File | null = null;
+    const fileId = message.photo?.length ? String(message.photo[message.photo.length - 1].file_id) : "";
+    const uploadedSticker = message.sticker;
+    if (uploadedSticker) {
+      const format = uploadedSticker.is_animated ? "animated" : uploadedSticker.is_video ? "video" : "static";
+      await telegram("addStickerToSet", {
+        user_id: Number(telegramUserId), name: pack.sticker_set_name,
+        sticker: { sticker: uploadedSticker.file_id, format, emoji_list: [uploadedSticker.emoji || "✨"] },
+      });
+    } else if (fileId) {
+      const info = await getTelegramFileInfo(fileId);
+      if (!info?.file_path || Number(info.file_size || 0) > 20 * 1024 * 1024) throw new Error("Фото отсутствует или превышает 20 МБ.");
+      const download = await fetch("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + info.file_path, { signal: AbortSignal.timeout(15000) });
+      if (!download.ok) throw new Error("Не удалось скачать фотографию из Telegram.");
+      const bytes = new Uint8Array(await download.arrayBuffer());
+      const { Image } = await import("npm:imagescript@3.20.3");
+      const image = await Image.decode(bytes);
+      const side = Math.min(image.width, image.height);
+      image.crop(Math.floor((image.width - side) / 2), Math.floor((image.height - side) / 2), side, side).resize(512, 512);
+      let stickerBytes = new Uint8Array();
+      for (const colors of [256, 192, 128, 96, 64, 48, 32, 16]) {
+        stickerBytes = await image.encodePNG({ colors, compression: 9, dither: "none" });
+        if (stickerBytes.byteLength <= 512 * 1024) break;
+      }
+      if (!stickerBytes.byteLength || stickerBytes.byteLength > 512 * 1024) throw new Error("Не удалось сжать изображение до 512 КБ.");
+      const form = new FormData();
+      form.set("user_id", telegramUserId);
+      form.set("name", pack.sticker_set_name);
+      form.set("sticker_file", new File([stickerBytes], "flamex-sticker.png", { type: "image/png" }));
+      form.set("sticker", JSON.stringify({ sticker: "attach://sticker_file", format: "static", emoji_list: ["✨"] }));
+      const response = await fetch(API + "/addStickerToSet", { method: "POST", body: form, signal: AbortSignal.timeout(20000) });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.description || "Telegram не добавил стикер.");
+    } else {
+      await sendRichTelegramMessage(message.chat.id, "Пришли фотографию или стикер, а не текст.", "HTML");
+      return true;
+    }
+    await admin.from("flamexbot_sticker_menu_sessions").delete().eq("telegram_user_id", telegramUserId);
+    await admin.from("flamexbot_sticker_packs").update({
+      last_checked_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString(),
+    }).eq("id", pack.id);
+    await sendRichTelegramMessage(message.chat.id, "Стикер добавлен в выбранный набор Telegram.", "HTML", {
+      inline_keyboard: [[{ text: "Открыть управление", callback_data: "fx:stickerpacks:open:" + pack.id }]],
+    });
+    return true;
+  }
+  return false;
+}
+
 async function handlePreCheckout(query: any) {
   let ok = false;
   let rejectionMessage = "Счёт недействителен или устарел. Создай новый счёт в FLAMEXBOT.";
   try {
     if (admin && query.currency === "XTR") {
       const payload = String(query.invoice_payload ?? "");
+      if (payload.startsWith("flamexbot_sticker_attribution:") && query.total_amount === 30) {
+        const { data: order, error: orderError } = await admin.from("flamexbot_sticker_pack_payments")
+          .select("user_id,telegram_user_id,sticker_pack_id,currency,total_amount,status,valid_until")
+          .eq("invoice_payload", payload).maybeSingle();
+        if (orderError) throw orderError;
+        if (order && order.currency === "XTR" && order.total_amount === 30 && order.status === "pending"
+            && new Date(order.valid_until).getTime() > Date.now()
+            && order.telegram_user_id === String(query.from?.id)) {
+          const { data: profile, error: profileError } = await admin.from("profiles")
+            .select("id,telegram_id,is_banned").eq("id", order.user_id).maybeSingle();
+          if (profileError) throw profileError;
+          const { data: pack, error: packError } = await admin.from("flamexbot_sticker_packs")
+            .select("id,telegram_user_id,remove_bot_attribution").eq("id", order.sticker_pack_id).maybeSingle();
+          if (packError) throw packError;
+          ok = Boolean(profile && profile.telegram_id === String(query.from?.id) && !profile.is_banned
+            && pack && pack.telegram_user_id === String(query.from?.id) && pack.remove_bot_attribution !== true);
+        }
+      } else {
       const premiumUserId = parsePremiumPayload(payload);
       const tierUserId = premiumUserId;
       const expectedTierAmount = PREMIUM_PRICE_STARS;
@@ -3244,6 +3581,7 @@ async function handlePreCheckout(query: any) {
           ok = Boolean(stars >= 5 && stars <= 5000 && query.total_amount === stars
             && profile && !profile.is_banned && profile.telegram_id === String(query.from?.id));
         }
+      }
       }
       if (!ok && parseWheelPayload(payload)) {
         const { data: order, error: orderError } = await admin.from("flamexbot_wheel_orders")
@@ -3389,6 +3727,36 @@ async function handleSuccessfulPayment(message: any) {
       console.log("Resumed previously recorded Stars refund", chargeId);
       return;
     }
+  }
+  if (invoicePayload.startsWith("flamexbot_sticker_attribution:")) {
+    if (payment.currency !== "XTR" || payment.total_amount !== 30 || !chargeId) {
+      throw new Error("Sticker attribution Stars payment mismatch");
+    }
+    const { data: order, error: orderError } = await admin.from("flamexbot_sticker_pack_payments")
+      .select("user_id,telegram_user_id,sticker_pack_id,status,total_amount,currency")
+      .eq("invoice_payload", invoicePayload).maybeSingle();
+    if (orderError) throw orderError;
+    if (!order || order.telegram_user_id !== String(message.from.id)
+        || order.total_amount !== 30 || order.currency !== "XTR") {
+      throw new Error("Sticker attribution payment does not match the payer or invoice");
+    }
+    const { data: applied, error: applyError } = await admin.rpc("apply_flamexbot_sticker_attribution_payment", {
+      p_invoice_payload: invoicePayload,
+      p_telegram_user_id: String(message.from.id),
+      p_telegram_payment_charge_id: chargeId,
+      p_provider_payment_charge_id: payment.provider_payment_charge_id ?? null,
+      p_currency: payment.currency,
+      p_total_amount: payment.total_amount,
+    });
+    if (applyError) throw applyError;
+    if (applied === true) {
+      await sendRichTelegramMessage(message.chat.id,
+        "⭐ <b>Оплата прошла успешно!</b> Видимая подпись FLAMEXBOT удалена из названия стикер-пака. Покупка сохранена за твоим аккаунтом.",
+        "HTML", { inline_keyboard: [[{ text: "Управление стикер-паком", callback_data: "fx:stickerpacks:open:" + order.sticker_pack_id }]] });
+    } else {
+      console.log("Sticker attribution payment was already applied", chargeId);
+    }
+    return;
   }
   const walletMatch = /^flamexbot_wallet:([0-9a-f-]{36}):(\d+):([0-9a-f-]{36})$/i.exec(invoicePayload);
   if (walletMatch) {
@@ -4033,6 +4401,10 @@ async function processTelegramUpdate(update: any) {
         }
       })());
     }
+    if (update.message?.chat?.type === "private" && update.message.from?.id && !update.message.successful_payment) {
+      const handledStickerMenuMessage = await handleStickerPackPendingMessage(update.message);
+      if (handledStickerMenuMessage) return new Response("OK", { status: 200 });
+    }
     if (update.message?.chat?.type === "private" && update.message.from?.id && !update.message.from.is_bot && !update.message.successful_payment) {
       const directText=String(update.message.text??"").trim();
       const supportMatch=directText.match(/^\/support(?:@\w+)?(?:\s+([\s\S]+))?$/i);
@@ -4072,6 +4444,14 @@ async function processTelegramUpdate(update: any) {
         console.error("Subscription callback check failed:", String((subscriptionError as any)?.message ?? subscriptionError));
         if (checkUserId != null) await sendRequiredSubscriptionPrompt(checkUserId, true);
       }
+    } else if (String(update.callback_query?.data ?? "").startsWith("fx:stickerpacks:")) {
+      try { await handleStickerPacksCallback(update.callback_query); }
+      catch (stickerMenuError) {
+        const reason = String((stickerMenuError as any)?.message ?? stickerMenuError).slice(0, 180);
+        console.error("Sticker pack Telegram menu failed:", reason);
+        await sendRichTelegramMessage(update.callback_query.message?.chat?.id ?? update.callback_query.from.id,
+          "⚠️ Не удалось выполнить действие со стикер-паком: " + escapeHtml(reason), "HTML");
+      }
     } else if (update.callback_query?.data === "fx:connect_guide") {
       await telegram("answerCallbackQuery",{callback_query_id:update.callback_query.id});
       const guideMarkup={inline_keyboard:[[{text:"Открыть FLAMEXBOT",web_app:{url:APP_URL}}]]};
@@ -4100,6 +4480,10 @@ async function processTelegramUpdate(update: any) {
     if (update.message?.chat?.type === "private" && update.message.from?.id
         && /^\/premium(?:@\w+)?(?:\s|$)/i.test((update.message.text ?? "").trim())) {
       await sendTierInvoice(update.message.chat.id, update.message.from.id);
+    }
+    if (update.message?.chat?.type === "private" && update.message.from?.id
+        && /^\/(?:stickers|stickerpack)(?:@\w+)?(?:\s|$)/i.test(String(update.message.text ?? "").trim())) {
+      await renderStickerPackTelegramMenu(update.message.chat.id, update.message.from.id);
     }
     if (update.message?.chat?.type === "private" && typeof update.message.text === "string" &&
         /^\/ping(?:@\w+)?(?:\s|$)/i.test(update.message.text.trim())) {
@@ -4284,6 +4668,7 @@ async function processTelegramUpdate(update: any) {
       const requestedGuide = startMatch?.[1] === "connect_guide";
       const startMarkup = { inline_keyboard: [
         [{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }],
+        [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }],
         ...(!businessConnected ? [[{ text: "Инструкция к подключению", callback_data: "fx:connect_guide" }]] : []),
       ] };
       const { data: startBanner, error: startBannerError } = await admin.from("flamexbot_bot_banners")
@@ -4462,9 +4847,9 @@ Deno.serve(async (req: Request) => {
         try {
           const liveSet = await telegram("getStickerSet", { name: pack.sticker_set_name });
           const currentTitle = String(liveSet?.title ?? "").trim();
-          const hasFlamexAttribution = /\|\s*by\s+@flamexgame$/i.test(currentTitle);
+          const hasExpectedTitle = currentTitle === String(pack.expected_title ?? "").trim();
           let repaired = false;
-          if (!hasFlamexAttribution) {
+          if (!hasExpectedTitle) {
             await telegram("setStickerSetTitle", {
               name: pack.sticker_set_name,
               title: pack.expected_title,
