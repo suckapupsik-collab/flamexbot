@@ -4660,6 +4660,25 @@ async function handleFlamexGuestQuote(message: any, updateId: number) {
     return;
   }
 
+  const rateLimitStart = new Date(Date.now() - 60_000).toISOString();
+  const { count: recentQuoteCount, error: rateLimitError } = await admin.from("flamexbot_quote_requests")
+    .select("guest_query_id", { count: "exact", head: true })
+    .eq("telegram_user_id", requesterId)
+    .gte("created_at", rateLimitStart);
+  if (rateLimitError) throw rateLimitError;
+  if (Number(recentQuoteCount ?? 0) > 5) {
+    await admin.from("flamexbot_quote_requests")
+      .update({ status: "error", error_code: "quote_rate_limit", updated_at: new Date().toISOString() })
+      .eq("guest_query_id", guestQueryId);
+    await answerFlamexGuestQuery(message, buildFlamexGuestArticle(
+      "flamex_quote_rate_limited",
+      "Слишком много цитат",
+      "Лимит FLAMEXBOT — не более 5 цитат в минуту на пользователя. Подожди немного и повтори.",
+      "Ограничение частоты запросов"
+    ));
+    return;
+  }
+
   const lockToken = crypto.randomUUID();
   const { data: lockAcquired, error: lockError } = await admin.rpc("try_acquire_flamexbot_quote_pack_lock", {
     p_telegram_user_id: requesterId,
