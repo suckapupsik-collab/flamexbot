@@ -4337,7 +4337,7 @@ async function answerFlamexInlineQuery(query: any) {
         title: "Поиск юзернеймов",
         description: "Автономный подбор, оценка и сохранение Telegram username",
         input_message_content: {
-          message_text: "⌕ <b>FLAMEXBOT · Поиск юзернеймов</b>\\nОткрой Username Finder, чтобы автоматически подобрать красивые варианты. Вводить исходный ник не нужно.",
+          message_text: ["⌕ <b>FLAMEXBOT · Поиск юзернеймов</b>", "Открой Username Finder, чтобы автоматически подобрать красивые варианты. Вводить исходный ник не нужно."].join("\\n"),
           parse_mode: "HTML",
         },
         reply_markup: {
@@ -4349,6 +4349,10 @@ async function answerFlamexInlineQuery(query: any) {
       }],
       cache_time: 0,
       is_personal: true,
+      button: {
+        text: "Открыть Username Finder",
+        web_app: { url: "https://flamexbot.pages.dev/?startapp=usernames" },
+      },
     });
     console.info("FLAMEX_USERNAME_FINDER_INLINE", JSON.stringify({
       query_kind: usernameInlineQuery.split(/\\s+/)[0],
