@@ -1531,7 +1531,7 @@ async function renderBotInbox(host) {
     host.innerHTML='<div class="page-heading"><h1>Нет доступа</h1><p class="muted">Личные сообщения бота доступны только владельцу и администраторам.</p></div>';
     return;
   }
-  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · BOT INBOX</div><h1>Личные сообщения бота</h1><p class="muted">Все обычные личные сообщения, которые пользователи отправляют FLAMEXBOT. Обращения в техподдержку находятся в отдельном разделе.</p></div>
+  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · BOT INBOX</div><h1>Личные сообщения бота</h1><p class="muted">Все обычные личные сообщения, которые пользователи отправляют FLAMEXBOT.</p></div>
     <div class="support-inbox bot-private-inbox"><aside class="support-chat-list"><div class="support-list-head"><b>Диалоги</b><button class="outline small" id="bot-inbox-refresh" type="button">↻</button></div><div class="support-chat-items"><div class="empty-state">Загрузка диалогов…</div></div></aside>
     <section class="support-thread"><div class="support-thread-placeholder"><span>✉</span><b>Выбери личный чат</b><small>Здесь появятся сообщения пользователя и ответы бота.</small></div></section></div>`;
   const list=host.querySelector('.support-chat-items'),thread=host.querySelector('.support-thread');
@@ -4292,11 +4292,10 @@ async function boot(session) {
   const startParam = telegramInitParams.get('start_param') || new URLSearchParams(window.location.search).get('tgWebAppStartParam') || '';
   if (startParam === 'group_stickers' && state.groupStickerContext) state.page = 'group_stickers';
   else if (startParam === 'stickers') state.page = 'sticker_pack';
-  else if (startParam === 'support') state.page = 'support';
   else if (startParam === 'profile') state.page = 'profile';
   if(nextUserId===currentUserId&&document.querySelector('.app-layout')) {
     if (state.page === 'group_stickers' && state.groupStickerContext) navigateTo('group_stickers');
-    else if (startParam === 'stickers' || startParam === 'support' || startParam === 'profile') navigateTo(state.page);
+    else if (startParam === 'stickers' || startParam === 'profile') navigateTo(state.page);
     return;
   }
   if (telegramInitData && session?.access_token) {
