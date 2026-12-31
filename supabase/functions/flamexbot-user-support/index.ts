@@ -175,14 +175,14 @@ Deno.serve(async (req: Request) => {
       const chat=await getOwnedTicket(body?.chat_id);
       if(!chat)return out({error:"Сначала создай обращение."},409);
       if(chat.status==="closed")return out({error:"Обращение закрыто. Создай новое."},409);
-      const fileName=String(body?.file_name||"attachment").slice(0,160).replace(/[\\\\/\\r\\n]/g,"_");
+      const fileName=String(body?.file_name||"attachment").slice(0,160).replace(/[\\\/\\r\\n]/g,"_");
       const mimeType=String(body?.mime_type||"application/octet-stream").slice(0,120);
       const base64=String(body?.file_base64||"");
       const caption=String(body?.caption||"").trim().slice(0,1024);
       if(!base64||base64.length>28*1024*1024)return out({error:"Файл пустой или превышает лимит 20 МБ."},413);
       let binary:string;try{binary=atob(base64);}catch{return out({error:"Не удалось прочитать файл."},400);}
       if(binary.length>20*1024*1024)return out({error:"Максимальный размер файла — 20 МБ."},413);
-      if(!/^(image|video|audio)\\//.test(mimeType)&&!/[.](pdf|doc|docx|txt|zip|xlsx|csv)$/i.test(fileName))
+      if(!/^(image|video|audio)\//.test(mimeType)&&!/[.](pdf|doc|docx|txt|zip|xlsx|csv)$/i.test(fileName))
         return out({error:"Этот формат файла не поддерживается."},415);
       const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
       const {data:staffRows,error:staffError}=await admin.from("profile_badges").select("user_id").in("badge_code",["founder","administrator"]);
