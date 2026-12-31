@@ -29,12 +29,12 @@ test("Webhook setup disables Guest Mode and removes legacy guest_message subscri
   assert.doesNotMatch(webhookSetup, /supports_guest_queries\s*:\s*true/);
   assert.match(webhookSetup, /value !== "guest_message"/);
   assert.match(webhookSetup, /supports_inline_queries\s*:\s*true/);
-  assert.match(webhookSetup, /guestModeStillEnabled/);
+  assert.match(webhookSetup, /inlineModeEnabled/);
   assert.match(webhookSetup, /guestUpdateStillAllowed/);
 });
 
 test("Webhook self-repair never resubscribes to Guest Mode updates", () => {
-  assert.match(bot, /value !== "guest_message"/);
+  assert.match(bot, /value !== "guest_message" && value !== "inline_query"/);
   assert.match(bot, /legacyGuestUpdatePresent/);
   assert.match(bot, /supports_guest_queries\s*:\s*false/);
   assert.match(bot, /drop_pending_updates:\s*false/);
