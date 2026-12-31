@@ -5,7 +5,6 @@ const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const FOUNDER_TELEGRAM_ID = "7781170049";
 const WEBHOOK_URL = "https://yxmfhnbqzudoiwjlrpui.supabase.co/functions/v1/flamexbot-bot";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -36,13 +35,15 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    const { data: profile, error: profileError } = await admin.from("profiles")
-      .select("telegram_id,is_banned").eq("id", authData.user.id).maybeSingle();
-    if (profileError) throw profileError;
-    if (profile?.is_banned) return response({ error: "Account is blocked" }, 403);
-    if (String(profile?.telegram_id ?? "") !== FOUNDER_TELEGRAM_ID) {
-      return response({ error: "Only the FLAMEXBOT founder can configure the Telegram webhook" }, 403);
+    const {data:ownerRows,error:ownerError}=await admin.rpc("flamexbot_owner_identity_for_service_role");
+    const owner=Array.isArray(ownerRows)?ownerRows[0]:ownerRows;
+    if(ownerError||String(owner?.profile_id||"")!==authData.user.id){
+      return response({error:"Only the FLAMEXBOT owner can configure the Telegram webhook"},403);
     }
+    const {data:profile,error:profileError}=await admin.from("profiles")
+      .select("is_banned").eq("id",authData.user.id).maybeSingle();
+    if(profileError)throw profileError;
+    if(profile?.is_banned)return response({error:"Account is blocked"},403);
 
     const { data: webhookSecret, error: webhookSecretError } = await admin.rpc(
       "get_flamexbot_telegram_webhook_secret",

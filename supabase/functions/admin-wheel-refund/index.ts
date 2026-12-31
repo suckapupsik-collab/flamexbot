@@ -11,8 +11,11 @@ Deno.serve(async(req)=>{
   if(!token)return reply({error:"Unauthorized"},401);
   const user=createClient(URL,ANON,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
   const {data:auth,error:authError}=await user.auth.getUser(token);
-  if(authError||auth.user?.id!=="74a352c0-5a26-46a8-9b88-e71d0c3a9879")return reply({error:"Founder access required"},403);
+  if(authError||!auth.user)return reply({error:"Founder access required"},403);
   const admin=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:ownerRows,error:ownerError}=await admin.rpc("flamexbot_owner_identity_for_service_role");
+  const owner=Array.isArray(ownerRows)?ownerRows[0]:ownerRows;
+  if(ownerError||String(owner?.profile_id||"")!==auth.user.id)return reply({error:"Founder access required"},403);
   const {order_id,reason}=await req.json();
   if(typeof order_id!=="string")return reply({error:"Invalid order id"},400);
   const {data:order,error}=await admin.from("flamexbot_wheel_orders").select("*").eq("id",order_id).maybeSingle();

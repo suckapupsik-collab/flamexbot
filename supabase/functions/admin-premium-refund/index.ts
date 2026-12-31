@@ -11,12 +11,15 @@ Deno.serve(async(req)=>{
   if(!token) return reply({error:"Unauthorized"},401);
   const user=createClient(URL,ANON,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
   const {data:auth,error:authError}=await user.auth.getUser(token);
-  if(authError||auth.user?.id!=="74a352c0-5a26-46a8-9b88-e71d0c3a9879") return reply({error:"Founder access required"},403);
+  if(authError||!auth.user) return reply({error:"Founder access required"},403);
+  const admin=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:ownerRows,error:ownerError}=await admin.rpc("flamexbot_owner_identity_for_service_role");
+  const owner=Array.isArray(ownerRows)?ownerRows[0]:ownerRows;
+  if(ownerError||String(owner?.profile_id||"")!==auth.user.id) return reply({error:"Founder access required"},403);
   const body=await req.json();
   const chargeId=typeof body.charge_id==="string"?body.charge_id.trim():"";
   if(!chargeId) return reply({error:"charge_id is required"},400);
   const reason=String(body.reason??"Возврат Premium из панели Основателя").slice(0,500);
-  const admin=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:payment,error:paymentError}=await admin.from("flamexbot_star_payments").select("*").eq("telegram_payment_charge_id",chargeId).maybeSingle();
   if(paymentError) throw paymentError;
   if(!payment||payment.plan!=="premium"||payment.currency!=="XTR") return reply({error:"Платёж Premium не найден"},404);
