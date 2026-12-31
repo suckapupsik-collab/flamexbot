@@ -534,7 +534,7 @@ async function sendBusinessReply(
   return sendRichTelegramMessage(chatId, body, parseMode, replyMarkup, connectionId);
 }
 function mergeFlamexAllowedUpdates(existing: unknown) {
-  const required = ["message", "inline_query", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"];
+  const required = ["message", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"];
   // Preserve other Telegram update subscriptions, but always remove the retired Guest Mode update.
   const previous = Array.isArray(existing)
     ? existing.filter((value): value is string => typeof value === "string" && value !== "guest_message")
@@ -543,17 +543,9 @@ function mergeFlamexAllowedUpdates(existing: unknown) {
 }
 
 async function ensureFlamexBotFeaturesEnabled(currentMe?: any) {
-  // Inline Mode is retained; Guest Mode is explicitly disabled on every setup/self-heal pass.
-  await telegram("setMySettings", {
-    supports_inline_queries: true,
-    inline_query_placeholder: "Стикеры, цитаты и быстрые действия",
-    supports_guest_queries: false,
-  });
-
+  // Retire the public Inline Mode while preserving Guest Mode and normal callback buttons.
+  await telegram("setMySettings", { supports_inline_queries: false, supports_guest_queries: false });
   const verified = await telegram("getMe", {});
-  if (verified?.supports_inline_queries !== true) {
-    throw new Error("Telegram did not confirm Inline Mode in getMe");
-  }
   if (verified?.supports_guest_queries === true) {
     throw new Error("Telegram did not confirm that Guest Mode is disabled");
   }
@@ -4584,10 +4576,6 @@ async function processTelegramUpdate(update: any) {
       business_enabled: update.business_connection?.is_enabled ?? null,
       business_user_id: update.business_connection?.user?.id != null ? String(update.business_connection.user.id) : null,
     }));
-    if (update.inline_query) {
-      await answerFlamexInlineQuery(update.inline_query);
-      return new Response("OK", { status: 200 });
-    }
     // Fast-path Business commands before unrelated inbox, notification, and moderation work.
     // An update already delivered to this webhook remains usable even if another bot deletes
     // the original message moments later. Dispatch from the captured update immediately.
