@@ -2714,6 +2714,7 @@ async function renderUsernameFinder(host) {
   const favoriteNames=new Set(favorites.map(row=>row.username));
   const savedNames=new Set(saved.map(row=>row.username));
   const statusLabels={
+    checking:['ПРОВЕРКА','is-checking'],
     suspected_free:['ПРЕДПОЛОЖИТЕЛЬНО СВОБОДЕН','is-suspected-free'],
     occupied:['ЗАНЯТ','is-occupied'],
     fragment:['FRAGMENT','is-fragment'],
@@ -2804,7 +2805,7 @@ async function renderUsernameFinder(host) {
       if(data?.result){
         result=data.result;
         status.textContent=result.status==='fragment'
-          ?'Найдена публичная карточка Fragment.'
+          ?'Подтверждён активный аукцион/листинг Fragment.'
           :result.status==='suspected_free'
             ?'Найден один предположительно свободный username.'
             :'Проверка завершена.';

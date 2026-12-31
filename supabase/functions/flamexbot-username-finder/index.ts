@@ -124,6 +124,8 @@ async function checkCandidate(username:string){
 }
 
 
+
+
 Deno.serve(async(request:Request)=>{
  if(request.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});
  if(request.method!=="POST")return reply({error:"Method not allowed"},405);
