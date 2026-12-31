@@ -77,3 +77,10 @@ test("getChat negative responses cannot imply that a personal username is free",
   assert.match(edge,/pageNegative&&searchNegative/);
   assert.doesNotMatch(edge,/botNegative|CHAT_NOT_FOUND/);
 });
+
+test("search and next-search buttons use one in-flight request guard and a visible loading state",()=>{
+  assert.match(main,/searchInFlight/);
+  assert.match(main,/button\.textContent='Ищем…'/);
+  assert.match(main,/next\.textContent='Проверяем…'/);
+  assert.match(main,/button\.setAttribute\('aria-busy','true'\)/);
+});
