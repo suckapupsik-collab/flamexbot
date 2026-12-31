@@ -30,7 +30,8 @@ test("public checks never claim guaranteed availability for a personal username"
   assert.match(edge,/telegram_public_page/);
   assert.match(edge,/fragment_public_page/);
   assert.match(edge,/public_search_index/);
-  assert.match(edge,/botNegative&&pageNegative/);
+  assert.match(edge,/pageNegative&&searchNegative/);
+  assert.doesNotMatch(edge,/botNegative/);
   assert.match(edge,/availability_guaranteed:false/);
   assert.match(edge,/status:"suspected_free"/);
   assert.doesNotMatch(edge,/status:"free"|confirmed:true/);
@@ -42,7 +43,7 @@ test("public sources classify positive evidence and never turn a failed lookup i
   assert.match(edge,/status:"occupied"/);
   assert.match(edge,/INSUFFICIENT_PUBLIC_EVIDENCE/);
   assert.match(edge,/PUBLIC_PAGE_NOT_FOUND/);
-  assert.match(edge,/CHAT_NOT_FOUND/);
+  assert.match(edge,/BOT_API_DOES_NOT_RESOLVE_PERSONAL_USERNAMES/);
   assert.match(edge,/FRAGMENT_PUBLIC_PAGE_BLOCKED/);
   assert.doesNotMatch(edge,/USERNAME_MTPROTO_WORKER|account\.checkUsername|contacts\.resolveUsername|channels\.checkUsername|bots\.checkUsername/);
 });
@@ -62,4 +63,17 @@ test("previously checked usernames are excluded from later searches",()=>{
   assert.match(edge,/filter\(x=>!seen\.has/);
   assert.match(uniquenessMigration,/unique\(user_id,username\)/);
   assert.match(migration,/status='suspected_free' where status='free'/);
+});
+
+test("Telegram positive evidence takes priority over Fragment listings",()=>{
+  const checker=edge.slice(edge.indexOf("async function checkCandidate"),edge.indexOf("\nDeno.serve"));
+  const occupied=checker.indexOf('methods.some(x=>x.status==="found")');
+  const fragment=checker.indexOf('fragment?.status==="listed"');
+  assert.ok(occupied>=0&&fragment>occupied,"occupied usernames must not be labelled as Fragment");
+});
+
+test("getChat negative responses cannot imply that a personal username is free",()=>{
+  assert.match(edge,/BOT_API_DOES_NOT_RESOLVE_PERSONAL_USERNAMES/);
+  assert.match(edge,/pageNegative&&searchNegative/);
+  assert.doesNotMatch(edge,/botNegative|CHAT_NOT_FOUND/);
 });
