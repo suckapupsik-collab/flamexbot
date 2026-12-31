@@ -10,11 +10,11 @@ test("Inline Mode is disabled in bot settings", () => {
   assert.doesNotMatch(bot, /supports_inline_queries:\s*true/);
 });
 
-test("Inline query updates are removed from webhook subscriptions and dispatch", () => {
+test("Inline query updates are excluded from webhook subscriptions and dispatch", () => {
   assert.match(bot, /value !== "inline_query"/);
   assert.doesNotMatch(bot, /update\.inline_query/);
   assert.match(webhook, /value !== "inline_query"/);
-  assert.doesNotMatch(webhook, /"inline_query"/);
+  assert.doesNotMatch(webhook, /requiredUpdates[\s\S]*?"inline_query"/);
 });
 
 test("normal Telegram messages, business updates and callback buttons remain supported", () => {
