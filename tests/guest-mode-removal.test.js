@@ -17,25 +17,26 @@ test("Guest Mode request handling and response APIs are removed from the bot", (
 });
 
 test("Inline Mode is disabled while regular Telegram update handling remains enabled", () => {
-  assert.match(bot, /supports_inline_queries\\s*:\\s*false/);
-  assert.doesNotMatch(bot, /update\\.inline_query/);
-  assert.match(bot, /update\\.business_message/);
-  assert.match(bot, /update\\.message/);
+  assert.match(bot, /supports_inline_queries\s*:\s*false/);
+  assert.doesNotMatch(bot, /update\.inline_query/);
+  assert.match(bot, /update\.business_message/);
+  assert.match(bot, /update\.message/);
 });
 
-test("Webhook setup disables Guest Mode and removes legacy guest_message subscriptions", () => {
+test("Webhook setup disables Inline Mode and Guest Mode and removes their subscriptions", () => {
   assert.match(webhookSetup, /supports_guest_queries\s*:\s*false/);
-  assert.doesNotMatch(webhookSetup, /supports_guest_queries\s*:\s*true/);
+  assert.match(webhookSetup, /supports_inline_queries\s*:\s*false/);
   assert.match(webhookSetup, /value !== "guest_message"/);
-  assert.match(webhookSetup, /supports_inline_queries\s*:\s*true/);
+  assert.match(webhookSetup, /value !== "inline_query"/);
   assert.match(webhookSetup, /inlineModeEnabled/);
   assert.match(webhookSetup, /guestUpdateStillAllowed/);
 });
 
-test("Webhook self-repair never resubscribes to Guest Mode updates", () => {
+test("Webhook self-repair never resubscribes to retired update types", () => {
   assert.match(bot, /value !== "guest_message" && value !== "inline_query"/);
   assert.match(bot, /legacyGuestUpdatePresent/);
   assert.match(bot, /supports_guest_queries\s*:\s*false/);
+  assert.match(bot, /supports_inline_queries\s*:\s*false/);
   assert.match(bot, /drop_pending_updates:\s*false/);
 });
 
