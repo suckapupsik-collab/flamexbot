@@ -4214,7 +4214,7 @@ async function renderUserSupport(host) {
   }
   async function uploadFile(chatId,file,caption){
     if(file.size>20*1024*1024)throw new Error('Максимальный размер файла — 20 МБ.');
-    if(file.type&&!/^(image|video|audio)\\//.test(file.type)&&!/[.](pdf|doc|docx|txt|zip|xlsx|csv)$/i.test(file.name))throw new Error('Этот формат файла не поддерживается.');
+    if(file.type&&!/^(image|video|audio)\//.test(file.type)&&!/[.](pdf|doc|docx|txt|zip|xlsx|csv)$/i.test(file.name))throw new Error('Этот формат файла не поддерживается.');
     const base64=await fileToBase64(file);
     return invoke({action:'send_media',chat_id:chatId,file_name:file.name,mime_type:file.type||'application/octet-stream',file_base64:base64,caption});
   }
