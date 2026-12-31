@@ -24,7 +24,7 @@ const applyTheme = theme => { document.documentElement.dataset.theme = ['orange'
 const ILLUSTRATION_GLYPHS = {
   home:'✦',chats:'⌁','sticker-packs':'▣',sticker:'◇','username-finder':'@',
   friends:'♧',directory:'◎',requests:'↗',developer:'⌘',premium:'✧',
-  support:'◉',fire:'♨','year-recap':'✳',commands:'⌘',wheel:'◌',
+  fire:'♨','year-recap':'✳',commands:'⌘',wheel:'◌',
   tariffs:'◇',wallet:'◈',settings:'⚙',users:'◎',achievements:'✦',
   'daily-rewards':'✧',history:'⌁',quotes:'❞',shop:'◆',season:'✦',
 };
@@ -568,7 +568,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
   }
 }
 const PAGE_LABELS = {
-  home:'Обзор', directory:'Все пользователи', year_recap:'Итоги 2026', support:'Техподдержка', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
+  home:'Обзор', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
   missions:'Ежедневные задания', wallet:'Баланс', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
   stats:'Статистика', commands:'Все команды', usernames:'Поиск юзернеймов', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
 };
@@ -1527,142 +1527,6 @@ async function openBusinessChat(id) {
   });
 }
 
-async function renderSupportInbox(host) {
-  const {data:allowed,error:accessError}=await supabase.rpc('is_flamexbot_admin');
-  if(accessError||allowed!==true||!state.isAdmin){
-    host.innerHTML='<div class="page-heading"><h1>Нет доступа</h1><p class="muted">Входящие доступны только владельцу и администраторам.</p></div>';
-    return;
-  }
-  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · SUPPORT</div><h1>Техподдержка</h1><p class="muted">Обращения пользователей, входящие сообщения и ответы от имени FLAMEXBOT.</p></div>
-    <div class="support-inbox"><aside class="support-chat-list"><div class="support-list-head"><b>Диалоги</b><button class="outline small" id="support-refresh" type="button">↻</button></div><div class="support-chat-items"><div class="empty-state">Загрузка диалогов…</div></div></aside>
-    <section class="support-thread"><div class="support-thread-placeholder"><span>✉</span><b>Выбери диалог</b><small>Здесь появится история сообщений с пользователем.</small></div></section></div>`;
-  const list=host.querySelector('.support-chat-items');
-  const thread=host.querySelector('.support-thread');
-  let activeId=null;
-  const supportMediaInfo=raw=>{try{const value=JSON.parse(raw||"");return value&&value._fx_media===1?value:null;}catch{return null;}};
-  const renderSupportMessages=messages=>(messages||[]).map(msg=>{
-    const media=supportMediaInfo(msg.content);
-    const caption=media?.caption||(!media?msg.content:"");
-    const attachment=media?'<button type="button" class="support-attachment" data-support-media="'+esc(msg.telegram_message_id)+'">📎 '+esc(media.file_name||msg.message_type||"Вложение")+' · Открыть</button>':"";
-    return '<article class="support-message '+(msg.direction==='outgoing'?'outgoing':'incoming')+'">'+(caption?'<p>'+esc(caption)+'</p>':"")+attachment+'<time>'+formatMskDateTime(msg.created_at,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</time></article>';
-  }).join('')||'<div class="empty-state">Сообщений пока нет.</div>';
-  const bindSupportMedia=root=>{
-    root.querySelectorAll('[data-support-media]').forEach(button=>button.addEventListener('click',async()=>{
-      if(button.dataset.loading==="1"||button.dataset.loaded==="1")return;
-      button.dataset.loading="1";button.disabled=true;button.textContent="Загружаем файл…";
-      try{
-        const {data:{session}}=await supabase.auth.getSession();
-        if(!session?.access_token)throw new Error("Сессия администратора истекла");
-        const response=await fetch(SUPABASE_URL+'/functions/v1/flamexbot-support-inbox',{
-          method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY,Authorization:'Bearer '+session.access_token},
-          body:JSON.stringify({action:'media',chat_id:activeId,message_id:Number(button.dataset.supportMedia)})
-        });
-        if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error||'Не удалось загрузить файл');}
-        const blob=await response.blob(),url=URL.createObjectURL(blob),article=button.closest('.support-message');
-        const type=blob.type||"";
-        if(type.startsWith('image/')){
-          const image=document.createElement('img');image.src=url;image.alt='Вложение пользователя';image.className='support-media-preview';image.loading='lazy';article.insertBefore(image,button);
-        }else if(type.startsWith('video/')){
-          const video=document.createElement('video');video.src=url;video.controls=true;video.playsInline=true;video.className='support-media-preview';article.insertBefore(video,button);
-        }else{
-          const link=document.createElement('a');link.href=url;link.download='';link.textContent='Скачать файл';link.className='support-media-download';article.insertBefore(link,button);
-        }
-        button.textContent='Файл загружен';button.dataset.loaded="1";
-      }catch(error){toast(error.message||'Ошибка загрузки');button.textContent='Повторить загрузку';}
-      finally{button.disabled=false;button.dataset.loading="0";}
-    }));
-  };
-  const loadList=async()=>{
-    const {data,error}=await supabase.functions.invoke('flamexbot-support-inbox',{body:{action:'list'}});
-    if(error||data?.error){list.innerHTML='<div class="empty-state">Не удалось загрузить входящие: '+esc(data?.error||error?.message||'ошибка')+'</div>';return;}
-    const chats=data?.chats||[];
-    const categoryNames={bug:'Ошибка',account:'Аккаунт',payments:'Оплата',business:'Business',suggestion:'Предложение',other:'Другое'};
-    const statusNames={open:'Открыто',waiting_user:'Ждём пользователя',closed:'Закрыто'};
-    const priorityNames={normal:'Обычный',high:'Высокий'};
-    list.innerHTML=chats.length?chats.map(chat=>{
-      const name=[chat.first_name,chat.last_name].filter(Boolean).join(' ')||chat.username||chat.telegram_user_id;
-      return `<button type="button" class="support-chat-choice ${activeId===chat.id?'selected':''}" data-support-chat="${esc(chat.id)}">
-        <span class="support-avatar">${esc((name||'U').slice(0,1).toUpperCase())}</span><span class="support-chat-copy"><b>${esc(name)}</b><small>${esc(chat.subject||'Обращение')} · ${esc(categoryNames[chat.category]||'Другое')} · ${esc(priorityNames[chat.priority]||'Обычный')}</small><small>${chat.username?'@'+esc(chat.username)+' · ':''}${esc(chat.last_message_preview||'Новое обращение')}</small></span>
-        <span class="support-chat-meta"><i class="support-status-text">${esc(statusNames[chat.status]||'Открыто')}</i>${chat.unread_count?'<i>'+Number(chat.unread_count)+'</i>':''}<time>${chat.last_message_at?formatMskTime(chat.last_message_at):''}</time></span></button>`;
-    }).join(''):'<div class="empty-state">Пока нет обращений. Новые анкеты появятся здесь автоматически.</div>';
-    list.querySelectorAll('[data-support-chat]').forEach(btn=>btn.addEventListener('click',()=>openChat(btn.dataset.supportChat)));
-  };
-  const openChat=async id=>{
-    activeId=id;
-    list.querySelectorAll('[data-support-chat]').forEach(btn=>btn.classList.toggle('selected',btn.dataset.supportChat===id));
-    const {data,error}=await supabase.functions.invoke('flamexbot-support-inbox',{body:{action:'messages',chat_id:id}});
-    if(error||data?.error){thread.innerHTML='<div class="empty-state">Не удалось открыть диалог: '+esc(data?.error||error?.message||'ошибка')+'</div>';return;}
-    const chat=data.chat||{};
-    const name=[chat.first_name,chat.last_name].filter(Boolean).join(' ')||chat.username||chat.telegram_user_id;
-    const categoryNames={bug:'Ошибка в работе',account:'Аккаунт и профиль',payments:'Оплата и подписка',business:'Telegram Business',suggestion:'Предложение',other:'Другое'};
-    const statusNames={open:'Открыто',waiting_user:'Ожидает пользователя',closed:'Закрыто'};
-    const priorityNames={normal:'Обычный',high:'Высокий'};
-    thread.innerHTML=`<div class="support-thread-head"><button class="support-back outline small" id="support-back" type="button">← Диалоги</button><div><b>${esc(chat.subject||name)}</b><small>${esc(name)} · ID ${esc(chat.telegram_user_id||'')} · ${esc(categoryNames[chat.category]||'Другое')} · Приоритет: ${esc(priorityNames[chat.priority]||'Обычный')} · ${esc(statusNames[chat.status]||'Открыто')}</small></div><button class="outline small" id="support-close-ticket" type="button">${chat.status==='closed'?'Закрыто':'Закрыть обращение'}</button></div>
-      <div class="support-message-list">${renderSupportMessages(data.messages||[])}</div>
-      <form class="support-reply-form" id="support-reply-form"><label class="support-attach-label" title="Прикрепить файл">＋<input type="file" name="attachment" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.zip,.txt" hidden></label><textarea name="content" rows="2" maxlength="4096" placeholder="Сообщение или подпись к файлу…"></textarea><span class="support-selected-file" aria-live="polite"></span><button class="primary" type="submit">Отправить ↗</button></form>`;
-    thread.classList.add('active');
-    thread.querySelector('#support-back')?.addEventListener('click',()=>thread.classList.remove('active'));
-    thread.querySelector('#support-close-ticket')?.addEventListener('click',async event=>{
-      if(chat.status==='closed')return;
-      const button=event.currentTarget;button.disabled=true;button.textContent='Закрываем…';
-      const result=await supabase.functions.invoke('flamexbot-support-inbox',{body:{action:'close',chat_id:id}});
-      if(result.error||result.data?.error){button.disabled=false;button.textContent='Закрыть обращение';toast(result.data?.error||result.error?.message||'Не удалось закрыть обращение');return;}
-      toast('Обращение закрыто');await openChat(id);await loadList();
-    });
-    const messageList=thread.querySelector('.support-message-list');
-    if(messageList)messageList.scrollTop=messageList.scrollHeight;
-    bindSupportMedia(thread);
-    const replyForm=thread.querySelector('#support-reply-form');
-    const attachmentInput=replyForm?.elements.attachment;
-    const selectedFile=replyForm?.querySelector('.support-selected-file');
-    attachmentInput?.addEventListener('change',()=>{const file=attachmentInput.files?.[0];if(selectedFile)selectedFile.textContent=file?file.name+' · '+(file.size/1024/1024).toFixed(1)+' МБ':'';});
-    replyForm?.addEventListener('submit',async event=>{
-      event.preventDefault();
-      const form=event.currentTarget,input=form.elements.content,file=form.elements.attachment?.files?.[0];
-      const content=String(input.value||'').trim(),button=form.querySelector('button[type=submit]');
-      if(!content&&!file)return;
-      if(file&&file.size>20*1024*1024){toast('Максимальный размер файла — 20 МБ');return;}
-      button.disabled=true;button.textContent='Отправляем…';
-      let result;
-      if(file){
-        try{
-          const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(new Error('Не удалось прочитать файл'));reader.readAsDataURL(file);});
-          const base64=String(dataUrl).split(',')[1]||'';
-          result=await supabase.functions.invoke('flamexbot-support-inbox',{body:{action:'send_media',chat_id:id,file_name:file.name,mime_type:file.type||'application/octet-stream',file_base64:base64,caption:content}});
-        }catch(error){result={data:{error:error.message}};}
-      }else result=await supabase.functions.invoke('flamexbot-support-inbox',{body:{action:'send',chat_id:id,content}});
-      button.disabled=false;button.textContent='Отправить ↗';
-      if(result.error||result.data?.error){toast(result.data?.error||result.error?.message||'Не удалось отправить');return;}
-      input.value='';if(attachmentInput)attachmentInput.value='';if(selectedFile)selectedFile.textContent='';
-      await openChat(id);await loadList();
-    });
-    await loadList();
-  };
-  host.querySelector('#support-refresh')?.addEventListener('click',loadList);
-  await loadList();
-  let polling=false;
-  const refreshTimer=setInterval(async()=>{
-    if(!host.isConnected||state.page!=='support'){clearInterval(refreshTimer);return;}
-    if(polling)return;
-    polling=true;
-    try{
-      await loadList();
-      if(activeId){
-        const {data}=await supabase.functions.invoke('flamexbot-support-inbox',{body:{action:'messages',chat_id:activeId}});
-        const messageList=thread.querySelector('.support-message-list');
-        if(data?.messages&&messageList){
-          const wasNearBottom=messageList.scrollHeight-messageList.scrollTop-messageList.clientHeight<90;
-          messageList.innerHTML=renderSupportMessages(data.messages||[]);
-          bindSupportMedia(messageList);
-          if(wasNearBottom)messageList.scrollTop=messageList.scrollHeight;
-        }
-      }
-    }catch(error){console.warn('Support inbox refresh skipped:',error?.message||error);}
-    finally{polling=false;}
-  },6000);
-}
-
-
 async function renderBotInbox(host) {
   const {data:allowed,error:accessError}=await supabase.rpc('is_flamexbot_admin');
   if(accessError||allowed!==true||!state.isAdmin){
@@ -1790,7 +1654,7 @@ async function renderAdmin(host) {
     <div class="admin-section-title"><div><div class="eyebrow">CONTROL MODULES</div><h3>Инструменты управления</h3></div><span class="admin-secure">🔐 Защищённый доступ</span></div>
     <div class="admin-module-grid">
       <button class="admin-module" data-go="inbox"><span class="admin-module-icon users">✉</span><b>Личные сообщения бота</b><small>Все личные сообщения, которые пользователи отправляют FLAMEXBOT</small><i>Открыть →</i></button>
-       <button class="admin-module" data-go="support"><span class="admin-module-icon users">🛟</span><b>Техподдержка</b><small>Отдельные обращения пользователей и ответы поддержки</small><i>Открыть →</i></button>
+
       <button class="admin-module" data-go="users"><span class="admin-module-icon users">👥</span><b>Все пользователи</b><small>Поиск, сортировка, фильтры и карточки участников</small><i>Открыть →</i></button>
       <button class="admin-module" data-admin-filter="verified"><span class="admin-module-icon verify">🔵</span><b>Верификация</b><small>Синие галочки и официальные значки ролей</small><i>Управлять →</i></button>
       <button class="admin-module" data-admin-filter="premium"><span class="admin-module-icon premium">✦</span><b>Premium</b><small>Выдача, продление и снятие подписки</small><i>Управлять →</i></button>
@@ -4197,147 +4061,6 @@ async function renderSeasonPass(host) {
   });
   draw();
 }
-async function renderUserSupport(host) {
-  const edgeUrl=SUPABASE_URL+'/functions/v1/flamexbot-user-support';
-  const categories=[['bot_errors','Ошибки бота'],['mini_app','Проблемы Mini App'],['payments','Оплата и тарифы'],['stickers','Стикер-паки'],['account','Аккаунт'],['friends','Друзья'],['other','Другая проблема']];
-  const statusLabels={new:'Новое',open:'Открыто',in_progress:'В обработке',waiting_user:'Ожидает твоего ответа',resolved:'Решено',closed:'Закрыто'};
-  let tickets=[],selectedId=null,selectedChat=null,messages=[],loading=false;
-  host.innerHTML='<div class="page-heading"><div class="eyebrow">FLAMEXBOT · HELP DESK</div><h1>Техподдержка <span>🛟</span></h1><p class="muted">Обращения, вложения и ответы команды в одном месте.</p></div><div class="support-user-layout"><aside class="support-user-list" id="support-user-tickets"><div class="empty-state">Загружаем обращения…</div></aside><section class="support-thread user-support-thread" id="user-support-thread"><div class="support-thread-placeholder">Загружаем обращения…</div></section></div>';
-  const list=host.querySelector('#support-user-tickets'),thread=host.querySelector('#user-support-thread');
-  async function invoke(body){
-    const {data,error}=await supabase.functions.invoke('flamexbot-user-support',{body});
-    if(error)throw new Error(error.message||'Запрос к техподдержке не выполнен.');
-    if(data?.error)throw new Error(data.error);
-    return data||{};
-  }
-  async function authMedia(body){
-    const {data:{session}}=await supabase.auth.getSession();
-    if(!session?.access_token)throw new Error('Сессия истекла. Войди снова.');
-    const response=await fetch(edgeUrl,{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY,Authorization:'Bearer '+session.access_token},body:JSON.stringify(body)});
-    if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error||'Не удалось загрузить вложение.');}
-    return response.blob();
-  }
-  const parseMedia=message=>{try{const item=JSON.parse(message.content||'');return item&&item._fx_media===1?item:null;}catch{return null;}};
-  function renderMessages(rows){
-    return (rows||[]).map(message=>{
-      const media=parseMedia(message),caption=media?.caption||(!media?message.content:'');
-      const attachment=media?'<button type="button" class="support-attachment" data-user-support-media="'+Number(message.telegram_message_id)+'" data-chat-id="'+esc(selectedId)+'">📎 '+esc(media.file_name||'Вложение')+' · Открыть</button>':'';
-      return '<article class="support-message '+(message.direction==='outgoing'?'outgoing':'incoming')+'">'+(caption?'<p>'+esc(caption)+'</p>':'')+attachment+'<time>'+formatMskDateTime(message.created_at,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</time></article>';
-    }).join('')||'<div class="empty-state">Сообщений пока нет.</div>';
-  }
-  function bindMedia(root){
-    root.querySelectorAll('[data-user-support-media]').forEach(button=>button.addEventListener('click',async()=>{
-      if(button.dataset.loading==='1'||button.dataset.loaded==='1')return;
-      button.dataset.loading='1';button.disabled=true;button.textContent='Загружаем файл…';
-      try{
-        const blob=await authMedia({action:'media',chat_id:button.dataset.chatId,message_id:Number(button.dataset.userSupportMedia)});
-        const url=URL.createObjectURL(blob),article=button.closest('.support-message');
-        if(blob.type.startsWith('image/')){const image=document.createElement('img');image.src=url;image.alt='Вложение';image.className='support-media-preview';image.loading='lazy';article.insertBefore(image,button);}
-        else if(blob.type.startsWith('video/')){const video=document.createElement('video');video.src=url;video.controls=true;video.playsInline=true;video.className='support-media-preview';article.insertBefore(video,button);}
-        else if(blob.type.startsWith('audio/')){const audio=document.createElement('audio');audio.src=url;audio.controls=true;article.insertBefore(audio,button);}
-        else{const link=document.createElement('a');link.href=url;link.download='';link.textContent='Скачать вложение';link.className='support-media-download';article.insertBefore(link,button);}
-        button.dataset.loaded='1';button.textContent='Файл открыт';
-      }catch(error){toast(error.message||'Не удалось загрузить файл.');button.textContent='Повторить загрузку';}
-      finally{button.dataset.loading='0';button.disabled=false;}
-    }));
-  }
-  const renderTicketList=()=>{
-    const activeCount=tickets.filter(t=>['new','open','in_progress','waiting_user'].includes(t.status)).length;
-    list.innerHTML='<div class="support-user-list-head"><div><b>Мои обращения</b><small>'+tickets.length+' всего · '+activeCount+' активных</small></div><button class="outline small" id="support-new-ticket" type="button" '+(activeCount?'disabled':'')+'>＋ Новое</button></div>'+
-      (tickets.length?tickets.map(ticket=>'<button type="button" class="support-user-ticket '+(ticket.id===selectedId?'selected':'')+'" data-user-ticket="'+esc(ticket.id)+'"><span class="support-user-ticket-top"><b>'+esc(ticket.subject||'Обращение')+'</b><i class="support-status-pill status-'+esc(ticket.status)+'">'+esc(statusLabels[ticket.status]||ticket.status)+'</i></span><small>'+esc(categories.find(c=>c[0]===ticket.category)?.[1]||'Другая проблема')+'</small><small>'+esc(ticket.last_message_preview||'Нет сообщений')+'</small><time>'+(ticket.last_message_at?formatMskDateTime(ticket.last_message_at,{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'')+'</time></button>').join(''):'<div class="empty-state">У тебя пока нет обращений. Нажми «＋ Новое».</div>');
-    list.querySelectorAll('[data-user-ticket]').forEach(button=>button.addEventListener('click',()=>selectTicket(button.dataset.userTicket)));
-    list.querySelector('#support-new-ticket')?.addEventListener('click',()=>{if(!activeCount)renderCreateForm();});
-  };
-  function fileToBase64(file){
-    return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||'').split(',')[1]||'');reader.onerror=()=>reject(new Error('Не удалось прочитать файл.'));reader.readAsDataURL(file);});
-  }
-  function bindFileLabel(form){
-    const input=form.querySelector('input[type=file]'),label=form.querySelector('.support-selected-file');
-    input?.addEventListener('change',()=>{const file=input.files?.[0];if(label)label.textContent=file?file.name+' · '+(file.size/1024/1024).toFixed(1)+' МБ':'';});
-  }
-  async function uploadFile(chatId,file,caption){
-    if(file.size>20*1024*1024)throw new Error('Максимальный размер файла — 20 МБ.');
-    if(file.type&&!/^(image|video|audio)\//.test(file.type)&&!/[.](pdf|doc|docx|txt|zip|xlsx|csv)$/i.test(file.name))throw new Error('Этот формат файла не поддерживается.');
-    const base64=await fileToBase64(file);
-    return invoke({action:'send_media',chat_id:chatId,file_name:file.name,mime_type:file.type||'application/octet-stream',file_base64:base64,caption});
-  }
-  function renderCreateForm(){
-    selectedId=null;selectedChat=null;messages=[];renderTicketList();
-    thread.innerHTML='<div class="support-ticket-intro"><span class="support-ticket-icon">＋</span><div><h2>Новое обращение</h2><p>Выбери категорию, опиши проблему и прикрепи скриншот или файл при необходимости.</p></div></div>'+
-      '<form class="support-ticket-form" id="support-ticket-form"><label>Тема обращения<input name="subject" minlength="5" maxlength="120" placeholder="Например: Не открывается Mini App" required></label>'+
-      '<div class="support-ticket-fields"><label>Категория<select name="category" required>'+categories.map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')+'</select></label>'+
-      '<label>Приоритет<select name="priority"><option value="normal">Обычный</option><option value="high">Высокий</option></select></label></div>'+
-      '<label>Описание проблемы<textarea name="description" rows="6" minlength="20" maxlength="4000" placeholder="Опиши, что произошло, и как воспроизвести проблему." required></textarea><small>Не отправляй пароли, коды входа и токены.</small></label>'+
-      '<label class="support-attach-field">Вложение <input type="file" name="attachment" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.zip,.txt,.xlsx,.csv"><small class="support-selected-file"></small></label>'+
-      '<button class="primary" type="submit">Создать обращение ↗</button></form>';
-    const form=thread.querySelector('#support-ticket-form');bindFileLabel(form);
-    form?.addEventListener('submit',async event=>{
-      event.preventDefault();const button=form.querySelector('button[type=submit]'),values=new FormData(form),file=form.elements.attachment.files?.[0];
-      const payload={action:'create_ticket',subject:String(values.get('subject')||'').trim(),category:String(values.get('category')||'other'),priority:String(values.get('priority')||'normal'),description:String(values.get('description')||'').trim()};
-      if(payload.subject.length<5||payload.description.length<20){toast('Укажи тему и подробное описание.');return;}
-      if(file&&file.size>20*1024*1024){toast('Максимальный размер файла — 20 МБ.');return;}
-      button.disabled=true;button.textContent='Создаём…';
-      try{
-        const created=await invoke(payload),ticketId=created.chat_id||created.chat?.id;
-        if(!ticketId)throw new Error('Тикет создан, но сервер не вернул его идентификатор.');
-        if(file){try{await uploadFile(ticketId,file,payload.description);}catch(error){toast('Тикет создан, но вложение не загрузилось: '+error.message);}}
-        await loadTickets(ticketId);toast('Обращение создано.');
-      }catch(error){toast(error.message||'Не удалось создать обращение.');button.disabled=false;button.textContent='Создать обращение ↗';}
-    });
-  }
-  async function selectTicket(id){
-    selectedId=id;renderTicketList();thread.innerHTML='<div class="empty-state">Загружаем переписку…</div>';
-    try{const data=await invoke({action:'messages',chat_id:id});selectedChat=data.chat||null;messages=data.messages||[];renderTicket();}
-    catch(error){thread.innerHTML='<div class="business-warning">'+esc(error.message||'Не удалось открыть тикет.')+'</div>';}
-  }
-  function renderTicket(){
-    if(!selectedChat)return renderCreateForm();
-    const status=statusLabels[selectedChat.status]||selectedChat.status,canReply=selectedChat.status!=='closed';
-    thread.innerHTML='<div class="support-thread-head"><div><b>'+esc(selectedChat.subject||'Обращение')+'</b><small>'+esc(categories.find(c=>c[0]===selectedChat.category)?.[1]||'Другая проблема')+' · '+esc(status)+'</small></div><span class="support-status-pill status-'+esc(selectedChat.status)+'">'+esc(status)+'</span></div>'+
-      '<div class="support-message-list">'+renderMessages(messages)+'</div>'+
-      (canReply?'<form class="support-reply-form user-support-reply" id="user-support-form"><label class="support-attach-label">＋<input type="file" name="attachment" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.zip,.txt,.xlsx,.csv" hidden></label><textarea name="content" maxlength="4000" placeholder="Напиши дополнительную информацию…"></textarea><small class="support-selected-file"></small><button class="primary" type="submit">Отправить ↗</button></form>':'<div class="support-closed-ticket-note">Обращение закрыто. Создай новое, чтобы обратиться в поддержку ещё раз.</div>');
-    const form=thread.querySelector('#user-support-form');bindFileLabel(form);bindMedia(thread);
-    const messageList=thread.querySelector('.support-message-list');if(messageList)messageList.scrollTop=messageList.scrollHeight;
-    form?.addEventListener('submit',async event=>{
-      event.preventDefault();const button=form.querySelector('button[type=submit]'),input=form.elements.content,file=form.elements.attachment.files?.[0];
-      const content=String(input.value||'').trim();if(!content&&!file)return;
-      if(file&&file.size>20*1024*1024){toast('Максимальный размер файла — 20 МБ.');return;}
-      button.disabled=true;button.textContent='Отправляем…';
-      try{if(file)await uploadFile(selectedId,file,content);else await invoke({action:'send',chat_id:selectedId,content});await selectTicket(selectedId);await loadTickets(selectedId);toast('Сообщение отправлено.');}
-      catch(error){toast(error.message||'Не удалось отправить сообщение.');button.disabled=false;button.textContent='Отправить ↗';}
-    });
-  }
-  async function loadTickets(preferredId){
-    const data=await invoke({action:'list_tickets'});tickets=data.tickets||[];renderTicketList();
-    const nextId=preferredId||selectedId||data.active_ticket_id||tickets[0]?.id||null;
-    if(nextId&&tickets.some(ticket=>ticket.id===nextId)){
-      if(nextId!==selectedId||!selectedChat)await selectTicket(nextId);
-      else{const item=tickets.find(ticket=>ticket.id===selectedId);if(item){selectedChat={...selectedChat,...item};renderTicketList();}}
-    }else if(!tickets.length)renderCreateForm();else if(selectedId&&!tickets.some(ticket=>ticket.id===selectedId))renderCreateForm();
-  }
-  const firstTicket=async()=>{
-    try{await loadTickets();}
-    catch(error){thread.innerHTML='<div class="business-warning">Не удалось загрузить обращения: '+esc(error.message||'ошибка')+'</div><button class="outline" type="button" id="support-user-retry">Повторить</button>';thread.querySelector('#support-user-retry')?.addEventListener('click',firstTicket);}
-  };
-  await firstTicket();
-  if(state.userSupportPollTimer)clearInterval(state.userSupportPollTimer);
-  state.userSupportPollTimer=setInterval(async()=>{
-    if(!host.isConnected||state.page!=='support'){clearInterval(state.userSupportPollTimer);return;}
-    if(document.hidden||loading)return;loading=true;
-    try{
-      const data=await invoke({action:'list_tickets'});tickets=data.tickets||[];renderTicketList();
-      const item=tickets.find(ticket=>ticket.id===selectedId);
-      if(item){
-        const messagesData=await invoke({action:'messages',chat_id:selectedId});
-        const newMessages=messagesData.messages||[];
-        if(newMessages.length!==messages.length||item.status!==selectedChat?.status){selectedChat=messagesData.chat||item;messages=newMessages;renderTicket();}
-      }else if(!selectedId&&data.active_ticket_id)await selectTicket(data.active_ticket_id);
-    }catch(error){console.warn('User support refresh skipped:',error?.message||error);}
-    finally{loading=false;}
-  },7000);
-}
-
-
 async function renderBotBanners(host) {
   const {data:rows,error}=await supabase.from('flamexbot_bot_banners')
     .select('banner_key,image_url,caption,enabled').order('banner_key');
