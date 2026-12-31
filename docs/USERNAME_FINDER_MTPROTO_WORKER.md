@@ -1,45 +1,30 @@
-# FLAMEXBOT Username Finder — checked single-result mode
+# FLAMEXBOT Username Finder — public-only mode
 
-Each click performs one search session and the UI receives no more than one result. The server generates a bounded internal pool, skips usernames already attempted by this user, checks up to three candidates sequentially, and returns only a result that is confirmed as free by `account.checkUsername` or is explicitly reported as a Fragment collectible. Occupied, invalid and unavailable candidates are recorded in history but never displayed as a suggested free name.
+This implementation does not use MTProto. It does not read or require an API ID, API hash, or personal session string. The only Telegram credential is the existing bot token, stored as a Supabase Edge Function secret and never returned to the browser.
 
-## Methods and semantics
+## Available checks
 
-- `account.checkUsername` is authoritative for an ordinary user's personal username. Only a true available response can produce `free`.
-- `contacts.resolveUsername` is supplemental existence resolution. A resolved peer means occupied; a not-found response does not prove availability.
-- Bot API `getChat` is supplemental only for public chats/channels/supergroups/bots. A failed getChat does not prove that a personal username is free.
-- `channels.checkUsername` is not used in personal-user mode: it requires the concrete `InputChannel` of the channel/supergroup that will receive the username.
-- `bots.checkUsername` is not used in personal-user mode: it is scoped to managed-bot creation and a username ending in `bot`.
-- Fragment links are shown only when Telegram returns `USERNAME_PURCHASE_AVAILABLE`. The app does not invent auction prices, bids or offers and does not scrape around login or CAPTCHA.
+- Bot API getChat: successful resolution confirms an existing public chat or channel. It does not enumerate arbitrary personal Telegram profiles. A failed result is not proof that a personal username is registrable.
+- Public t.me/<username> page: a positively identified public peer counts as occupied. A 404 is only a negative signal, never registration proof by itself.
+- Public Fragment username page: FRAGMENT is returned only when the page contains the matching username and an active listing/auction marker. A price is shown only when parsed from the real page.
+- Public search index: an exact t.me/<username> result is positive evidence. No indexed result is not proof of availability.
+- Local format validation: rejects invalid characters and lengths before network requests.
 
-## Worker configuration
+## Result meanings
 
-The Supabase Edge Function requires server-only secrets:
+- occupied: a public Telegram peer was positively identified.
+- fragment: an active Fragment listing/auction for the exact username was positively identified.
+- suspected_free: Bot API and the public Telegram page both returned a negative lookup. This is only an inference; it is not confirmation that the name can be registered.
+- unavailable: one or more sources were blocked or rate-limited.
+- invalid: candidate failed local username syntax.
+- error: technical failure or insufficient evidence.
 
-- `USERNAME_MTPROTO_WORKER_URL`
-- `USERNAME_MTPROTO_WORKER_KEY`
+There is deliberately no free or confirmed state. Personal username ownership/registration cannot be guaranteed with public-only methods.
 
-The dedicated persistent worker stores the owner-approved Telegram API ID, API hash and encrypted owner-account session in its own secret manager. Do not paste these credentials into the Mini App, browser, chat or Git repository. The worker must run one session, serialize requests, enforce FloodWait backoff and redact secrets.
+## One result per search
 
-### Health
+The server builds a bounded candidate pool, skips usernames already in the user's private result history, checks at most three candidates in sequence, and returns at most one visible result. Occupied/error candidates are recorded in history and not shown as suggested usernames. Rate limiting is enforced per authenticated user. Saved names do not run active monitoring.
 
-`GET /health` returns `{ "ok": true, "mtproto_ready": true, "single_session": true }` only after the encrypted session is loaded and authorized.
+## Operational constraints
 
-### One username
-
-`POST /v1/username/check` receives:
-```json
-{
-  "username": "sample_name",
-  "mode": "user",
-  "method": "account.checkUsername",
-  "supplemental_methods": ["contacts.resolveUsername", "bot_api.getChat"]
-}
-```
-
-Return method-level results as `method_results` or `results`. Each item must include `method`, `ok`, optional `result` or `available`, and an optional Telegram `error_code`. The worker should return only safe status evidence: never return authorization headers, session strings, phone numbers, profile dumps or raw peer data.
-
-A contradiction between the account check and a resolved public peer yields `SOURCE_CONFLICT`; it must never be shown as free. A timeout, missing method result or unrecognized Telegram error is an error, never a free result.
-
-## Monitoring
-
-The app's saved-name list is not an active monitor. Periodic checks and notifications stay disabled until a separately deployed scheduler has been built and tested.
+Public sites can block or throttle automated requests. The implementation does not bypass login, CAPTCHA, rate limits, or access controls. Telegram bot token, Supabase service-role key and profile storage paths remain server-side.
