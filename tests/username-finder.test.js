@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const baseMigration=await readFile(new URL("../supabase/migrations/20261231100000_flamexbot_username_finder.sql",import.meta.url),"utf8");
+const main=await readFile(new URL("../src/main.js",import.meta.url),"utf8");
 const edge=await readFile(new URL("../supabase/functions/flamexbot-username-finder/index.ts",import.meta.url),"utf8");
 const migration=await readFile(new URL("../supabase/migrations/20261231120000_public_username_checks_secure_titles_and_avatars.sql",import.meta.url),"utf8");
 const uniquenessMigration=await readFile(new URL("../supabase/migrations/20261231104000_flamexbot_username_single_result_checker.sql",import.meta.url),"utf8");
