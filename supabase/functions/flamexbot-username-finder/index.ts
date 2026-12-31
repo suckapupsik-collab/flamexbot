@@ -3,14 +3,6 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const MTPROTO_WORKER_URL = Deno.env.get("USERNAME_MTPROTO_WORKER_URL") ?? "";
-const MTPROTO_WORKER_KEY = Deno.env.get("USERNAME_MTPROTO_WORKER_KEY") ?? "";
-
-const supabaseAdmin = SUPABASE_SERVICE_ROLE_KEY
-  ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
-  : null;
-
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -112,8 +104,7 @@ function generateCandidates(filters: Record<string, unknown>, count = 36) {
       length: username.length,
       quality_score: qualityScore(username),
       category: categoryFor(username),
-      status: "unknown",
-      last_checked_at: null,
+      status: "candidate",
     }))
     .filter(candidate => {
       if (style === "short") return candidate.length <= 8;
@@ -125,48 +116,6 @@ function generateCandidates(filters: Record<string, unknown>, count = 36) {
 
   return shuffle(candidates).slice(0, Math.min(40, Math.max(1, count)))
     .sort((a,b) => b.quality_score - a.quality_score || a.length - b.length);
-}
-
-async function mtprotoHealth() {
-  if (!MTPROTO_WORKER_URL || !MTPROTO_WORKER_KEY) {
-    return {
-      configured: false,
-      status: "not_configured",
-      code: "MTPROTO_WORKER_REQUIRED",
-      reason: "Проверка доступности не подключена. Telegram Bot API не умеет проверять свободные пользовательские имена. Нужен отдельный постоянно работающий MTProto worker с разрешённой сессией владельца.",
-    };
-  }
-  try {
-    const response = await fetch(new URL("/health", MTPROTO_WORKER_URL), {
-      headers: { Authorization: "Bearer " + MTPROTO_WORKER_KEY },
-      cache: "no-store",
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) throw new Error("MTProto worker health returned " + response.status);
-    const health = await response.json();
-    return {
-      configured: health?.ok === true && health?.mtproto_ready === true,
-      status: health?.ok === true && health?.mtproto_ready === true ? "ready" : "not_configured",
-      code: health?.code || (health?.ok ? "MTPROTO_SESSION_REQUIRED" : "MTPROTO_WORKER_UNAVAILABLE"),
-      reason: health?.reason || "MTProto worker доступен, но авторизованная пользовательская сессия не готова.",
-    };
-  } catch (error) {
-    return {
-      configured: false,
-      status: "unavailable",
-      code: "MTPROTO_WORKER_UNAVAILABLE",
-      reason: "Не удалось связаться с MTProto worker. Статусы usernames не проверялись.",
-    };
-  }
-}
-
-function statusForWorker(result: any) {
-  const code = String(result?.error_code || result?.code || "");
-  if (code === "USERNAME_PURCHASE_AVAILABLE") return "fragment";
-  if (code === "USERNAME_OCCUPIED") return "occupied";
-  if (code === "USERNAME_INVALID") return "invalid";
-  if (result?.status && ["free","occupied","fragment","unavailable","invalid","error"].includes(result.status)) return result.status;
-  return "error";
 }
 
 Deno.serve(async (request: Request) => {
@@ -185,17 +134,10 @@ Deno.serve(async (request: Request) => {
   if (authError || !authData.user) return reply({ error: "Сессия истекла. Войди в FLAMEXBOT заново." }, 401);
   const userId = authData.user.id;
   const body = await request.json().catch(() => ({} as any));
-  const action = String(body?.action || "status");
-  const health = await mtprotoHealth();
+  const action = String(body?.action || "generate");
 
   if (action === "status") {
-    return reply({
-      ok: true,
-      mtproto: health,
-      bot_api_username_check_supported: false,
-      max_watch_items: 10,
-      candidate_generation: "ready",
-    });
+    return reply({ ok: true, candidate_generation: "ready", availability_checking: false, max_saved_items: 10 });
   }
 
   if (action === "generate") {
@@ -212,67 +154,8 @@ Deno.serve(async (request: Request) => {
       search,
       candidates,
       generated_count: candidates.length,
-      checked_count: 0,
-      free_count: 0,
-      status: "not_checked",
-      mtproto: health,
+      status: "generated",
     });
-  }
-
-  if (action === "check") {
-    const username = String(body?.username || "").replace(/^@/, "").toLowerCase();
-    if (!USERNAME_RE.test(username)) return reply({ ok: false, status: "invalid", error_code: "USERNAME_INVALID" }, 200);
-    if (!health.configured) {
-      return reply({
-        ok: false, status: "unknown", error_code: health.code,
-        message: health.reason, checked_at: null,
-      }, 503);
-    }
-    if (!supabaseAdmin) return reply({ ok: false, status: "unknown", error_code: "SERVER_STORAGE_NOT_CONFIGURED" }, 503);
-    const { data: allowed, error: rateError } = await supabaseAdmin.rpc("claim_flamexbot_username_check_slot", {
-      p_user_id: userId, p_limit: 10,
-    });
-    if (rateError) return reply({ ok: false, status: "error", error_code: "RATE_LIMIT_CHECK_FAILED" }, 503);
-    if (allowed !== true) return reply({
-      ok: false, status: "error", error_code: "USERNAME_CHECK_RATE_LIMIT",
-      message: "Лимит проверок достигнут. Подожди минуту перед следующими запросами.",
-      retry_after_seconds: 60,
-    }, 429);
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15_000);
-    try {
-      const response = await fetch(new URL("/v1/username/check", MTPROTO_WORKER_URL), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + MTPROTO_WORKER_KEY },
-        body: JSON.stringify({ username, method: "account.checkUsername" }),
-        signal: controller.signal,
-      });
-      const result = await response.json().catch(() => ({}));
-      const code = String(result?.error_code || result?.code || "");
-      const status = statusForWorker(result);
-      const checkedAt = new Date().toISOString();
-      const { error: historyError } = await supabaseAdmin.from("flamexbot_username_checks").insert({
-        user_id: userId, username, status,
-        error_code: code || null, checked_at: checkedAt,
-      });
-      if (historyError) console.error("USERNAME_CHECK_HISTORY_WRITE_FAILED", historyError.code || "DB_ERROR");
-      await supabaseAdmin.from("flamexbot_username_watches")
-        .update({ status, last_checked_at: checkedAt, last_error_code: code || null, updated_at: checkedAt })
-        .eq("user_id", userId).eq("username", username);
-
-      const floodWait = code.startsWith("FLOOD_WAIT");
-      return reply({
-        ok: response.ok && status !== "error",
-        status, error_code: code || null, checked_at: checkedAt,
-        retry_after_seconds: floodWait ? clampInt(result?.retry_after_seconds, 30, 1, 86400) : null,
-        message: floodWait ? "Telegram временно ограничил проверки. Повтори позже." : undefined,
-      }, floodWait ? 429 : response.ok ? 200 : 502);
-    } catch (error) {
-      return reply({ ok: false, status: "error", error_code: "MTPROTO_CHECK_FAILED", message: "Не удалось проверить username. Повтори попытку позже.", checked_at: null }, 502);
-    } finally {
-      clearTimeout(timeout);
-    }
   }
 
   if (action === "favorites") {
@@ -299,7 +182,7 @@ Deno.serve(async (request: Request) => {
 
   if (action === "watches") {
     const { data, error } = await supabase.from("flamexbot_username_watches").select("*").order("created_at", { ascending: false }).limit(10);
-    return error ? reply({ error: "Не удалось загрузить список отслеживания." }, 500) : reply({ ok: true, watches: data || [], mtproto: health });
+    return error ? reply({ error: "Не удалось загрузить список отслеживания." }, 500) : reply({ ok: true, watches: data || [] });
   }
 
   if (action === "watch_add") {
@@ -310,10 +193,10 @@ Deno.serve(async (request: Request) => {
       notify_when_available: body?.notify_when_available !== false, updated_at: new Date().toISOString(),
     }, { onConflict: "user_id,username", ignoreDuplicates: true });
     if (error) return reply({
-      error: error.message?.includes("USERNAME_WATCH_LIMIT_REACHED") ? "Можно сохранить не больше 10 имён." : "Не удалось сохранить имя для отслеживания.",
+      error: error.message?.includes("USERNAME_WATCH_LIMIT_REACHED") ? "Можно сохранить не больше 10 имён." : "Не удалось сохранить имя в список.",
       code: error.message?.includes("USERNAME_WATCH_LIMIT_REACHED") ? "WATCH_LIMIT" : "WATCH_SAVE_FAILED",
     }, 400);
-    return reply({ ok: true, state: "pending_setup", mtproto: health });
+    return reply({ ok: true, state: "saved" });
   }
 
   if (action === "watch_remove") {
