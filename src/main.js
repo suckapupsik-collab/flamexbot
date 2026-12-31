@@ -2540,30 +2540,40 @@ async function renderYearRecap(host) {
 
 async function renderStreaks(host) {
   const uid=state.session.user.id;
-  const {data,error}=await supabase.from('streaks').select('*').or(`user_low.eq.${uid},user_high.eq.${uid}`).order('current_days',{ascending:false});
-  state.streaks=data||[];
+  const {data:streakRows,error}=await supabase.from('streaks').select('*')
+    .or(`user_low.eq.${uid},user_high.eq.${uid}`)
+    .order('current_days',{ascending:false});
+  state.streaks=streakRows||[];
   state.streaks.sort((a,b)=>effectiveStreakDays(b)-effectiveStreakDays(a)||(Number(b.best_days)||0)-(Number(a.best_days)||0));
-  const friendIds=state.streaks.map(s=>s.user_low===uid?s.user_high:s.user_low);
-  const activeStreakCount=state.streaks.filter(s=>effectiveStreakDays(s)>0).length;
-  const bestStreak=Math.max(0,...state.streaks.map(s=>Number(s.best_days)||0));
-  const [profiles,badges]=await Promise.all([
-    friendIds.length?supabase.from('profiles').select('id,username,display_name,avatar_url,telegram_photo_url,telegram_username').in('id',friendIds):Promise.resolve({data:[],error:null}),
-    friendIds.length?supabase.from('profile_badges').select('user_id,badge_code').in('user_id',friendIds):Promise.resolve({data:[],error:null})
-  ]);
-  const profileMap=new Map((profiles.data||[]).map(p=>[p.id,p]));
-  const badgeMap=new Map();
-  (badges.data||[]).forEach(b=>{if(!badgeMap.has(b.user_id))badgeMap.set(b.user_id,[]);badgeMap.get(b.user_id).push(b.badge_code);});
-  host.innerHTML=`<div class="page-heading"><div class="eyebrow">DON'T BREAK THE CHAIN</div><h1>Огоньки 🔥</h1><p class="muted">Огонёк продлевается, когда оба друга отправили хотя бы одно сообщение за день. Пропустите полный день — серия погаснет, но личный рекорд сохранится.</p></div>
+  const friendIds=[...new Set(state.streaks.map(row=>row.user_low===uid?row.user_high:row.user_low))];
+  const {data:publicProfiles, error:profileError}=friendIds.length
+    ?await supabase.rpc('flamexbot_public_profiles_by_ids',{p_profile_ids:friendIds})
+    :{data:[],error:null};
+  const profileMap=new Map((publicProfiles||[]).map(profile=>[profile.id,profile]));
+  const activeStreakCount=state.streaks.filter(row=>effectiveStreakDays(row)>0).length;
+  const bestStreak=Math.max(0,...state.streaks.map(row=>Number(row.best_days)||0));
+  host.innerHTML=`<div class="page-heading"><div class="eyebrow">DON'T BREAK THE CHAIN</div><h1>Огоньки ${featureIllustration('fire','Огонёк FLAMEXBOT','heading-illustration')}</h1><p class="muted">Огонёк продлевается, когда оба друга отправили хотя бы одно сообщение за день. Пропущенный полный день завершает серию, личный рекорд сохраняется.</p></div>
     <div class="streak-overview-grid"><div><small>ВСЕ ОГОНЬКИ</small><b>${state.streaks.length}</b></div><div><small>ГОРЯТ СЕЙЧАС</small><b>${activeStreakCount}</b></div><div><small>ЛИЧНЫЙ РЕКОРД</small><b>${bestStreak} дн.</b></div></div>
-    <div class="streak-list large">${error?esc(error.message):state.streaks.length?state.streaks.map(s=>{
-      const id=s.user_low===uid?s.user_high:s.user_low,p=profileMap.get(id),days=effectiveStreakDays(s),name=p?.display_name||p?.username||'Друг';
-      const waiting=!s.last_activity_date;
+    <div class="streak-list large">${error?esc(error.message):state.streaks.length?state.streaks.map(row=>{
+      const id=row.user_low===uid?row.user_high:row.user_low;
+      const profile=profileMap.get(id);
+      const days=effectiveStreakDays(row);
+      const name=profile?.display_name||profile?.username||'Друг';
+      const badges=profile?.show_badges===false?[]:(profile?.badge_codes||[]);
+      const waiting=!row.last_activity_date;
       const status=days>0?'СЕРИЯ ГОРИТ':waiting?'ОЖИДАЕМ ПЕРВЫЙ ОБМЕН':'СЕРИЯ ПОГАСЛА';
-      return `<div class="streak-card ${days>0?'streak-active':'streak-expired'}"><div class="streak-symbol streak-person-avatar">${avatar(p?.avatar_url||p?.telegram_photo_url,name,'avatar-lg')}</div><div class="streak-card-main"><div class="eyebrow">${status}</div><h3>${esc(name)} · ${days} ${days===1?'день':'дн.'}</h3><p class="muted">Личный рекорд: ${s.best_days||0} дн. · ${s.last_activity_date?'Последний общий день: '+formatMskDate(s.last_activity_date):'Один из вас уже начал общение — нужен ответ друга'}</p></div><div class="streak-days-badge">${days>0?'🔥 '+days:'—'}</div></div>`;
+      return `<div class="streak-card ${days>0?'streak-active':'streak-expired'}">
+        <div class="streak-symbol streak-person-avatar">${avatar(profile?.avatar_url,name,'avatar-lg')}</div>
+        <div class="streak-card-main"><div class="eyebrow">${status}</div>
+          <h3>${esc(name)} ${titleMarkup(profile?.title_codes||[],true)} ${badgeMarkup(badges,true,false)} · ${days} ${days===1?'день':'дн.'}</h3>
+          <p class="muted">Личный рекорд: ${row.best_days||0} дн. · ${row.last_activity_date?'Последний общий день: '+formatMskDate(row.last_activity_date):'Один из вас уже начал общение — нужен ответ друга'}</p>
+        </div><div class="streak-days-badge">${days>0?'🔥 '+days:'—'}</div>
+      </div>`;
     }).join(''):'<div class="empty-state">Огоньков пока нет. Добавь друга и начните переписываться каждый день.</div>'}</div>
     <button class="outline" data-go="friends">Найти друзей <b>→</b></button>
-    ${profiles.error||badges.error?'<p class="business-warning">Не удалось загрузить имена или значки участников.</p>':''}`;
+    ${profileError?'<p class="business-warning">Не удалось загрузить публичные профили участников.</p>':''}`;
 }
+
 
 async function renderProfile(host) {
   const p = state.profile || {}; const profileAvatar = p.avatar_url || p.telegram_photo_url;
@@ -4256,10 +4266,9 @@ async function renderBotBanners(host) {
 }
 
 async function renderStats(host) {
-  const uid=state.session.user.id;
   const [statsResult,profileResult]=await Promise.all([
     supabase.rpc('get_flamexbot_user_stats'),
-    supabase.from('profiles').select('created_at,telegram_id').eq('id',uid).maybeSingle()
+    supabase.from('profiles').select('created_at').eq('id',state.session.user.id).maybeSingle()
   ]);
   const stats=statsResult.data?.[0]||{};
   const week=Array.isArray(stats.weekly_activity)?stats.weekly_activity:[];
@@ -4269,8 +4278,7 @@ async function renderStats(host) {
     const height=Math.max(5,Math.round(total/maxActivity*100));
     return `<div class="activity-day" title="${formatMskDate(day.date,{day:'numeric',month:'long'})}: ${sent} отправлено, ${received} получено">
       <div class="activity-bar"><span style="height:${height}%"></span></div>
-      <small>${formatMskDate(day.date,{weekday:'short'})}</small>
-      <b>${total}</b>
+      <small>${formatMskDate(day.date,{weekday:'short'})}</small><b>${total}</b>
     </div>`;
   }).join('');
   const cards=[
@@ -4281,16 +4289,22 @@ async function renderStats(host) {
     ['⚡','ОБЩИЙ ОПЫТ',(stats.xp||0)+' XP'],['◈','УРОВЕНЬ',stats.level||1],
     ['📅','СООБЩЕНИЯ ЗА 30 ДНЕЙ',stats.messages_last_30d||0],['🌟','АКТИВНЫХ ДНЕЙ ЗА 30 ДНЕЙ',stats.active_days_30d||0]
   ];
+  const createdAt=profileResult.data?.created_at;
+  const telegramLinked=Boolean(state.profile?.telegram_id);
+  const publicProfile=state.profile?.show_public_profile!==false;
   host.innerHTML=`<div class="page-heading"><div class="eyebrow">ТВОЯ АКТИВНОСТЬ · МОСКОВСКОЕ ВРЕМЯ</div><h1>Статистика <span>📊</span></h1><p class="muted">Подробная сводка общения, прогресса и достижений. Все даты и дневные периоды считаются по МСК.</p></div>
     <div class="stats-grid advanced-stats-grid">${cards.map(([icon,label,value])=>`<article class="stat-card"><span class="stat-icon">${icon}</span><small>${label}</small><strong>${value}</strong></article>`).join('')}</div>
     <section class="activity-panel"><div class="section-heading"><div><div class="eyebrow">ПОСЛЕДНИЕ 7 ДНЕЙ</div><h3>Активность по дням</h3></div><span class="activity-legend"><i></i> Сообщения</span></div>
       <div class="activity-chart">${bars||'<div class="empty-state">Данных пока недостаточно.</div>'}</div>
       <div class="activity-foot"><span>За неделю отправлено: <b>${week.reduce((sum,d)=>sum+(Number(d.sent)||0),0)}</b></span><span>Получено: <b>${week.reduce((sum,d)=>sum+(Number(d.received)||0),0)}</b></span></div>
     </section>
-    <section class="business-card"><div class="eyebrow">FLAMEX ID</div><div class="flame-id-line"><h2>${esc(uid.slice(0,8).toUpperCase())}</h2><button class="outline small" type="button" id="copy-flame-id">Скопировать ID</button></div><p class="muted">Уникальный идентификатор твоего пространства FLAMEXBOT.</p><small>В приложении с ${profileResult.data?.created_at?formatMskDate(profileResult.data.created_at):'—'} · Telegram ${profileResult.data?.telegram_id?'привязан':'не привязан'}</small></section>
+    <section class="business-card account-summary-card"><div class="eyebrow">АККАУНТ FLAMEXBOT</div>
+      <div class="account-summary-grid"><div><small>В ПРИЛОЖЕНИИ С</small><b>${createdAt?formatMskDate(createdAt):'—'}</b></div><div><small>TELEGRAM</small><b>${telegramLinked?'Подключён':'Не подключён'}</b></div><div><small>ПУБЛИЧНЫЙ ПРОФИЛЬ</small><b>${publicProfile?'Виден':'Скрыт'}</b></div></div>
+      <button class="outline small" type="button" data-go="profile">Настройки профиля</button>
+    </section>
     ${statsResult.error?'<p class="business-warning">Не удалось загрузить статистику: '+esc(statsResult.error.message)+'</p>':''}`;
-  host.querySelector('#copy-flame-id')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(uid);toast('FLAMEX ID скопирован');}catch{toast('Не удалось скопировать ID');}});
 }
+
 
 async function startPresence(session) {
   if (state.presenceChannel) { await supabase.removeChannel(state.presenceChannel); state.presenceChannel=null; }
