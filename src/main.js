@@ -269,10 +269,24 @@ const avatar = (url,name,size='') => {
 document.addEventListener('error',event=>{
   const image=event.target;
   if(!(image instanceof HTMLImageElement)||image.dataset.imageErrorHandled==='1')return;
+  const originalSrc=image.dataset.originalSrc||image.currentSrc||image.src;
+  // Retry a transient CDN/network failure once before replacing a real user image.
+  // Cache-busting is limited to HTTP(S), so blob/data assets keep their original URL.
+  if(image.dataset.imageRetryAttempted!=='1'&&/^https?:\/\//i.test(originalSrc)){
+    image.dataset.imageRetryAttempted='1';
+    image.dataset.originalSrc=originalSrc;
+    try{
+      const retryUrl=new URL(originalSrc,document.baseURI);
+      retryUrl.searchParams.set('_fx_retry',String(Date.now()));
+      image.src=retryUrl.href;
+      return;
+    }catch(error){
+      console.warn('FLAMEXBOT image retry URL failed',error?.message||error);
+    }
+  }
   image.dataset.imageErrorHandled='1';
   if(image.dataset.illustrationName){
-    const url=image.currentSrc||image.src;
-    fetch(url,{method:'HEAD',cache:'no-store',credentials:'same-origin'}).then(response=>{
+    fetch(originalSrc,{method:'HEAD',cache:'no-store',credentials:'same-origin'}).then(response=>{
       if(response.status===404||response.status===410){
         image.src=image.dataset.fallbackSrc||image.src;
         image.classList.add('is-missing-fallback');
@@ -295,10 +309,10 @@ document.addEventListener('error',event=>{
     fallback.className=('avatar avatar-fallback avatar-load-failed '+size).trim();
     fallback.style.setProperty('--ah',String(avatarHue(name)));
     fallback.textContent=(name||'F').trim().slice(0,1).toUpperCase();
-    fallback.title='Аватар не загрузился';
+    fallback.title='Аватар не загрузился после повторной загрузки';
     fallback.setAttribute('aria-label','Аватар не загрузился: '+name);
     image.replaceWith(fallback);
-    console.error('FLAMEXBOT avatar load failed',image.currentSrc||image.src);
+    console.error('FLAMEXBOT avatar load failed after retry',originalSrc);
   }
 },true);
 const pinUnlockKey=id=>'flamexbot.pin.unlock.'+id;
@@ -2781,7 +2795,11 @@ async function renderUsernameFinder(host) {
       if(error)throw new Error(error.message||'Сервис проверки не ответил.');
       if(data?.result){
         result=data.result;
-        status.textContent=result.status==='fragment'?'Найдена публичная карточка Fragment.':'Найден один предположительный вариант.';
+        status.textContent=result.status==='fragment'
+          ?'Найдена публичная карточка Fragment.'
+          :result.status==='suspected_free'
+            ?'Найден один предположительно свободный username.'
+            :'Проверка завершена.';
       }else{
         status.textContent='Не удалось найти предположительно свободный юзернейм. Попробуй ещё раз.';
         toast(data?.message||'Публичных данных недостаточно для результата.');
