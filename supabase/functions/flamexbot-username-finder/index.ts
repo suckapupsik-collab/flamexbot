@@ -45,7 +45,7 @@ async function checkBotApi(username:string):Promise<MethodResult>{
   if(res.ok&&data?.ok&&data?.result)return makeResult("telegram_bot_api.getChat","found",{url,title:String(data.result.title||data.result.first_name||data.result.username||"").slice(0,100),peer_type:String(data.result.type||"unknown").slice(0,24)});
   const description=String(data?.description||"");
   if(res.status===429||Number(data?.error_code)===429)return outcome("telegram_bot_api.getChat","rate_limited",url,"BOT_API_RATE_LIMIT");
-  if(/chat not found|username not found|chat_id_invalid|peer_id_invalid/i.test(description))return outcome("telegram_bot_api.getChat","not_found",url,"CHAT_NOT_FOUND");
+  if(/chat not found|username not found|chat_id_invalid|peer_id_invalid/i.test(description))return outcome("telegram_bot_api.getChat","inconclusive",url,"BOT_API_DOES_NOT_RESOLVE_PERSONAL_USERNAMES");
   return outcome("telegram_bot_api.getChat",res.status===401||res.status===403?"unavailable":"error",url,"BOT_API_"+String(data?.error_code||"ERROR").replace(/[^A-Z0-9_.-]/gi,"_").slice(0,40));
  }catch(e){return outcome("telegram_bot_api.getChat","error",url,e?.name==="TimeoutError"||e?.name==="AbortError"?"BOT_API_TIMEOUT":"BOT_API_REQUEST_FAILED");}
 }
@@ -113,11 +113,14 @@ async function checkCandidate(username:string){
  if(!USERNAME_RE.test(username))return {status:"invalid" as const,checked_at:checkedAt,error_code:"USERNAME_INVALID",methods:[] as MethodResult[]};
  const methods=await Promise.all([checkBotApi(username),checkTelegramPage(username),checkFragment(username),checkPublicSearch(username)]);
  const fragment=methods.find(x=>x.method==="fragment_public_page");
- if(fragment?.status==="listed")return {status:"fragment" as const,methods,checked_at:checkedAt,error_code:null,fragment_url:fragment.url,price_label:fragment.price_label};
+ // Positive Telegram evidence always wins over a Fragment marketplace listing.
  if(methods.some(x=>x.status==="found"))return {status:"occupied" as const,methods,checked_at:checkedAt,error_code:null};
- const botNegative=methods.some(x=>x.method==="telegram_bot_api.getChat"&&x.status==="not_found");
+ if(fragment?.status==="listed")return {status:"fragment" as const,methods,checked_at:checkedAt,error_code:null,fragment_url:fragment.url,price_label:fragment.price_label};
+ // Bot API getChat only resolves chats/channels, not personal user usernames.
+ // A missing chat therefore cannot be used as evidence that a personal username is free.
  const pageNegative=methods.some(x=>x.method==="telegram_public_page"&&x.status==="not_found");
- if(botNegative&&pageNegative)return {status:"suspected_free" as const,methods,checked_at:checkedAt,error_code:null,availability_guaranteed:false,note:"Публичные проверки не обнаружили объект. Это предположение, а не подтверждение права зарегистрировать username."};
+ const searchNegative=methods.some(x=>x.method==="public_search_index"&&x.status==="not_found");
+ if(pageNegative&&searchNegative)return {status:"suspected_free" as const,methods,checked_at:checkedAt,error_code:null,availability_guaranteed:false,note:"Публичная страница Telegram и поисковый индекс не обнаружили объект. Это только предположение: публичные проверки не подтверждают право зарегистрировать личный username."};
  if(methods.some(x=>x.status==="unavailable"||x.status==="rate_limited"))return {status:"unavailable" as const,methods,checked_at:checkedAt,error_code:"PUBLIC_SOURCE_UNAVAILABLE"};
  return {status:"error" as const,methods,checked_at:checkedAt,error_code:"INSUFFICIENT_PUBLIC_EVIDENCE"};
 }
