@@ -1,4 +1,41 @@
 -- Safe social directory, protected titles, friend notifications and partial 2026 recap.
+create schema if not exists private;
+create table if not exists private.flamexbot_security_config(
+ setting_key text primary key,
+ setting_value text not null,
+ updated_at timestamptz not null default now()
+);
+revoke all on table private.flamexbot_security_config from public,anon,authenticated;
+
+create or replace function private.get_flamexbot_owner_profile_id()
+returns uuid language sql stable security definer set search_path=''
+as $
+ select p.id
+ from public.profiles p
+ join private.flamexbot_security_config c on c.setting_key='owner_telegram_id'
+ where p.telegram_id=c.setting_value
+ limit 1
+$;
+revoke all on function private.get_flamexbot_owner_profile_id() from public,anon,authenticated;
+
+create or replace function private.is_flamexbot_owner(p_profile_id uuid)
+returns boolean language sql stable security definer set search_path=''
+as $ select p_profile_id is not null and p_profile_id=private.get_flamexbot_owner_profile_id() $;
+revoke all on function private.is_flamexbot_owner(uuid) from public,anon,authenticated;
+
+create or replace function private.is_flamexbot_developer_friend(p_profile_id uuid)
+returns boolean language sql stable security definer set search_path=''
+as $
+ select p_profile_id is not null
+   and p_profile_id<>private.get_flamexbot_owner_profile_id()
+   and exists(
+     select 1 from public.friendships f
+     where f.user_low=least(p_profile_id,private.get_flamexbot_owner_profile_id())
+       and f.user_high=greatest(p_profile_id,private.get_flamexbot_owner_profile_id())
+   )
+$;
+revoke all on function private.is_flamexbot_developer_friend(uuid) from public,anon,authenticated;
+
 alter table public.profiles add column if not exists show_public_profile boolean not null default true;
 
 create or replace function public.flamexbot_public_profiles_by_ids(p_profile_ids uuid[])
@@ -14,10 +51,8 @@ begin
  p.show_subscription,p.show_role,p.show_badges,p.show_activity,
  coalesce((select array_agg(b.badge_code order by b.created_at) from public.profile_badges b where b.user_id=p.id),'{}'::text[]),
  array_remove(array[
-  case when p.id='74a352c0-5a26-46a8-9b88-e71d0c3a9879'::uuid then 'developer' end,
-  case when p.id<>'74a352c0-5a26-46a8-9b88-e71d0c3a9879'::uuid and exists(
-   select 1 from public.friendships f where f.user_low=least(p.id,'74a352c0-5a26-46a8-9b88-e71d0c3a9879'::uuid)
-    and f.user_high=greatest(p.id,'74a352c0-5a26-46a8-9b88-e71d0c3a9879'::uuid)) then 'developer_friend' end,
+  case when private.is_flamexbot_owner(p.id) then 'developer' end,
+  case when private.is_flamexbot_developer_friend(p.id) then 'developer_friend' end,
   case when exists(select 1 from public.user_subscriptions s where s.user_id=p.id and s.plan in ('premium','pro','founder')
    and s.starts_at<=now() and (s.expires_at is null or s.expires_at>now())) then 'premium' end
  ],null)
@@ -45,10 +80,8 @@ begin
   select p.id,p.username,p.display_name,coalesce(p.avatar_url,p.telegram_photo_url) avatar_url,p.telegram_username,p.created_at,
    coalesce((select array_agg(b.badge_code order by b.created_at) from public.profile_badges b where b.user_id=p.id),'{}'::text[]) badge_codes,
    array_remove(array[
-    case when p.id='74a352c0-5a26-46a8-9b88-e71d0c3a9879'::uuid then 'developer' end,
-    case when p.id<>'74a352c0-5a26-46a8-9b88-e71d0c3a9879'::uuid and exists(
-     select 1 from public.friendships f where f.user_low=least(p.id,'74a352c0-5a26-46a8-9b88-e71d0c3a9879'::uuid)
-      and f.user_high=greatest(p.id,'74a352c0-5a26-46a8-9b88-e71d0c3a9879'::uuid)) then 'developer_friend' end,
+    case when private.is_flamexbot_owner(p.id) then 'developer' end,
+    case when private.is_flamexbot_developer_friend(p.id) then 'developer_friend' end,
     case when exists(select 1 from public.user_subscriptions s where s.user_id=p.id and s.plan in ('premium','pro','founder')
      and s.starts_at<=now() and (s.expires_at is null or s.expires_at>now())) then 'premium' end
    ],null) title_codes

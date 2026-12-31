@@ -18,9 +18,7 @@ create table if not exists private.flamexbot_security_config(
  setting_key text primary key,setting_value text not null,updated_at timestamptz not null default now()
 );
 revoke all on table private.flamexbot_security_config from public,anon,authenticated;
-insert into private.flamexbot_security_config(setting_key,setting_value)
-values('owner_telegram_id','7781170049')
-on conflict(setting_key) do update set setting_value=excluded.setting_value,updated_at=now();
+-- Owner Telegram identity is provisioned out-of-band in this private table; do not seed it from a public migration.
 
 create or replace function private.get_flamexbot_owner_profile_id()
 returns uuid language sql stable security definer set search_path=''
@@ -127,3 +125,17 @@ end;
 $$;
 revoke all on function public.search_flamexbot_profiles(text,integer) from public,anon;
 grant execute on function public.search_flamexbot_profiles(text,integer) to authenticated;
+
+
+create or replace function public.flamexbot_owner_identity_for_service_role()
+returns table(telegram_id text,profile_id uuid)
+language sql stable security definer set search_path=''
+as $$
+ select p.telegram_id::text,p.id
+ from public.profiles p
+ join private.flamexbot_security_config c on c.setting_key='owner_telegram_id'
+ where p.telegram_id=c.setting_value
+ limit 1
+$$;
+revoke all on function public.flamexbot_owner_identity_for_service_role() from public,anon,authenticated;
+grant execute on function public.flamexbot_owner_identity_for_service_role() to service_role;

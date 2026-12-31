@@ -6,7 +6,9 @@ const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const APP_URL = "https://flamexbot.pages.dev";
-const FOUNDER_TELEGRAM_ID = "7781170049";
+let FOUNDER_TELEGRAM_ID = "";
+let FOUNDER_PROFILE_ID = "";
+let founderIdentityLoadAttempted = false;
 const WEBHOOK_URL = "https://yxmfhnbqzudoiwjlrpui.supabase.co/functions/v1/flamexbot-bot";
 
 const API = BOT_TOKEN ? `https://api.telegram.org/bot${BOT_TOKEN}` : "";
@@ -15,6 +17,24 @@ const ALLOW_BUSINESS_MESSAGE_DELETION = true;
 // Full-conversation panic delete stays locked: destructive and outside the moderation rules.
 const ALLOW_PANIC_DELETION = false;
 const admin = SUPABASE_URL && SERVICE_ROLE_KEY ? createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { autoRefreshToken: false, persistSession: false } }) : null;
+
+async function ensureFounderIdentity() {
+  if (founderIdentityLoadAttempted) return;
+  founderIdentityLoadAttempted = true;
+  if (!admin) return;
+  const { data, error } = await admin.rpc("flamexbot_owner_identity_for_service_role");
+  if (error) {
+    console.error("FLAMEXBOT_OWNER_IDENTITY_LOOKUP_FAILED", error.code || "DATABASE_ERROR");
+    return;
+  }
+  const owner = Array.isArray(data) ? data[0] : data;
+  const telegramId = String(owner?.telegram_id || "");
+  const profileId = String(owner?.profile_id || "");
+  if (/^\d{5,20}$/.test(telegramId)) FOUNDER_TELEGRAM_ID = telegramId;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(profileId)) FOUNDER_PROFILE_ID = profileId;
+  if (!FOUNDER_TELEGRAM_ID || !FOUNDER_PROFILE_ID) console.error("FLAMEXBOT_OWNER_IDENTITY_NOT_CONFIGURED");
+}
+
 
 function isFlamexNewYearEventActive(now = new Date()) {
   const values = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
@@ -5250,6 +5270,7 @@ Deno.serve(async (req: Request) => {
     }
   }
   if (req.method !== "POST") return new Response("OK", { status: 200 });
+  await ensureFounderIdentity();
   if (req.headers.get("x-flamexbot-job") === "time-tick") {
     // The shared secret lives in Vault; the Edge Function only asks Postgres to verify it.
     const tickSecret = req.headers.get("x-flamexbot-job-secret") ?? "";
