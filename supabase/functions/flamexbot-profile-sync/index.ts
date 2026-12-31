@@ -94,6 +94,7 @@ async function refreshTelegramAvatar(admin:any,profile:any,telegramId:string,fal
   if(updateError)throw updateError;
   return {photoUrl:nextAvatar,refreshed:true};
  }catch(error){
+  // Keep the last known working avatar when Telegram or Storage is temporarily unavailable.
   console.warn("TELEGRAM_AVATAR_REFRESH_FAILED",String((error as any)?.message||"unknown").slice(0,120));
   return {photoUrl:String(profile.avatar_url||profile.telegram_photo_url||fallbackPhotoUrl||"")||null,refreshed:false};
  }

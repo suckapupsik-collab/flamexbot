@@ -22,7 +22,8 @@ test("Username Finder displays exactly one public-only result",()=>{
 test("the result shows individual source outcomes and warns that availability is not guaranteed",()=>{
   assert.match(ui,/Результаты источников/);
   assert.match(ui,/methodStatuses/);
-  assert.match(ui,/Публичные источники не подтверждают право зарегистрировать личное username/);
+  assert.match(ui,/checker\.reason/);
+  assert.match(ui,/Публичные проверки включены/);
   assert.match(ui,/availability_guaranteed/);
 });
 

@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 const baseMigration=await readFile(new URL("../supabase/migrations/20261231100000_flamexbot_username_finder.sql",import.meta.url),"utf8");
 const edge=await readFile(new URL("../supabase/functions/flamexbot-username-finder/index.ts",import.meta.url),"utf8");
 const migration=await readFile(new URL("../supabase/migrations/20261231120000_public_username_checks_secure_titles_and_avatars.sql",import.meta.url),"utf8");
+const uniquenessMigration=await readFile(new URL("../supabase/migrations/20261231104000_flamexbot_username_single_result_checker.sql",import.meta.url),"utf8");
 
 test("Username Finder preserves user-owned search history, favourites and saved names",()=>{
   for(const table of ["flamexbot_username_searches","flamexbot_username_favorites","flamexbot_username_watches"]){
@@ -37,7 +38,7 @@ test("public checks never claim guaranteed availability for a personal username"
 
 test("public sources classify positive evidence and never turn a failed lookup into free",()=>{
   assert.match(edge,/status:"found"/);
-  assert.match(edge,/status:"listed"/);
+  assert.match(edge,/makeResult\("fragment_public_page","listed"/);
   assert.match(edge,/status:"occupied"/);
   assert.match(edge,/INSUFFICIENT_PUBLIC_EVIDENCE/);
   assert.match(edge,/PUBLIC_PAGE_NOT_FOUND/);
@@ -59,6 +60,6 @@ test("previously checked usernames are excluded from later searches",()=>{
   assert.match(edge,/flamexbot_username_result_history/);
   assert.match(edge,/const seen=new Set/);
   assert.match(edge,/filter\(x=>!seen\.has/);
-  assert.match(migration,/unique\(user_id,username\)/);
+  assert.match(uniquenessMigration,/unique\(user_id,username\)/);
   assert.match(migration,/status='suspected_free' where status='free'/);
 });

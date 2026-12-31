@@ -135,7 +135,7 @@ Deno.serve(async(request:Request)=>{
  if(action==="status")return reply({
   ok:true,candidate_generation:"ready",results_per_search:1,max_saved_items:10,
   checker:{configured:true,mode:"public-only",guarantees_personal_username_availability:false,
-   reason:"Используются Bot API getChat, публичная страница t.me, Fragment и публичный поисковый индекс. Telegram не предоставляет без MTProto надёжного подтверждения, что личное имя можно зарегистрировать."},
+   reason:"Публичные проверки через Bot API, t.me, Fragment и поисковый индекс не подтверждают право зарегистрировать личный username. Статус «Предположительно свободен» не является гарантией."},
   methods:["telegram_bot_api.getChat","telegram_public_page","fragment_public_page","public_search_index","local_format"],
  });
  if(action==="search"||action==="generate"){
