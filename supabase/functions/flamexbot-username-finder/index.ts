@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { classifyFragmentUsernamePage } from "./fragment-page-parser.js";
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")??"";
 const SUPABASE_ANON_KEY=Deno.env.get("SUPABASE_ANON_KEY")??"";
 const SUPABASE_SERVICE_ROLE_KEY=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"";
@@ -69,23 +70,18 @@ async function checkTelegramPage(username:string):Promise<MethodResult>{
 async function checkFragment(username:string):Promise<MethodResult>{
  const url="https://fragment.com/username/"+encodeURIComponent(username);
  try{
-  const res=await fetch(url,{headers:{Accept:"text/html,application/xhtml+xml","User-Agent":"Mozilla/5.0 (compatible; FLAMEXBOT-PublicUsernameChecker/1.0)"},redirect:"follow",cache:"no-store",signal:AbortSignal.timeout(8000)});
-  if(res.status===404||res.status===410)return outcome("fragment_public_page","not_found",url,"FRAGMENT_PAGE_NOT_FOUND");
-  if(res.status===403||res.status===429)return outcome("fragment_public_page","unavailable",url,"FRAGMENT_PUBLIC_PAGE_BLOCKED");
-  if(!res.ok)return outcome("fragment_public_page","error",url,"FRAGMENT_HTTP_"+res.status);
-  const html=(await res.text()).slice(0,700000),title=textOf(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||meta(html,"property","og:title"));
-  const description=meta(html,"property","og:description"),visible=textOf(html).slice(0,120000);
-  const exact=(title+" "+description).toLowerCase().includes(username.toLowerCase());
-  const listing=/for sale|buy now|place bid|highest bid|make an offer|auction/i.test(visible);
-  const price=visible.match(/\b\d[\d,]*(?:\.\d+)?\s*(?:TON|USDT|USD)\b/i)?.[0]||"";
-  if(exact&&listing){
-   const canonical=html.match(/<link[^>]+rel=[\\\"']canonical[\\\"'][^>]+href=[\\\"']([^\\\"']+)[\\\"']/i)?.[1]||url;
-   let safeUrl=url;try{const u=new URL(canonical,url);if(u.hostname==="fragment.com")safeUrl="https://fragment.com"+u.pathname;}catch{/* Keep the known Fragment URL. */}
-   return makeResult("fragment_public_page","listed",{url:safeUrl,title:title.slice(0,100),...(price?{price_label:price.slice(0,40)}:{})});
-  }
-  return outcome("fragment_public_page","inconclusive",url,"NO_CONFIRMED_ACTIVE_LISTING");
+  const res=await fetch(url,{headers:{Accept:"text/html,application/xhtml+xml","User-Agent":"Mozilla/5.0 (compatible; FLAMEXBOT-PublicUsernameChecker/1.0)"},redirect:"follow",cache:"no-store",signal:AbortSignal.timeout(6000)});
+  const finalUrl=res.url||url;
+  let finalHost="";
+  try{finalHost=new URL(finalUrl).hostname.toLowerCase();}catch{return outcome("fragment_public_page","error",url,"FRAGMENT_FINAL_URL_INVALID");}
+  if(!["fragment.com","www.fragment.com"].includes(finalHost))return outcome("fragment_public_page","unavailable",url,"FRAGMENT_REDIRECT_OUTSIDE_DOMAIN");
+  const html=res.ok?(await res.text()).slice(0,700000):"";
+  const parsed=classifyFragmentUsernamePage({httpStatus:res.status,finalUrl,targetUrl:url,username,html});
+  return makeResult("fragment_public_page",parsed.status,{url:parsed.url||url,...(parsed.title?{title:parsed.title.slice(0,100)}:{}),...(parsed.error_code?{error_code:parsed.error_code}:{})});
  }catch(e){return outcome("fragment_public_page","unavailable",url,e?.name==="TimeoutError"||e?.name==="AbortError"?"FRAGMENT_TIMEOUT":"FRAGMENT_REQUEST_FAILED");}
 }
+
+
 async function checkPublicSearch(username:string):Promise<MethodResult>{
  const url="https://html.duckduckgo.com/html/?q="+encodeURIComponent("site:t.me/"+username);
  try{
