@@ -1,26 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-const bot=await readFile(new URL("../supabase/functions/flamexbot-bot/index.ts",import.meta.url),"utf8");
-const a=bot.indexOf("async function answerFlamexInlineQuery(");
-const b=bot.indexOf("\nasync function processTelegramUpdate",a);
-const handler=bot.slice(a,b);
-test("Inline Mode offers Username Finder and Quotes via keyword searches",()=>{
- assert.match(handler,/usernames\?\|username\|search\|юзернейм/);
- assert.match(handler,/flamex_usernames/);
- assert.match(handler,/flamex_quotes/);
- assert.match(handler,/miniAppUrl \+ "usernames"/);
- assert.match(handler,/miniAppUrl \+ "quotes"/);
+
+const bot = await readFile(new URL("../supabase/functions/flamexbot-bot/index.ts", import.meta.url), "utf8");
+const webhook = await readFile(new URL("../supabase/functions/setup-flamexbot-webhook/index.ts", import.meta.url), "utf8");
+
+test("Inline Mode is disabled in bot settings", () => {
+  assert.match(bot, /supports_inline_queries:\s*false/);
+  assert.doesNotMatch(bot, /supports_inline_queries:\s*true/);
 });
-test("empty inline query includes Username Finder and Quotes entries",()=>{
- const empty=handler.slice(handler.indexOf("} else if (!normalized)"),handler.indexOf("} else if (/(usernames?"));
- assert.match(empty,/flamex_usernames/);
- assert.match(empty,/flamex_quotes/);
+
+test("Inline query updates are removed from webhook subscriptions and dispatch", () => {
+  assert.match(bot, /value !== "inline_query"/);
+  assert.doesNotMatch(bot, /update\.inline_query/);
+  assert.match(webhook, /value !== "inline_query"/);
+  assert.doesNotMatch(webhook, /"inline_query"/);
 });
-test("Inline Mode caps results at 50 and uses personal no-cache answers",()=>{
- assert.match(handler,/results\.slice\(0, 50\)/);
- assert.match(handler,/cache_time:\s*0/);
- assert.match(handler,/is_personal:\s*true/);
- assert.match(handler,/next_offset:\s*""/);
- assert.match(handler,/web_app:\s*\{/);
+
+test("normal Telegram messages, business updates and callback buttons remain supported", () => {
+  assert.match(bot, /update\.business_message/);
+  assert.match(bot, /update\.message/);
+  assert.match(bot, /update\.callback_query/);
 });
