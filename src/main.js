@@ -835,9 +835,7 @@ async function loadPage() {
     else if(state.page==='banners'&&state.isAdmin) await renderBotBanners(host);
     else if(state.page==='profile') await renderProfile(host);
     else if(state.page==='achievements') await renderAchievements(host);
-    else if(state.page==='stats') await renderStats(host);
     else if(state.page==='commands') await renderCommands(host);
-    else if(state.page==='support') { if(state.isAdmin) await renderSupportInbox(host); else await renderUserSupport(host); }
     else if(state.page==='inbox') await renderBotInbox(host);
     else if(state.page==='users') await renderUsers(host);
     else if(state.page==='admin_user') await renderAdminUser(host);
@@ -2697,18 +2695,18 @@ async function renderProfile(host) {
 
 
 async function renderUsernameFinder(host) {
-  let result=null,history=[],favorites=[],saved=[],searchInFlight=false;
+  let result=null,history=[],favorites=[],saved=[],searchInFlight=false,requestSequence=0;
   host.innerHTML='<div class="username-loading"><div class="loader-mark"><span>⌕</span></div><b>Открываем Username Finder…</b></div>';
-  const [statusResult,favoritesResult,savedResult,historyResult]=await Promise.all([
+  const initial=await Promise.allSettled([
     supabase.functions.invoke('flamexbot-username-finder',{body:{action:'status'}}),
     supabase.functions.invoke('flamexbot-username-finder',{body:{action:'favorites'}}),
     supabase.functions.invoke('flamexbot-username-finder',{body:{action:'watches'}}),
     supabase.functions.invoke('flamexbot-username-finder',{body:{action:'history'}})
   ]);
-  const checker=statusResult.data?.checker||{configured:false,reason:'Публичные источники временно недоступны.'};
-  favorites=favoritesResult.data?.favorites||[];
-  saved=savedResult.data?.watches||[];
-  history=historyResult.data?.history||[];
+  const unpack=x=>x.status==='fulfilled'?x.value:{data:null,error:x.reason};
+  const [statusResult,favoritesResult,savedResult,historyResult]=initial.map(unpack);
+  const checker=statusResult.data?.checker||{configured:false,reason:statusResult.error?.message||'Публичные источники временно недоступны.'};
+  favorites=favoritesResult.data?.favorites||[];saved=savedResult.data?.watches||[];history=historyResult.data?.history||[];
   const favoriteNames=new Set(favorites.map(row=>row.username));
   const savedNames=new Set(saved.map(row=>row.username));
   const statusLabels={
