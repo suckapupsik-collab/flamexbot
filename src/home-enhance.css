@@ -30,3 +30,5 @@
   #page-content>*,.stat-card .stat-icon,.streak-symbol{animation:none!important}
   .streak-row,.home-feature-card{transition:none}
 }
+
+@media(prefers-reduced-motion:reduce){#page-content>*{animation:none!important;transition:none!important}}
