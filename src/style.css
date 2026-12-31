@@ -2756,3 +2756,11 @@ img.menu-illustration,img.home-feature-art,img.feature-illustration{display:bloc
 img.menu-illustration{width:30px;height:30px}
 img.home-feature-art{width:58px;height:58px}
 @media(prefers-reduced-motion:reduce){img.menu-illustration,img.home-feature-art,img.feature-illustration{transition:none!important;animation:none!important}}
+
+/* Explicit layout constraints for custom action illustrations and user images. */
+img.menu-illustration{display:block;width:30px;height:30px;flex:none;object-fit:contain;object-position:center}
+img.home-feature-art{display:block;width:58px;height:58px;flex:none;object-fit:contain;object-position:center}
+img.feature-illustration{display:block;flex:none;object-fit:contain;object-position:center}
+img.avatar{display:block;object-fit:cover;object-position:center center;aspect-ratio:1/1}
+span.avatar-fallback{display:inline-grid;place-items:center;aspect-ratio:1/1}
+@media(prefers-reduced-motion:reduce){img.menu-illustration,img.home-feature-art,img.feature-illustration{animation:none!important;transition:none!important}}

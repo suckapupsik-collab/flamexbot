@@ -49,11 +49,16 @@ async function refreshTelegramAvatar(admin:any,profile:any,telegramId:string,fal
   const photoSet=await telegramApi("getUserProfilePhotos",{user_id:Number(telegramId),offset:0,limit:1});
   const first=Array.isArray(photoSet?.photos)?photoSet.photos[0]:null;
   if(!Array.isArray(first)||first.length===0){
-   const nextUrl=customAvatar?profile.avatar_url:null,now=new Date().toISOString();
-   const {error}=await admin.from("profiles").update({telegram_photo_url:null,telegram_photo_file_unique_id:null,telegram_photo_storage_path:null,telegram_photo_refreshed_at:now,avatar_url:nextUrl}).eq("id",profile.id);
+   const telegramUrl=String(fallbackPhotoUrl||profile.telegram_photo_url||"").trim()||null;
+   const nextUrl=customAvatar?profile.avatar_url:telegramUrl;
+   const now=new Date().toISOString();
+   const {error}=await admin.from("profiles").update({
+    telegram_photo_url:telegramUrl,telegram_photo_file_unique_id:null,telegram_photo_storage_path:null,
+    telegram_photo_refreshed_at:now,avatar_url:nextUrl
+   }).eq("id",profile.id);
    if(error)throw error;
    if(oldPath){const {error:removeError}=await admin.storage.from(AVATAR_BUCKET).remove([oldPath]);if(removeError)console.warn("TELEGRAM_AVATAR_CLEANUP_FAILED",removeError.message);}
-   return {photoUrl:nextUrl,refreshed:true};
+   return {photoUrl:nextUrl,refreshed:true,source:customAvatar?"custom":telegramUrl?"telegram_webapp":"none"};
   }
   const selected=[...first].sort((a:any,b:any)=>
    (Number(b.width||0)*Number(b.height||0)||Number(b.file_size||0))-(Number(a.width||0)*Number(a.height||0)||Number(a.file_size||0))

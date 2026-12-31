@@ -33,8 +33,8 @@ function featureIllustration(name, alt, className = 'feature-illustration') {
   const glyph = ILLUSTRATION_GLYPHS[safeName] || '✦';
   const fallbackSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="f" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b58aff"/><stop offset="1" stop-color="#6332c8"/></linearGradient></defs><rect x="7" y="7" width="114" height="114" rx="28" fill="#171224" stroke="#7550a9" stroke-width="4"/><circle cx="64" cy="64" r="39" fill="url(#f)" opacity=".22"/><text x="64" y="82" text-anchor="middle" font-family="Arial,sans-serif" font-size="54" font-weight="700" fill="#ffd46a">' + glyph + '</text></svg>';
   const fallbackSrc = 'data:image/svg+xml,' + encodeURIComponent(fallbackSvg);
-  const loading = String(className).includes('menu-illustration') ? 'eager' : 'lazy';
-  return '<img class="' + esc(className) + '" src="/illustrations/' + safeName + '.svg" alt="' + esc(alt || '') + '" loading="' + loading + '" decoding="async" data-illustration-name="' + esc(safeName) + '" data-fallback-src="' + esc(fallbackSrc) + '">';
+  const priority = String(className).includes('menu-illustration') || String(className).includes('home-feature-art');
+  return '<img class="' + esc(className) + '" src="/illustrations/' + safeName + '.svg" width="128" height="128" alt="' + esc(alt || '') + '" loading="eager" decoding="async" fetchpriority="' + (priority ? 'high' : 'auto') + '" data-illustration-name="' + esc(safeName) + '" data-fallback-src="' + esc(fallbackSrc) + '">';
 }
 
 function dailyTaskIllustration(task) {
@@ -260,11 +260,13 @@ function getTelegramGroupContext(initData) {
 
 const renderRightsChips = rightsChips;
 const avatarHue = name => { let h=0; for(const c of String(name||'F')) h=(h*31+c.charCodeAt(0))%360; return h; };
-const avatarFallback = (name,size='') => `<span class="avatar avatar-fallback ${size}" style="--ah:${avatarHue(name)}" aria-label="Аватар пользователя">${esc((name||'F').trim().slice(0,1).toUpperCase())}</span>`;
+const avatarFallback = (name,size='') => '<span class="avatar avatar-fallback ' + esc(size) + '" style="--ah:' + avatarHue(name) + '" aria-label="Аватар пользователя">' + esc((name||'F').trim().slice(0,1).toUpperCase()) + '</span>';
 const avatar = (url,name,size='') => {
   const value=String(url||'').trim();
-  if(!/^https?:\/\//i.test(value)&&!/^blob:|^data:image\//i.test(value))return avatarFallback(name,size);
-  return `<img class="avatar ${size}" src="${esc(value)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-avatar-name="${esc(name||'F')}" data-avatar-size="${esc(size)}" />`;
+  const allowed=/^https?:\/\//i.test(value)||/^blob:|^data:image\//i.test(value)||/^\/(?!\/)/.test(value);
+  if(!allowed)return avatarFallback(name,size);
+  const eager=/(?:avatar-header|avatar-lg|avatar-xl|avatar-sm|message-avatar|chat-avatar|message-event-avatar)/.test(size);
+  return '<img class="avatar ' + esc(size) + '" src="' + esc(value) + '" alt="" loading="' + (eager?'eager':'lazy') + '" decoding="async" referrerpolicy="no-referrer" data-avatar-name="' + esc(name||'F') + '" data-avatar-size="' + esc(size) + '" />';
 };
 document.addEventListener('error',event=>{
   const image=event.target;
@@ -286,7 +288,8 @@ document.addEventListener('error',event=>{
   }
   image.dataset.imageErrorHandled='1';
   if(image.dataset.illustrationName){
-    fetch(originalSrc,{method:'HEAD',cache:'no-store',credentials:'same-origin'}).then(response=>{
+    fetch(originalSrc,{method:'GET',headers:{Range:'bytes=0-0'},cache:'no-store',credentials:'same-origin'}).then(async response=>{
+      try{await response.body?.cancel();}catch{}
       if(response.status===404||response.status===410){
         image.src=image.dataset.fallbackSrc||image.src;
         image.classList.add('is-missing-fallback');
@@ -616,8 +619,8 @@ function updateHeaderProfile() {
   const url=p.avatar_url||p.telegram_photo_url;
   const top=document.querySelector('#top-avatar');
   const menu=document.querySelector('#menu-avatar');
-  if(top)top.innerHTML=avatar(url,displayName);
-  if(menu)menu.innerHTML=avatar(url,displayName,'avatar-lg');
+  if(top)top.innerHTML=avatar(url,displayName,'avatar-header');
+  if(menu)menu.innerHTML=avatar(url,displayName,'avatar-lg avatar-header');
   const name=document.querySelector('#menu-display-name');
   if(name)name.innerHTML=esc(displayName)+verifiedMarkMarkup((isFounderProfile(p)||state.profileBadges.includes('verified'))&&p.show_badges!==false);
   const triggerName=document.querySelector('.profile-trigger-name');
