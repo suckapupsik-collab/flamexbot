@@ -15,7 +15,7 @@ test("Username Finder displays exactly one public-only result",()=>{
   assert.match(ui,/id="username-single-result"/);
   assert.match(ui,/ONE RESULT PER SEARCH/);
   assert.match(ui,/ПРЕДПОЛОЖИТЕЛЬНО СВОБОДЕН/);
-  assert.match(ui,/Публичные проверки включены/);
+  assert.match(ui,/Публичные проверки доступны/);
   assert.doesNotMatch(ui,/account\.checkUsername|contacts\.resolveUsername|MTProto|session string/i);
   assert.doesNotMatch(ui,/candidates\.map|data\.candidates|username-results-list/);
 });
@@ -24,7 +24,7 @@ test("the result shows individual source outcomes and warns that availability is
   assert.match(ui,/Результаты источников/);
   assert.match(ui,/methodStatuses/);
   assert.match(ui,/checker\.reason/);
-  assert.match(ui,/Публичные проверки включены/);
+  assert.match(ui,/Публичные проверки доступны/);
   assert.match(ui,/availability_guaranteed/);
 });
 
