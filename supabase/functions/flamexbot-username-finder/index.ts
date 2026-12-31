@@ -141,49 +141,103 @@ Deno.serve(async(request:Request)=>{
   methods:["telegram_bot_api.getChat","telegram_public_page","fragment_public_page","public_search_index","local_format"],
  });
  if(action==="search"||action==="generate"){
-  const filters=body?.filters&&typeof body.filters==="object"?body.filters:{},pool=generateCandidates(filters,240);
+  const filters=body?.filters&&typeof body.filters==="object"?body.filters:{},pool=generateCandidates(filters,600);
   const {data:search,error:searchError}=await supabaseAdmin.from("flamexbot_username_searches").insert({
    user_id:userId,filters,generated_count:pool.length,status:"generated",result_status:"public_check_pending",attempt_count:0,
   }).select("id,created_at").single();
   if(searchError)return reply({error:"Не удалось сохранить поиск.",code:"SEARCH_SAVE_FAILED"},500);
-  const {data:oldRows,error:historyError}=await supabaseAdmin.from("flamexbot_username_result_history").select("username").eq("user_id",userId).limit(5000);
-  if(historyError)return reply({ok:false,result:null,error:"Не удалось прочитать историю поиска.",code:"HISTORY_READ_FAILED"},500);
+
+  const staleBefore=new Date(Date.now()-10*60*1000).toISOString();
+  const {error:staleError}=await supabaseAdmin.from("flamexbot_username_result_history").update({
+   status:"error",error_code:"CHECK_TIMEOUT",checked_at:new Date().toISOString(),
+  }).eq("user_id",userId).eq("status","checking").lt("created_at",staleBefore);
+  if(staleError)return reply({ok:false,result:null,search,error:"Не удалось восстановить незавершённую историю проверок.",code:"STALE_HISTORY_RECOVERY_FAILED"},503);
+
+  const {data:oldRows,error:historyError}=await supabaseAdmin.from("flamexbot_username_result_history")
+    .select("username").eq("user_id",userId).order("created_at",{ascending:false}).limit(5000);
+  if(historyError)return reply({ok:false,result:null,search,error:"Не удалось прочитать историю поиска.",code:"HISTORY_READ_FAILED"},500);
   const seen=new Set((oldRows||[]).map(row=>String(row.username).toLowerCase()));
-  const candidates=pool.filter(x=>!seen.has(x.username.toLowerCase())).slice(0,3);
+  const candidates=pool.filter(x=>!seen.has(x.username.toLowerCase())).slice(0,5);
   if(!candidates.length){
-   await supabaseAdmin.from("flamexbot_username_searches").update({result_status:"pool_exhausted"}).eq("id",search.id).eq("user_id",userId);
-   return reply({ok:true,result:null,search,attempt_count:0,status:"not_found",message:"Доступный пул вариантов закончился. Все ранее проверенные имена исключены из повторной выдачи."});
+   await supabaseAdmin.from("flamexbot_username_searches").update({
+    result_status:"pool_exhausted",attempt_count:0,status:"completed",
+   }).eq("id",search.id).eq("user_id",userId);
+   return reply({ok:true,result:null,search,attempt_count:0,status:"not_found",
+    message:"Новые варианты закончились: ранее проверенные имена повторно не выдаются."});
   }
-  let attempts=0;
+
+  let attempts=0,duplicatesSkipped=0;
   for(const candidate of candidates){
    const {data:allowed,error:limitError}=await supabase.rpc("claim_flamexbot_username_check_slot",{p_limit:10});
-   if(limitError)return reply({ok:false,result:null,search,attempt_count:attempts,error:"Не удалось проверить лимит частоты запросов.",code:"RATE_LIMIT_CHECK_FAILED"},503);
-   if(allowed!==true)return reply({ok:false,result:null,search,attempt_count:attempts,error:"Достигнут лимит проверок. Попробуй через минуту.",code:"USERNAME_CHECK_RATE_LIMIT",retry_after_seconds:60},429);
-   const checked=await checkCandidate(candidate.username);attempts++;
-   const historyRow={user_id:userId,search_id:search.id,username:candidate.username,status:checked.status,quality_score:candidate.quality_score,methods:checked.methods||[],error_code:checked.error_code||null,checked_at:checked.checked_at};
-   const {error:historyWriteError}=await supabaseAdmin.from("flamexbot_username_result_history").insert(historyRow);
-   if(historyWriteError?.code==="23505")continue;
-   if(historyWriteError)console.error("USERNAME_HISTORY_WRITE_FAILED",historyWriteError.code||"DB_ERROR");
+   if(limitError){
+    await supabaseAdmin.from("flamexbot_username_searches").update({
+     result_status:"rate_limit_error",attempt_count:attempts,status:"completed",error_code:"RATE_LIMIT_CHECK_FAILED",
+    }).eq("id",search.id).eq("user_id",userId);
+    return reply({ok:false,result:null,search,attempt_count:attempts,error:"Не удалось проверить лимит частоты запросов.",code:"RATE_LIMIT_CHECK_FAILED"},503);
+   }
+   if(allowed!==true){
+    await supabaseAdmin.from("flamexbot_username_searches").update({
+     result_status:"rate_limited",attempt_count:attempts,status:"completed",error_code:"USERNAME_CHECK_RATE_LIMIT",
+    }).eq("id",search.id).eq("user_id",userId);
+    return reply({ok:false,result:null,search,attempt_count:attempts,error:"Лимит публичных проверок исчерпан. Подожди минуту и попробуй снова.",code:"USERNAME_CHECK_RATE_LIMIT",retry_after_seconds:60},429);
+   }
+
+   const {data:reservation,error:reserveError}=await supabaseAdmin.from("flamexbot_username_result_history").insert({
+    user_id:userId,search_id:search.id,username:candidate.username,status:"checking",
+    quality_score:candidate.quality_score,methods:[],checked_at:new Date().toISOString(),
+   }).select("id").single();
+   if(reserveError?.code==="23505"){duplicatesSkipped++;continue;}
+   if(reserveError||!reservation?.id){
+    await supabaseAdmin.from("flamexbot_username_searches").update({
+     result_status:"history_reservation_failed",attempt_count:attempts,status:"completed",error_code:"HISTORY_RESERVATION_FAILED",
+    }).eq("id",search.id).eq("user_id",userId);
+    console.error("USERNAME_HISTORY_RESERVATION_FAILED",reserveError?.code||"NO_ROW");
+    return reply({ok:false,result:null,search,attempt_count:attempts,error:"Не удалось зарезервировать username в истории. Повтори поиск.",code:"HISTORY_RESERVATION_FAILED"},503);
+   }
+
+   let checked;
+   try{checked=await checkCandidate(candidate.username);}catch(error){
+    checked={status:"error",checked_at:new Date().toISOString(),error_code:"UNEXPECTED_CHECK_ERROR",methods:[]};
+    console.error("USERNAME_CHECK_UNEXPECTED_FAILURE",String(error?.message||"UNKNOWN").slice(0,100));
+   }
+   attempts++;
+   const {error:historyWriteError}=await supabaseAdmin.from("flamexbot_username_result_history").update({
+    status:checked.status,methods:checked.methods||[],error_code:checked.error_code||null,checked_at:checked.checked_at,
+   }).eq("id",reservation.id).eq("user_id",userId);
+   if(historyWriteError){
+    console.error("USERNAME_HISTORY_FINALIZE_FAILED",historyWriteError.code||"DB_ERROR");
+    return reply({ok:false,result:null,search,attempt_count:attempts,error:"Проверка завершилась, но её результат не удалось сохранить. Открой историю перед повтором.",code:"HISTORY_FINALIZE_FAILED"},503);
+   }
+
    const {error:checkWriteError}=await supabaseAdmin.from("flamexbot_username_checks").insert({
     user_id:userId,username:candidate.username,status:checked.status,error_code:checked.error_code||null,
     checked_at:checked.checked_at,methods:checked.methods||[],confirmed:false,
    });
    if(checkWriteError)console.warn("USERNAME_CHECK_AUDIT_WRITE_FAILED",checkWriteError.code||"DB_ERROR");
-   await supabaseAdmin.from("flamexbot_username_watches").update({
+   const {error:watchError}=await supabaseAdmin.from("flamexbot_username_watches").update({
     status:checked.status,last_checked_at:checked.checked_at,last_error_code:checked.error_code||null,updated_at:checked.checked_at,
    }).eq("user_id",userId).eq("username",candidate.username);
+   if(watchError)console.warn("USERNAME_WATCH_REFRESH_FAILED",watchError.code||"DB_ERROR");
+
    if(checked.status==="suspected_free"||checked.status==="fragment"){
     const value={username:candidate.username,length:candidate.length,quality_score:candidate.quality_score,category:candidate.category,
      status:checked.status,checked_at:checked.checked_at,methods:checked.methods,error_code:checked.error_code||null,
-     availability_guaranteed:false,...(checked.note?{note:checked.note}:{}),...(checked.fragment_url?{fragment_url:checked.fragment_url}:{}),...(checked.price_label?{price_label:checked.price_label}:{})};
-    await supabaseAdmin.from("flamexbot_username_searches").update({
-     result_status:checked.status,selected_username:candidate.username,methods:checked.methods,attempt_count:attempts,error_code:null,status:"completed",
+     availability_guaranteed:false,...(checked.note?{note:checked.note}:{}),...(checked.fragment_url?{fragment_url:checked.fragment_url}:{})};
+    const {error:searchUpdateError}=await supabaseAdmin.from("flamexbot_username_searches").update({
+     result_status:checked.status,selected_username:candidate.username,methods:checked.methods,attempt_count:attempts,status:"completed",error_code:null,
     }).eq("id",search.id).eq("user_id",userId);
+    if(searchUpdateError)return reply({ok:false,result:null,search,attempt_count:attempts,error:"Результат сохранён в истории, но карточка поиска не обновилась.",code:"SEARCH_RESULT_SAVE_FAILED"},503);
     return reply({ok:true,result:value,search,attempt_count:attempts,status:"found"});
    }
   }
-  await supabaseAdmin.from("flamexbot_username_searches").update({result_status:"not_found",attempt_count:attempts,status:"completed"}).eq("id",search.id).eq("user_id",userId);
-  return reply({ok:true,result:null,search,attempt_count:attempts,status:"not_found",message:"Не удалось найти предположительно свободный юзернейм. Попробуй ещё раз."});
+
+  await supabaseAdmin.from("flamexbot_username_searches").update({
+   result_status:"not_found",attempt_count:attempts,status:"completed",error_code:null,
+  }).eq("id",search.id).eq("user_id",userId);
+  return reply({ok:true,result:null,search,attempt_count:attempts,status:"not_found",
+   message:duplicatesSkipped===candidates.length
+    ?"Другой параллельный поиск уже зарезервировал эти варианты. Нажми «Следующий юзернейм» ещё раз."
+    :"В этих вариантах не нашлось результата с достаточными публичными доказательствами. Попробуй следующий поиск."});
  }
  if(action==="history"){
   const {data,error}=await supabase.from("flamexbot_username_result_history").select("username,status,quality_score,methods,error_code,checked_at,created_at").order("created_at",{ascending:false}).limit(20);
