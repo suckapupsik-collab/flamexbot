@@ -4479,8 +4479,6 @@ async function boot(session) {
   state.profileBadges=(badgesResult.data||[]).map(x=>x.badge_code);
   const {data:ownPublicSummary}=await supabase.rpc('flamexbot_public_profiles_by_ids',{p_profile_ids:[session.user.id]});
   state.profileTitles=ownPublicSummary?.[0]?.title_codes||[];
-  const {data:ownPublicSummary}=await supabase.rpc('flamexbot_public_profiles_by_ids',{p_profile_ids:[session.user.id]});
-  state.profileTitles=ownPublicSummary?.[0]?.title_codes||[];
   try {
     if(!(await gatePin(session)))return;
   } catch(error) {
