@@ -7,8 +7,10 @@ const css=await readFile(new URL("../src/style.css",import.meta.url),"utf8");
 
 test("feature illustration fallback is only used after a confirmed missing asset",()=>{
   assert.match(main,/data-illustration-name/);
+  assert.match(main,/loading="eager"/);
+  assert.match(main,/width="128" height="128"/);
   assert.match(main,/data-fallback-src/);
-  assert.match(main,/method:'HEAD'/);
+  assert.match(main,/method:'GET',headers:\{Range:'bytes=0-0'\}/);
   assert.match(main,/response\.status===404\|\|response\.status===410/);
   assert.match(main,/asset-load-failed/);
   assert.doesNotMatch(main,/onerror="this\.onerror=null;this\.src/);

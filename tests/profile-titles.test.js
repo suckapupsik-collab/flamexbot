@@ -33,3 +33,14 @@ test("public RPCs filter legacy founder and premium badge rows and derive three 
   assert.match(main,/developer_friend:/);
   assert.match(main,/premium:/);
 });
+
+test("top profile name rows do not append icon-only title chips",async()=>{
+ const source=await readFile(new URL("../src/main.js",import.meta.url),"utf8");
+ const start=source.indexOf("function updateHeaderProfile()");
+ const end=source.indexOf("function closeProfileMenu()",start);
+ const block=source.slice(start,end);
+ assert.match(block,/menu-display-name/);
+ assert.match(block,/profile-trigger-name/);
+ assert.doesNotMatch(block,/titleMarkup\(state\.profileTitles,true\)/);
+ assert.match(block,/titleMarkup\(state\.profileTitles\)/);
+});

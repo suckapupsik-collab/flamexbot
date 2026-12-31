@@ -27,6 +27,8 @@ test("avatar files are validated, cached in the existing public bucket and versi
 test("a temporary Telegram failure preserves the last working avatar and never returns the bot token",()=>{
   assert.match(edge,/Keep the last known working avatar/);
   assert.match(edge,/profile\.avatar_url\|\|profile\.telegram_photo_url/);
+  assert.match(edge,/fallbackPhotoUrl\|\|profile\.telegram_photo_url/);
+  assert.match(edge,/telegram_webapp/);
   assert.doesNotMatch(edge,/return json\(\{[^}]*BOT_TOKEN/s);
   assert.doesNotMatch(edge,/console\.(?:log|error|warn)\([^\n]*BOT_TOKEN/);
 });
