@@ -674,8 +674,6 @@ function renderApp() {
     ['season_hub',featureIllustration('season','Сезон','menu-illustration'),'Сезон','Пропуск, рейтинг, события и промокоды'],
     ['wallet',featureIllustration('wallet','Баланс','menu-illustration'),'Баланс','Монеты и пополнение'],
     ['achievements',featureIllustration('achievements','Достижения','menu-illustration'),'Достижения','Коллекция наград'],
-    ['support',featureIllustration('bot-inbox','Техподдержка','menu-illustration'),'Техподдержка','Обращения и сообщения команде'],
-    ['stats',featureIllustration('history','Статистика','menu-illustration'),'Статистика','Твоя активность'],
     ['commands',featureIllustration('tools','Все команды','menu-illustration'),'Все команды','Полный список команд'],
     ['tariffs',featureIllustration('tariffs','Тарифы','menu-illustration'),'Тарифы','Подписка и дополнения'],
     ['profile',featureIllustration('profile','Профиль','menu-illustration'),'Профиль','Настройки аккаунта'],
