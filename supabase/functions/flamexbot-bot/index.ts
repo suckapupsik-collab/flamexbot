@@ -535,7 +535,7 @@ async function sendBusinessReply(
 }
 function mergeFlamexAllowedUpdates(existing: unknown) {
   const required = ["message", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"];
-  // Preserve other Telegram update subscriptions, but always remove the retired Guest Mode update.
+  // Preserve supported Telegram subscriptions, but remove retired Inline Mode and Guest Mode updates.
   const previous = Array.isArray(existing)
     ? existing.filter((value): value is string => typeof value === "string" && value !== "guest_message" && value !== "inline_query")
     : [];
@@ -543,7 +543,7 @@ function mergeFlamexAllowedUpdates(existing: unknown) {
 }
 
 async function ensureFlamexBotFeaturesEnabled(currentMe?: any) {
-  // Retire the public Inline Mode while preserving Guest Mode and normal callback buttons.
+  // Disable Inline Mode and Guest Mode while preserving normal callback buttons.
   await telegram("setMySettings", { supports_inline_queries: false, supports_guest_queries: false });
   const verified = await telegram("getMe", {});
   if (verified?.supports_guest_queries === true || verified?.supports_inline_queries === true) {
