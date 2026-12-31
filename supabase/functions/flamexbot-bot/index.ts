@@ -537,7 +537,7 @@ function mergeFlamexAllowedUpdates(existing: unknown) {
   const required = ["message", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"];
   // Preserve other Telegram update subscriptions, but always remove the retired Guest Mode update.
   const previous = Array.isArray(existing)
-    ? existing.filter((value): value is string => typeof value === "string" && value !== "guest_message")
+    ? existing.filter((value): value is string => typeof value === "string" && value !== "guest_message" && value !== "inline_query")
     : [];
   return [...new Set([...previous, ...required])];
 }
@@ -546,8 +546,8 @@ async function ensureFlamexBotFeaturesEnabled(currentMe?: any) {
   // Retire the public Inline Mode while preserving Guest Mode and normal callback buttons.
   await telegram("setMySettings", { supports_inline_queries: false, supports_guest_queries: false });
   const verified = await telegram("getMe", {});
-  if (verified?.supports_guest_queries === true) {
-    throw new Error("Telegram did not confirm that Guest Mode is disabled");
+  if (verified?.supports_guest_queries === true || verified?.supports_inline_queries === true) {
+    throw new Error("Telegram did not confirm that Inline Mode and Guest Mode are disabled");
   }
   return verified;
 }
@@ -568,8 +568,8 @@ async function enableBusinessUpdates() {
   });
   await retireLegacyTelegramWebhookSecret();
   console.info("FLAMEXBOT_TELEGRAM_WEBHOOK_SECRET_ROTATED_FROM_VAULT");
-  console.info("FLAMEXBOT_INLINE_MODE_ENABLED", JSON.stringify({
-    supports_inline_queries: true,
+  console.info("FLAMEXBOT_INLINE_MODE_DISABLED", JSON.stringify({
+    supports_inline_queries: false,
     allowed_updates: allowedUpdates,
   }));
 }
@@ -5286,7 +5286,7 @@ Deno.serve(async (req: Request) => {
         currentWebhook.allowed_updates.includes("guest_message");
       const inlineUpdateConfigured = Array.isArray(currentWebhook?.allowed_updates) &&
         currentWebhook.allowed_updates.includes("inline_query");
-      if (String(currentWebhook?.url ?? "") !== WEBHOOK_URL || !inlineUpdateConfigured || legacyGuestUpdatePresent) {
+      if (String(currentWebhook?.url ?? "") !== WEBHOOK_URL || inlineUpdateConfigured || legacyGuestUpdatePresent) {
         const webhookSecret = await getTelegramWebhookSecret();
         await telegram("setWebhook", {
           url: WEBHOOK_URL,
