@@ -665,7 +665,7 @@ async function saveBusinessConnection(connection: any) {
       await sendRichTelegramMessage(Number(telegramUserId),
         `${tgEmoji(enabled ? "success" : "warning")} <b>${title}</b>\n\n${body}`,
         "HTML",
-        { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }], [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }], [{ text: "Использовать в группе", switch_inline_query_chosen_chat: { query: "", allow_user_chats: false, allow_bot_chats: false, allow_group_chats: true, allow_channel_chats: false } }]] },
+        { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }], [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }]] },
       );
     } catch (deliveryError) {
       // Telegram does not allow bot DMs before the user starts the bot; keep the in-app notice either way.
@@ -4945,7 +4945,7 @@ async function processTelegramUpdate(update: any) {
 
 ${tgEmoji("users")} Общайся с друзьями, поддерживай ваши огоньки и возвращайся к важным диалогам каждый день.`;
       const newYearGreeting = isFlamexNewYearEventActive()
-        ? "\n\n🎄 <b>С Новым 2027 годом!</b>\n\nКоманда FLAMEXBOT поздравляет тебя с Новым годом! Желаем удачи, новых достижений и отличного настроения!\n\nВ группах вызывай меня через <code>@Flamexgame</code>."
+        ? "\n\n🎄 <b>С Новым 2027 годом!</b>\n\nКоманда FLAMEXBOT поздравляет тебя с Новым годом! Желаем удачи, новых достижений и отличного настроения!\n\n"
         : "";
       const connectionStatus = businessConnected
         ? (welcomeBack
