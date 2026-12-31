@@ -25,7 +25,7 @@ function generateCandidates(filters:Record<string,unknown>,count=180){
  return shuffle([...pool]).filter(u=>u.length>=min&&u.length<=max).filter(u=>digits||!/\d/.test(u)).filter(u=>underscores||!u.includes("_"))
  .map(username=>({username,length:username.length,quality_score:qualityScore(username),category:categoryFor(username)}))
  .filter(x=>style==="short"?x.length<=8:style==="rare"?x.length>=9&&x.quality_score>=70:style==="readable"?["Читаемый","Короткий"].includes(x.category):true)
- .sort((a,b)=>b.quality_score-a.quality_score||a.length-b.length).slice(0,Math.min(240,Math.max(1,count)));
+ .sort((a,b)=>b.quality_score-a.quality_score||a.length-b.length).slice(0,Math.min(600,Math.max(1,count)));
 }
 function makeResult(method:string,status:Outcome,details:Partial<MethodResult>={}):MethodResult{return {method,status,checked_at:new Date().toISOString(),...details};}
 function textOf(html:string){return html.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/\s+/g," ").trim();}
@@ -109,17 +109,20 @@ async function checkCandidate(username:string){
  if(!USERNAME_RE.test(username))return {status:"invalid" as const,checked_at:checkedAt,error_code:"USERNAME_INVALID",methods:[] as MethodResult[]};
  const methods=await Promise.all([checkBotApi(username),checkTelegramPage(username),checkFragment(username),checkPublicSearch(username)]);
  const fragment=methods.find(x=>x.method==="fragment_public_page");
- // Positive Telegram evidence always wins over a Fragment marketplace listing.
+ // An explicitly confirmed auction is distinct; a "make an offer" page is classified occupied by Fragment parser.
+ if(fragment?.status==="listed")return {status:"fragment" as const,methods,checked_at:checkedAt,error_code:null,fragment_url:fragment.url};
  if(methods.some(x=>x.status==="found"))return {status:"occupied" as const,methods,checked_at:checkedAt,error_code:null};
- if(fragment?.status==="listed")return {status:"fragment" as const,methods,checked_at:checkedAt,error_code:null,fragment_url:fragment.url,price_label:fragment.price_label};
- // Bot API getChat only resolves chats/channels, not personal user usernames.
- // A missing chat therefore cannot be used as evidence that a personal username is free.
  const pageNegative=methods.some(x=>x.method==="telegram_public_page"&&x.status==="not_found");
  const searchNegative=methods.some(x=>x.method==="public_search_index"&&x.status==="not_found");
- if(pageNegative&&searchNegative)return {status:"suspected_free" as const,methods,checked_at:checkedAt,error_code:null,availability_guaranteed:false,note:"Публичная страница Telegram и поисковый индекс не обнаружили объект. Это только предположение: публичные проверки не подтверждают право зарегистрировать личный username."};
+ const fragmentInconclusive=methods.some(x=>x.method==="fragment_public_page"&&(x.status==="not_found"||x.status==="inconclusive"));
+ if(pageNegative&&searchNegative&&fragmentInconclusive){
+  return {status:"suspected_free" as const,methods,checked_at:checkedAt,error_code:null,availability_guaranteed:false,
+   note:"Публичная страница Telegram, Fragment и поисковый индекс не обнаружили объект. Это только предположение; публичные методы не подтверждают право зарегистрировать личный username."};
+ }
  if(methods.some(x=>x.status==="unavailable"||x.status==="rate_limited"))return {status:"unavailable" as const,methods,checked_at:checkedAt,error_code:"PUBLIC_SOURCE_UNAVAILABLE"};
  return {status:"error" as const,methods,checked_at:checkedAt,error_code:"INSUFFICIENT_PUBLIC_EVIDENCE"};
 }
+
 
 Deno.serve(async(request:Request)=>{
  if(request.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});
