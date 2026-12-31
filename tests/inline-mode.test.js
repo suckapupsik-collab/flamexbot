@@ -14,11 +14,11 @@ test("Inline query updates are excluded from webhook subscriptions and dispatch"
   assert.match(bot, /value !== "inline_query"/);
   assert.doesNotMatch(bot, /update\.inline_query/);
   assert.match(webhook, /value !== "inline_query"/);
-  assert.doesNotMatch(webhook, /requiredUpdates[\s\S]*?"inline_query"/);
+  const requiredUpdates = webhook.match(/const requiredUpdates = \[([\s\S]*?)\];/)?.[1] ?? "";\n  assert.doesNotMatch(requiredUpdates, /"inline_query"/);
 });
 
 test("normal Telegram messages, business updates and callback buttons remain supported", () => {
   assert.match(bot, /update\.business_message/);
   assert.match(bot, /update\.message/);
-  assert.match(bot, /update\.callback_query/);
+  assert.match(bot, /update\.callback_query/);\n  assert.doesNotMatch(bot, /switch_inline_query(?:_chosen_chat)?\s*:/);\n  assert.doesNotMatch(bot, /inline_query_placeholder\s*:/);
 });
