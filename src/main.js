@@ -4140,47 +4140,6 @@ async function renderBotBanners(host) {
   });
 }
 
-async function renderStats(host) {
-  const [statsResult,profileResult]=await Promise.all([
-    supabase.rpc('get_flamexbot_user_stats'),
-    supabase.from('profiles').select('created_at').eq('id',state.session.user.id).maybeSingle()
-  ]);
-  const stats=statsResult.data?.[0]||{};
-  const week=Array.isArray(stats.weekly_activity)?stats.weekly_activity:[];
-  const maxActivity=Math.max(1,...week.map(day=>(Number(day.sent)||0)+(Number(day.received)||0)));
-  const bars=week.map(day=>{
-    const sent=Number(day.sent)||0,received=Number(day.received)||0,total=sent+received;
-    const height=Math.max(5,Math.round(total/maxActivity*100));
-    return `<div class="activity-day" title="${formatMskDate(day.date,{day:'numeric',month:'long'})}: ${sent} отправлено, ${received} получено">
-      <div class="activity-bar"><span style="height:${height}%"></span></div>
-      <small>${formatMskDate(day.date,{weekday:'short'})}</small><b>${total}</b>
-    </div>`;
-  }).join('');
-  const cards=[
-    ['✦','ТАРИФ',planLabel()],['👥','ДРУЗЬЯ',stats.friends||0],
-    ['✉','BUSINESS-ДИАЛОГИ',stats.business_chats||0],['↗','ОТПРАВЛЕНО',stats.messages_sent||0],
-    ['↙','ПОЛУЧЕНО',stats.messages_received||0],['🔥','АКТИВНЫЕ ОГОНЬКИ',stats.current_streaks||0],
-    ['🏅','ЛУЧШАЯ СЕРИЯ',(stats.best_streak||0)+' дн.'],['🏆','ДОСТИЖЕНИЯ',stats.achievements||0],
-    ['⚡','ОБЩИЙ ОПЫТ',(stats.xp||0)+' XP'],['◈','УРОВЕНЬ',stats.level||1],
-    ['📅','СООБЩЕНИЯ ЗА 30 ДНЕЙ',stats.messages_last_30d||0],['🌟','АКТИВНЫХ ДНЕЙ ЗА 30 ДНЕЙ',stats.active_days_30d||0]
-  ];
-  const createdAt=profileResult.data?.created_at;
-  const telegramLinked=Boolean(state.profile?.telegram_id);
-  const publicProfile=state.profile?.show_public_profile!==false;
-  host.innerHTML=`<div class="page-heading"><div class="eyebrow">ТВОЯ АКТИВНОСТЬ · МОСКОВСКОЕ ВРЕМЯ</div><h1>Статистика <span>📊</span></h1><p class="muted">Подробная сводка общения, прогресса и достижений. Все даты и дневные периоды считаются по МСК.</p></div>
-    <div class="stats-grid advanced-stats-grid">${cards.map(([icon,label,value])=>`<article class="stat-card"><span class="stat-icon">${icon}</span><small>${label}</small><strong>${value}</strong></article>`).join('')}</div>
-    <section class="activity-panel"><div class="section-heading"><div><div class="eyebrow">ПОСЛЕДНИЕ 7 ДНЕЙ</div><h3>Активность по дням</h3></div><span class="activity-legend"><i></i> Сообщения</span></div>
-      <div class="activity-chart">${bars||'<div class="empty-state">Данных пока недостаточно.</div>'}</div>
-      <div class="activity-foot"><span>За неделю отправлено: <b>${week.reduce((sum,d)=>sum+(Number(d.sent)||0),0)}</b></span><span>Получено: <b>${week.reduce((sum,d)=>sum+(Number(d.received)||0),0)}</b></span></div>
-    </section>
-    <section class="business-card account-summary-card"><div class="eyebrow">АККАУНТ FLAMEXBOT</div>
-      <div class="account-summary-grid"><div><small>В ПРИЛОЖЕНИИ С</small><b>${createdAt?formatMskDate(createdAt):'—'}</b></div><div><small>TELEGRAM</small><b>${telegramLinked?'Подключён':'Не подключён'}</b></div><div><small>ПУБЛИЧНЫЙ ПРОФИЛЬ</small><b>${publicProfile?'Виден':'Скрыт'}</b></div></div>
-      <button class="outline small" type="button" data-go="profile">Настройки профиля</button>
-    </section>
-    ${statsResult.error?'<p class="business-warning">Не удалось загрузить статистику: '+esc(statsResult.error.message)+'</p>':''}`;
-}
-
-
 async function startPresence(session) {
   if (state.presenceChannel) { await supabase.removeChannel(state.presenceChannel); state.presenceChannel=null; }
   state.onlineUserIds=[];
