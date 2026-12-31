@@ -4217,14 +4217,36 @@ async function saveBotInboxMessage(message: any) {
 async function saveSupportRequestMessage(message: any,content: string) {
   if(!admin||!message?.chat?.id||!message?.message_id||!message?.from?.id)return;
   const now=new Date((message.date??Math.floor(Date.now()/1000))*1000).toISOString();
-  const {data:chat,error:chatError}=await admin.from("flamexbot_support_chats").upsert({
-    telegram_chat_id:String(message.chat.id),telegram_user_id:String(message.from.id),username:message.from.username??null,
-    first_name:message.from.first_name??null,last_name:message.from.last_name??null,last_message_preview:content.slice(0,240),
-    last_message_at:now,status:"open",closed_at:null,updated_at:new Date().toISOString()
-  },{onConflict:"telegram_chat_id"}).select("id,unread_count").single();
-  if(chatError)throw chatError;
+  const telegramChatId=String(message.chat.id);
+  const activeStatuses=["new","open","in_progress","waiting_user"];
+  const {data:activeRows,error:activeError}=await admin.from("flamexbot_support_chats")
+    .select("id,unread_count,status").eq("telegram_chat_id",telegramChatId)
+    .in("status",activeStatuses).order("last_message_at",{ascending:false}).limit(1);
+  if(activeError)throw activeError;
+  let chat=activeRows?.[0]||null;
+  if(chat){
+    const {data:updatedChat,error:updateError}=await admin.from("flamexbot_support_chats").update({
+      telegram_user_id:String(message.from.id),username:message.from.username??null,
+      first_name:message.from.first_name??null,last_name:message.from.last_name??null,
+      last_message_preview:content.slice(0,240),last_message_at:now,status:"in_progress",
+      closed_at:null,updated_at:now
+    }).eq("id",chat.id).select("id,unread_count,status").single();
+    if(updateError)throw updateError;
+    chat=updatedChat;
+  }else{
+    const {data:newChat,error:insertError}=await admin.from("flamexbot_support_chats").insert({
+      telegram_chat_id:telegramChatId,telegram_user_id:String(message.from.id),
+      username:message.from.username??null,first_name:message.from.first_name??null,
+      last_name:message.from.last_name??null,last_message_preview:content.slice(0,240),
+      last_message_at:now,status:"open",closed_at:null,updated_at:now,
+      subject:"Обращение из Telegram",category:"other",priority:"normal",unread_count:0
+    }).select("id,unread_count,status").single();
+    if(insertError)throw insertError;
+    chat=newChat;
+  }
   const {data:inserted,error:messageError}=await admin.from("flamexbot_support_messages").upsert({
-    support_chat_id:chat.id,telegram_message_id:message.message_id,direction:"incoming",content,message_type:"text",created_at:now
+    support_chat_id:chat.id,telegram_message_id:message.message_id,direction:"incoming",
+    content,message_type:"text",created_at:now
   },{onConflict:"support_chat_id,telegram_message_id",ignoreDuplicates:true}).select("id");
   if(messageError)throw messageError;
   if(inserted?.length){
@@ -4252,7 +4274,6 @@ async function saveSupportRequestMessage(message: any,content: string) {
     }
   }
 }
-
 async function refreshBusinessConnectionByTelegramId(telegramUserId: string) {
   const { data: current, error } = await admin.from("flamexbot_business_connections")
     .select("connection_id,is_enabled,rights,connected_at,reconnected_welcome_pending")
@@ -4781,7 +4802,7 @@ async function processTelegramUpdate(update: any) {
       const supportMatch=directText.match(/^\/(?:support|feedback)(?:@\w+)?(?:\s+([\s\S]+))?$/i);
       const cancelSupport=/^\/cancel_support(?:@\w+)?(?:\s|$)/i.test(directText);
       if(cancelSupport){
-        const {error:closeError}=await admin.from("flamexbot_support_chats").update({status:"closed",closed_at:new Date().toISOString()}).eq("telegram_chat_id",String(update.message.chat.id)).eq("status","open");
+        const {error:closeError}=await admin.from("flamexbot_support_chats").update({status:"closed",closed_at:new Date().toISOString()}).eq("telegram_chat_id",String(update.message.chat.id)).in("status",["new","open","in_progress","waiting_user"]);
         if(closeError)throw closeError;
         await sendRichTelegramMessage(update.message.chat.id,"✅ Обращение закрыто. Чтобы создать новое, отправь /support.","HTML",undefined,undefined,false);
       }else if(supportMatch){
@@ -4789,7 +4810,7 @@ async function processTelegramUpdate(update: any) {
         await saveSupportRequestMessage(update.message,requestText);
         await sendRichTelegramMessage(update.message.chat.id,requestText.startsWith("Обращение открыто")?"🛟 <b>Чат техподдержки открыт.</b>\n\nОпиши проблему следующим сообщением. Для закрытия отправь /cancel_support.":"✅ Обращение отправлено в техподдержку. Можешь продолжать переписку здесь. Для закрытия отправь /cancel_support.","HTML",undefined,undefined,false);
       }else{
-        const {data:activeTicket,error:ticketError}=await admin.from("flamexbot_support_chats").select("id").eq("telegram_chat_id",String(update.message.chat.id)).eq("status","open").maybeSingle();
+        const {data:activeTicket,error:ticketError}=await admin.from("flamexbot_support_chats").select("id").eq("telegram_chat_id",String(update.message.chat.id)).in("status",["new","open","in_progress","waiting_user"]).order("last_message_at",{ascending:false}).limit(1).maybeSingle();
         if(ticketError)throw ticketError;
         const isSlashCommand=/^\/[a-z_]+(?:@\w+)?(?:\s|$)/i.test(directText);
         if(activeTicket&&!isSlashCommand)await saveSupportRequestMessage(update.message,messageContent(update.message));
