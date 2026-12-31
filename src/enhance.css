@@ -161,3 +161,46 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 .username-finder-status.is-unavailable span{background:#e8bd73;box-shadow:0 0 0 4px rgba(232,189,115,.12)}
 @media(max-width:420px){.home-year-recap-card{gap:10px;padding:13px}.home-year-recap-art{flex-basis:60px;width:60px;height:60px;border-radius:16px}.home-year-recap-illustration{width:54px;height:54px}.home-year-recap-copy strong{font-size:17px}.home-year-recap-copy small{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.home-year-recap-card{transition:none}}
+
+
+/* App-wide liquid-glass treatment: translucent surfaces, soft edge light and restrained depth. */
+:root{
+  --fx-glass-bg:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.018) 58%),color-mix(in srgb,var(--panel) 88%,transparent);
+  --fx-glass-border:color-mix(in srgb,var(--line) 78%,rgba(255,255,255,.18));
+  --fx-glass-shadow:inset 0 1px 0 rgba(255,255,255,.105),0 12px 30px rgba(0,0,0,.16);
+}
+.profile-card,.business-card,.streak-card,.achievement-card,.daily-task,.leaderboard-row,
+.notification-item,.business-control-card,.level-card,.tariff-card,.admin-stat,.admin-module,
+.admin-audit-panel,.admin-security-card,.activity-feed,.activity-item{
+  border-color:var(--fx-glass-border);
+  background-image:var(--fx-glass-bg);
+  box-shadow:var(--fx-glass-shadow);
+  backdrop-filter:blur(16px) saturate(1.12);
+  -webkit-backdrop-filter:blur(16px) saturate(1.12);
+}
+.profile-card,.business-card,.streak-card,.achievement-card,.daily-task,.leaderboard-row,
+.notification-item,.business-control-card,.level-card,.tariff-card,.admin-stat,.admin-module,
+.admin-audit-panel,.admin-security-card{border-radius:18px}
+.admin-module{position:relative;overflow:hidden;transition:transform .2s var(--fx-ease),border-color .2s,box-shadow .2s}
+.admin-module:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--orange) 36%,var(--line));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 16px 34px rgba(0,0,0,.2)}
+.profile-menu-item,.nav-item,.chat-choice{transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.profile-menu-item:hover,.nav-item:hover,.chat-choice:hover{background:rgba(255,255,255,.055)}
+.home-feature-card,.home-year-recap-card,.admin-module,.notification-item,.business-control-card,.tariff-card,.daily-task{isolation:isolate}
+.new-year-active .home-feature-card::after,
+.new-year-active .admin-module::after,
+.new-year-active .notification-item::after,
+.new-year-active .business-control-card::after,
+.new-year-active .tariff-card::after,
+.new-year-active .daily-task::after{
+  content:"";position:absolute;top:-2px;left:12px;right:12px;height:7px;pointer-events:none;z-index:2;opacity:.72;
+  background:radial-gradient(ellipse at 8% 95%,#fff 0 1.8px,transparent 3px),radial-gradient(ellipse at 29% 82%,rgba(240,248,255,.9) 0 1.4px,transparent 3px),radial-gradient(ellipse at 51% 96%,#fff 0 1.8px,transparent 3px),radial-gradient(ellipse at 73% 84%,rgba(240,248,255,.9) 0 1.4px,transparent 3px),radial-gradient(ellipse at 94% 95%,#fff 0 1.8px,transparent 3px)
+}
+@media(max-width:720px){
+  .profile-card,.business-card,.streak-card,.achievement-card,.daily-task,.leaderboard-row,
+  .notification-item,.business-control-card,.level-card,.tariff-card,.admin-stat,.admin-module,
+  .admin-audit-panel,.admin-security-card{border-radius:15px}
+}
+@media(prefers-reduced-motion:reduce){
+  .admin-module,.profile-menu-item,.nav-item,.chat-choice{transition:none!important}
+  .admin-module:hover{transform:none}
+}
