@@ -4931,12 +4931,7 @@ async function processTelegramUpdate(update: any) {
       const requestedGuide = startMatch?.[1] === "connect_guide";
       const startMarkup = { inline_keyboard: [
         [{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }],
-        [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }],
-        [{ text: "Использовать в группе", switch_inline_query_chosen_chat: {
-          query: "", allow_user_chats: false, allow_bot_chats: false,
-          allow_group_chats: true, allow_channel_chats: false,
-        } }],
-        ...(!businessConnected ? [[{ text: "Инструкция к подключению", callback_data: "fx:connect_guide" }]] : []),
+        [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }],        ...(!businessConnected ? [[{ text: "Инструкция к подключению", callback_data: "fx:connect_guide" }]] : []),
       ] };
       const { data: startBanner, error: startBannerError } = await admin.from("flamexbot_bot_banners")
         .select("image_url,caption,enabled").eq("banner_key","start").maybeSingle();
@@ -5030,9 +5025,7 @@ Deno.serve(async (req: Request) => {
         ok: true,
         bot_username: me.username ?? null,
         can_connect_to_business: me.can_connect_to_business === true,
-        supports_inline_queries: me.supports_inline_queries === true,
-        inline_query_placeholder: me.inline_query_placeholder ?? null,
-        required_channel: "@flamexbot1",
+        supports_inline_queries: me.supports_inline_queries === true,        required_channel: "@flamexbot1",
         required_channel_bot_status: requiredChannelBotStatus,
         required_channel_check_ready: requiredChannelCheckReady,
         required_channel_check_error: requiredChannelCheckError,
