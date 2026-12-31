@@ -570,7 +570,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
 const PAGE_LABELS = {
   home:'Обзор', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
   missions:'Ежедневные задания', wallet:'Баланс', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
-  stats:'Статистика', commands:'Все команды', usernames:'Поиск юзернеймов', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
+  commands:'Все команды', usernames:'Поиск юзернеймов', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
 };
 const BADGE_META = {
   verified:{label:'Подтверждён',icon:'✓',className:'verified'},
