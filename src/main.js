@@ -797,13 +797,14 @@ async function loadPage() {
         <div class="home-status-line ${homeBusinessConnected?'is-connected':'is-disconnected'}"><span class="status-dot"></span><span>${homeBusinessConnected?'Telegram Business подключён':homeBusinessUnknown?'Не удалось подтвердить статус Telegram Business':'Telegram Business не подключён'}</span>${homeBusinessConnected?'<button type="button" data-go="profile">Настройки</button>':'<button type="button" data-go="profile">'+(homeBusinessUnknown?'Повторить проверку':'Подключить')+'</button>'}</div>
         <div class="hero-card"><div class="hero-copy"><div class="eyebrow">ТВОЯ ИСТОРИЯ ПРОДОЛЖАЕТСЯ</div><h2>Больше общения.<br/><em>Больше огня.</em></h2><p>Поддерживай связь с близкими, открывай достижения и собирай свою историю в FLAMEXBOT.</p><button class="primary" data-go="messages">Открыть переписки <b>→</b></button></div><div class="hero-fire"><span class="hero-fire-core">🔥</span><span class="fire-glow"></span><span class="fire-orbit fire-orbit-a"></span><span class="fire-orbit fire-orbit-b"></span></div><div class="hero-watermark">FLAME</div></div>
         <div class="stats-grid"><div class="stat-card"><span class="stat-icon">✧</span><small>ТВОЙ ТАРИФ</small><strong>${planLabel()}</strong><span class="stat-foot">Твои возможности</span></div><div class="stat-card"><span class="stat-icon">🔥</span><small>АКТИВНЫЕ ОГОНЬКИ</small><strong>${state.streaks.filter(s=>effectiveStreakDays(s)>0).length}</strong><span class="stat-foot">Общие серии</span></div><div class="stat-card"><span class="stat-icon">🏆</span><small>ДОСТИЖЕНИЯ</small><strong>${earned.count||0}</strong><span class="stat-foot">Открытые награды</span></div></div>
-        <section class="home-referral-card">
+        <button class="home-year-recap-card" id="home-year-recap" type="button"><span class="home-year-recap-art">${featureIllustration('year-recap','Итоги 2026','home-year-recap-illustration')}</span><span class="home-year-recap-copy"><span class="eyebrow">ТВОЙ 2026 · FLAMEXBOT</span><strong>Итоги года</strong><small>Посмотри, каким был твой год, и поделись карточкой</small></span><span class="home-year-recap-arrow" aria-hidden="true">↗</span></button><section class="home-referral-card">
           <div class="home-referral-copy"><span class="eyebrow">ПРИГЛАШАЙ ДРУЗЕЙ</span><h3>1 день Premium за каждого участника</h3><p>Поделись ссылкой. Когда новый участник привяжет Telegram и зарегистрируется, тебе начислится 1 день Premium.</p><small>Приглашено: <b>${referralCount||0}</b></small></div>
           <div class="home-referral-actions"><code>${esc(referralCode||'Код недоступен')}</code><button class="primary small" id="copy-referral" type="button" ${!referralCode?'disabled':''}>Скопировать ссылку</button></div>
         </section>
         <div class="section-heading"><div><div class="eyebrow">ТВОИ СВЯЗИ</div><h3>Огоньки сообщества</h3></div><button class="text-button" data-go="streaks">Все огоньки →</button></div>
         <div class="streak-list">${state.streaks.filter(s=>effectiveStreakDays(s)>0).length?state.streaks.filter(s=>effectiveStreakDays(s)>0).map(s=>`<div class="streak-row"><span class="streak-symbol">🔥</span><div class="streak-info"><b>Общий огонёк</b><small>Серия продолжается</small></div><strong>${effectiveStreakDays(s)} <small>дн.</small></strong></div>`).join(''):'<div class="empty-state">Пока нет активных серий. Найди друга и начните обмениваться сообщениями каждый день.</div>'}</div>
-        <div class="home-feature-grid"><button class="home-feature-card" data-go="friends">${featureIllustration('task-referral','Друзья','home-feature-art')}<b>Друзья</b><small>Добавляй близких и зажигай совместные серии</small><i>→</i></button><button class="home-feature-card" data-go="missions">${featureIllustration('daily-rewards','Ежедневные задания','home-feature-art')}<b>Ежедневные задания</b><small>Новые испытания и XP каждый день</small><i>→</i></button><button class="home-feature-card" data-go="usernames">${featureIllustration('username-finder','Поиск юзернеймов','home-feature-art')}<b>Поиск юзернеймов</b><small>Автономно подбирай красивые варианты</small><i>→</i></button><button class="home-feature-card" data-go="season">${featureIllustration('season','Сезонный пропуск','home-feature-art')}<b>Сезонный пропуск</b><small>Открывай награды и прокачивай сезон</small><i>→</i></button><button class="home-feature-card" data-go="wallet">${featureIllustration('wallet','Баланс','home-feature-art')}<b>Баланс</b><small>Монеты, история и пополнение через Stars</small><i>→</i></button><button class="home-feature-card" data-go="support">${featureIllustration('bot-inbox','Техподдержка','home-feature-art')}<b>Техподдержка</b><small>Свяжись с командой FLAMEXBOT</small><i>→</i></button><button class="home-feature-card" data-go="achievements">${featureIllustration('achievements','Коллекция достижений','home-feature-art')}<b>Коллекция достижений</b><small>Открывай награды за активность</small><i>→</i></button>${state.isAdmin?'<button class="home-feature-card" data-go="users"><span>👥</span><b>Все пользователи</b><small>Управляй сообществом FLAMEXBOT</small><i>→</i></button>':''}</div>`;
+        <div class="home-feature-grid"><button class="home-feature-card" data-go="friends">${featureIllustration('task-referral','Друзья','home-feature-art')}<b>Друзья</b><small>Добавляй близких и зажигай совместные серии</small><i>→</i></button><button class="home-feature-card" data-go="missions">${featureIllustration('daily-rewards','Ежедневные задания','home-feature-art')}<b>Ежедневные задания</b><small>Новые испытания и XP каждый день</small><i>→</i></button><button class="home-feature-card" data-go="usernames">${featureIllustration('username-finder','Поиск юзернеймов','home-feature-art')}<b>Поиск юзернеймов</b><small>Автономно подбирай красивые варианты</small><i>→</i></button><button class="home-feature-card" data-go="season">${featureIllustration('season','Сезонный пропуск','home-feature-art')}<b>Сезонный пропуск</b><small>Открывай награды и прокачивай сезон</small><i>→</i></button><button class="home-feature-card" data-go="wallet">${featureIllustration('wallet','Баланс','home-feature-art')}<b>Баланс</b><small>Монеты, история и пополнение через Stars</small><i>→</i></button><button class="home-feature-card" data-go="achievements">${featureIllustration('achievements','Коллекция достижений','home-feature-art')}<b>Коллекция достижений</b><small>Открывай награды за активность</small><i>→</i></button>${state.isAdmin?'<button class="home-feature-card" data-go="users"><span>👥</span><b>Все пользователи</b><small>Управляй сообществом FLAMEXBOT</small><i>→</i></button>':''}</div>`;
+      host.querySelector('#home-year-recap')?.addEventListener('click',()=>{state.page='year_recap';loadPage();});
       host.querySelector('#copy-referral')?.addEventListener('click',async()=>{
         const link=referralLinkData?.link;
         if(!link){toast(refCodeError?.message||referralLinkData?.error||'Реферальная ссылка пока недоступна.');return;}
@@ -2580,8 +2581,20 @@ async function renderYearRecap(host) {
       ctx.fillStyle='#b4a9c5';ctx.font='24px Arial';ctx.fillText('Данные по сохранённым событиям. История неполная.',88,1110);ctx.fillText('FLAMEXBOT · Europe/Moscow',88,1170);
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw new Error('Не удалось сформировать изображение');
       const file=new File([blob],'flamexbot-2026-recap.png',{type:'image/png'});
-      if(navigator.canShare?.({files:[file]})&&navigator.share)await navigator.share({files:[file],title:'Мой год в FLAMEXBOT'});
-      else{const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Карточка итогов сохранена.');}
+      if(navigator.canShare?.({files:[file]})&&navigator.share){
+        await navigator.share({files:[file],title:'Мой год в FLAMEXBOT',text:'Мои итоги 2026 в FLAMEXBOT'});
+      }else{
+        const webApp=window.Telegram?.WebApp;
+        const shareText='Мои итоги 2026 в FLAMEXBOT: '+String(data.messages_sent??'—')+' отправленных сообщений, '+String(data.active_days??'—')+' активных дней и '+String(data.daily_tasks_completed??'—')+' выполненных заданий. Посмотри свои итоги!';
+        if(typeof webApp?.openTelegramLink==='function'){
+          webApp.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent('https://flamexbot.pages.dev')+'&text='+encodeURIComponent(shareText));
+          const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+          toast('Открылось меню Telegram. Карточка также сохранена.');
+        }else{
+          const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+          toast('Карточка итогов сохранена.');
+        }
+      }
     }catch(error){if(error?.name!=='AbortError')toast(error?.message||'Не удалось поделиться итогами.');}
     finally{button.disabled=false;button.textContent='Поделиться итогами ↗';}
   });
@@ -2757,7 +2770,7 @@ async function renderUsernameFinder(host) {
   host.innerHTML=`<section class="username-finder-heading">
       <div class="username-finder-copy"><div class="eyebrow">FLAMEXBOT · PUBLIC CHECK</div><h1>Поиск юзернеймов</h1>
         <p>Один запуск — один username. Используем Bot API и открытые страницы Telegram/Fragment; результаты не гарантируют регистрацию личного имени.</p>
-        <div class="username-finder-status is-ready"><span></span><b>Публичные проверки включены</b></div>
+        <div class="username-finder-status ${checker.configured?'is-ready':'is-unavailable'}"><span></span><b>${checker.configured?'Публичные проверки доступны':'Часть публичных источников недоступна'}</b></div>
       </div><div class="username-finder-illustration">${featureIllustration('username-finder','Иллюстрация поиска юзернеймов','username-hero-art')}</div>
     </section>
     <section class="username-public-notice"><b>Важное ограничение</b><p>${esc(checker.reason||'Публичные источники не подтверждают право зарегистрировать личный username. Статус «Предположительно свободен» означает только отсутствие найденного публичного объекта.')}</p><small>Не используются пользовательские сессии, коды входа или дополнительные Telegram-ключи.</small></section>
@@ -2792,11 +2805,13 @@ async function renderUsernameFinder(host) {
     const button=host.querySelector('#username-search'),next=host.querySelector('#username-next'),status=host.querySelector('#username-search-status');
     const buttonLabel=button?.textContent||'Найти юзернейм',nextLabel=next?.textContent||'Следующий юзернейм';
     searchInFlight=true;
+    const activeRequest=++requestSequence;
     if(button){button.disabled=true;button.textContent='Ищем…';button.setAttribute('aria-busy','true');}
     if(next){next.disabled=true;next.textContent='Проверяем…';}
     status.textContent='Проверяем публичные источники…';result=null;renderResult();
     try{
       const {data,error}=await supabase.functions.invoke('flamexbot-username-finder',{body:{action:'search',filters}});
+      if(activeRequest!==requestSequence||!host.isConnected)return;
       if(error)throw new Error(error.message||'Сервис проверки не ответил.');
       if(data?.result){
         result=data.result;
@@ -2810,8 +2825,9 @@ async function renderUsernameFinder(host) {
         toast(data?.message||'Публичных данных недостаточно для результата.');
       }
       await refreshSaved();
-    }catch(error){status.textContent='Не удалось выполнить проверку.';toast(error?.message||'Проверка не выполнена.');}
+    }catch(error){if(activeRequest===requestSequence&&host.isConnected){status.textContent='Не удалось выполнить проверку.';toast(error?.message||'Проверка не выполнена.');}}
     finally{
+      if(activeRequest!==requestSequence)return;
       searchInFlight=false;
       if(button){button.disabled=false;button.textContent=buttonLabel;button.removeAttribute('aria-busy');}
       if(next){next.disabled=false;next.textContent=nextLabel;}
