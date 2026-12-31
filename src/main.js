@@ -9,13 +9,11 @@ import { createWheel, buildSectors, findSector, confetti } from './features/whee
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-const FOUNDER_TELEGRAM_ID = '7781170049';
-const FOUNDER_PROFILE_ID = '74a352c0-5a26-46a8-9b88-e71d0c3a9879';
 const supabase = SUPABASE_URL && SUPABASE_KEY && !SUPABASE_KEY.startsWith('YOUR_')
   ? createClient(SUPABASE_URL, SUPABASE_KEY)
   : null;
 
-const state = { access: null, session: null, profile: null, profileBadges: [], subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, newYearSnowResize: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
+const state = { access: null, session: null, profile: null, profileBadges: [], profileTitles: [], directoryQuery: '', directoryOffset: 0, recapData: null, subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, newYearSnowResize: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
 const app = document.querySelector('#app');
 const esc = (v = '') => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials = name => (name || 'F').trim().slice(0, 1).toUpperCase();
@@ -23,9 +21,20 @@ let toastTimer = null;
 const toast = message => { const el = document.querySelector('.toast'); if (!el) return; clearTimeout(toastTimer); el.textContent = String(message || ''); el.classList.toggle('show', Boolean(message)); if (!message) return; toastTimer = setTimeout(() => { el.classList.remove('show'); el.textContent = ''; }, 3000); };
 const applyTheme = theme => { document.documentElement.dataset.theme = ['orange','blue','green','red','violet'].includes(theme) ? theme : 'orange'; };
 
+const ILLUSTRATION_GLYPHS = {
+  home:'✦',chats:'⌁','sticker-packs':'▣',sticker:'◇','username-finder':'@',
+  friends:'♧',directory:'◎',requests:'↗',developer:'⌘',premium:'✧',
+  support:'◉',fire:'♨','year-recap':'✳',commands:'⌘',wheel:'◌',
+  tariffs:'◇',wallet:'◈',settings:'⚙',users:'◎',achievements:'✦',
+  'daily-rewards':'✧',history:'⌁',quotes:'❞',shop:'◆',season:'✦',
+};
 function featureIllustration(name, alt, className = 'feature-illustration') {
   const safeName = String(name || '').replace(/[^a-z0-9-]/gi, '');
-  return '<img class="' + esc(className) + '" src="/illustrations/' + safeName + '.svg" alt="' + esc(alt || '') + '" loading="lazy" decoding="async">';
+  const glyph = ILLUSTRATION_GLYPHS[safeName] || '✦';
+  const fallbackSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="f" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b58aff"/><stop offset="1" stop-color="#6332c8"/></linearGradient></defs><rect x="7" y="7" width="114" height="114" rx="28" fill="#171224" stroke="#7550a9" stroke-width="4"/><circle cx="64" cy="64" r="39" fill="url(#f)" opacity=".22"/><text x="64" y="82" text-anchor="middle" font-family="Arial,sans-serif" font-size="54" font-weight="700" fill="#ffd46a">' + glyph + '</text></svg>';
+  const fallbackSrc = 'data:image/svg+xml,' + encodeURIComponent(fallbackSvg);
+  const loading = String(className).includes('menu-illustration') ? 'eager' : 'lazy';
+  return '<img class="' + esc(className) + '" src="/illustrations/' + safeName + '.svg" alt="' + esc(alt || '') + '" loading="' + loading + '" decoding="async" onerror="this.onerror=null;this.src=\'' + fallbackSrc + '\';this.classList.add(\'is-fallback\')">';
 }
 
 function dailyTaskIllustration(task) {
@@ -503,7 +512,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
   }
 }
 const PAGE_LABELS = {
-  home:'Обзор', support:'Техподдержка', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
+  home:'Обзор', directory:'Все пользователи', year_recap:'Итоги 2026', support:'Техподдержка', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
   missions:'Ежедневные задания', wallet:'Баланс', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
   stats:'Статистика', commands:'Все команды', usernames:'Поиск юзернеймов', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
 };
@@ -522,15 +531,33 @@ const BADGE_META = {
   premium:{label:'Premium',icon:'✧',className:'premium'},
 };
 function isFounderProfile(profile=state.profile) {
-  return String(profile?.telegram_id||'')===FOUNDER_TELEGRAM_ID || String(profile?.id||'')===FOUNDER_PROFILE_ID;
+  if (profile === state.profile || (profile?.id && profile.id === state.session?.user?.id)) {
+    return (state.profileTitles || []).includes('developer') || (state.profileBadges || []).includes('founder');
+  }
+  return (profile?.title_codes || []).includes('developer') || (profile?.badge_codes || []).includes('founder');
 }
 function verifiedMarkMarkup(verified=false) {
-  return '';
+  return verified ? '<span class="verified-mark" title="Подтверждённый профиль">✓</span>' : '';
 }
 function badgeMarkup(codes=[],compact=false,includeOwnPremium=true) {
-  return (codes||[]).includes('founder')
-    ? '<span class="role-badge badge-founder" title="Основатель">👑</span>'
-    : '';
+  const unique=[...new Set(Array.isArray(codes)?codes:[])];
+  return unique.map(code=>{
+    const meta=BADGE_META[code];
+    if(!meta || (code==='premium' && !includeOwnPremium))return '';
+    return '<span class="role-badge badge-'+esc(meta.className)+(compact?' compact':'')+'" title="'+esc(meta.label)+'"><i>'+esc(meta.icon)+'</i><span>'+(compact?'':esc(meta.label))+'</span></span>';
+  }).join('');
+}
+const TITLE_META = {
+  developer:{label:'РАЗРАБОТЧИК',icon:'⌘',className:'developer'},
+  developer_friend:{label:'ДРУГ РАЗРАБОТЧИКА',icon:'✦',className:'developer-friend'},
+  premium:{label:'PREMIUM',icon:'✧',className:'premium'},
+};
+function titleMarkup(codes=[],compact=false) {
+  return [...new Set(Array.isArray(codes)?codes:[])].map(code=>{
+    const meta=TITLE_META[code];
+    if(!meta)return '';
+    return '<span class="profile-title title-'+meta.className+(compact?' compact':'')+'" title="'+meta.label+'"><i>'+meta.icon+'</i><span>'+(compact?'':meta.label)+'</span></span>';
+  }).join('');
 }
 function updateHeaderProfile() {
   const p=state.profile||{};
@@ -541,13 +568,13 @@ function updateHeaderProfile() {
   if(top)top.innerHTML=avatar(url,displayName);
   if(menu)menu.innerHTML=avatar(url,displayName,'avatar-lg');
   const name=document.querySelector('#menu-display-name');
-  if(name)name.innerHTML=esc(displayName)+verifiedMarkMarkup((isFounderProfile(p)||state.profileBadges.includes('verified'))&&p.show_badges!==false);
+  if(name)name.innerHTML=esc(displayName)+verifiedMarkMarkup((isFounderProfile(p)||state.profileBadges.includes('verified'))&&p.show_badges!==false)+titleMarkup(state.profileTitles,true);
   const triggerName=document.querySelector('.profile-trigger-name');
-  if(triggerName)triggerName.innerHTML=esc(displayName)+verifiedMarkMarkup((isFounderProfile(p)||state.profileBadges.includes('verified'))&&p.show_badges!==false);
+  if(triggerName)triggerName.innerHTML=esc(displayName)+verifiedMarkMarkup((isFounderProfile(p)||state.profileBadges.includes('verified'))&&p.show_badges!==false)+titleMarkup(state.profileTitles,true);
   const badges=document.querySelector('#menu-profile-badges');
-  if(badges)badges.innerHTML=badgeMarkup(state.profileBadges);
+  if(badges)badges.innerHTML=badgeMarkup(state.profileBadges)+titleMarkup(state.profileTitles);
   const triggerBadges=document.querySelector('#top-profile-badges');
-  if(triggerBadges)triggerBadges.innerHTML=badgeMarkup(state.profileBadges,true);
+  if(triggerBadges)triggerBadges.innerHTML=badgeMarkup(state.profileBadges,true)+titleMarkup(state.profileTitles,true);
 }
 function closeProfileMenu() {
   const menu=document.querySelector('#profile-menu');
@@ -557,7 +584,7 @@ function closeProfileMenu() {
 }
 function navigateTo(page) {
   if(page==='group_stickers'&&!state.groupStickerContext){toast('Открой FLAMEXBOT по ссылке из нужной группы Telegram.');return;}
-  if(!PAGE_LABELS[page] || (['users','admin','banners','inbox','support'].includes(page)&&!state.isAdmin) || (['season_admin','season_events_admin','promo_admin','wheel_admin','payments_admin'].includes(page)&&!isFounderProfile()))return;
+  if(!PAGE_LABELS[page] || (['users','admin','banners','inbox'].includes(page)&&!state.isAdmin) || (['season_admin','season_events_admin','promo_admin','wheel_admin','payments_admin'].includes(page)&&!isFounderProfile()))return;
   if(state.page==='messages'&&page!=='messages'){
     if(state.businessChatChannel){supabase.removeChannel(state.businessChatChannel);state.businessChatChannel=null;}
     if(state.businessListChannel){supabase.removeChannel(state.businessListChannel);state.businessListChannel=null;}
@@ -585,9 +612,11 @@ function renderApp() {
     ['home',featureIllustration('home','Обзор','menu-illustration'),'Обзор','Главная'],
     ['messages',featureIllustration('chats','Переписки','menu-illustration'),'Переписки','Telegram Business'],
     ['sticker_pack',featureIllustration('sticker-packs','Стикер пак','menu-illustration'),'Стикер пак','Персональные наборы'],
-    ['usernames',featureIllustration('username-finder','Поиск юзернеймов','menu-illustration'),'Поиск юзернеймов','Подбор и проверка Telegram username'],
+    ['usernames',featureIllustration('username-finder','Поиск юзернеймов','menu-illustration'),'Поиск юзернеймов','Один подтверждённый username за поиск'],
+    ['directory',featureIllustration('directory','Все пользователи','menu-illustration'),'Все пользователи','Открытые профили FLAMEXBOT'],
+    ['year_recap',featureIllustration('year-recap','Итоги 2026','menu-illustration'),'Итоги 2026','Твоя статистика по сохранённым данным'],
     ...(state.groupStickerContext?[['group_stickers',featureIllustration('sticker','Групповой пак','menu-illustration'),'Групповой пак','Совместный набор текущего чата']]:[]),
-    ['friends',featureIllustration('task-referral','Друзья','menu-illustration'),'Друзья','Заявки и совместные огоньки'],
+    ['friends',featureIllustration('friends','Друзья','menu-illustration'),'Друзья','Заявки и совместные огоньки'],
     ['streaks',featureIllustration('streaks','Огоньки','menu-illustration'),'Огоньки','Общие серии'],
     ['missions',featureIllustration('daily-rewards','Ежедневные задания','menu-illustration'),'Ежедневные задания','Новые задания каждый день'],
     ['season_hub',featureIllustration('season','Сезон','menu-illustration'),'Сезон','Пропуск, рейтинг, события и промокоды'],
@@ -738,6 +767,10 @@ async function loadPage() {
     else if(state.page==='streaks') await renderStreaks(host);
     else if(state.page==='missions') await renderDailyMissions(host);
     else if(state.page==='usernames') await renderUsernameFinder(host);
+    else if(state.page==='directory') await renderPublicUsers(host);
+    else if(state.page==='year_recap') await renderYearRecap(host);
+    else if(state.page==='directory') await renderPublicUsers(host);
+    else if(state.page==='year_recap') await renderYearRecap(host);
     else if(state.page==='wallet') await renderWallet(host);
     else if(state.page==='season_hub') await renderSeasonHub(host);
     else if(state.page==='season') await renderSeasonPass(host);
@@ -821,7 +854,7 @@ function renderBusinessChatChoices(chats) {
   return filtered.length ? filtered.map(c => {
     const name = [c.first_name,c.last_name].filter(Boolean).join(' ') || (c.username ? '@'+c.username : 'Telegram-пользователь');
     const active = state.activeBusinessChat === c.id;
-    return `<div class="business-chat-item"><button class="chat-choice ${active ? 'active' : ''}" data-business-chat="${c.id}">${avatar(c.photo_url,name)}<span class="chat-choice-copy"><b>${c.is_pinned?'📌 ':''}${c.is_favorite?'★ ':''}${c.is_muted?'🔕 ':''}${c.antimut_enabled?'🛡 ':''}${String(c.telegram_chat_id)===FOUNDER_TELEGRAM_ID?'👑 ':''}${esc(name)}</b><small>${c.username ? '@'+esc(c.username)+' · ' : ''}${c.last_message_at ? formatMskDateTime(c.last_message_at,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : 'Новый чат'}</small></span>${c.unread_count?'<i class="chat-unread-badge">'+(c.unread_count>99?'99+':c.unread_count)+'</i>':''}</button><button class="chat-pref" data-favorite="${c.id}" title="Избранное">${c.is_favorite?'★':'☆'}</button><button class="chat-pref" data-pin="${c.id}" title="Закрепить">${c.is_pinned?'📌':'⌖'}</button></div>`;
+    return `<div class="business-chat-item"><button class="chat-choice ${active ? 'active' : ''}" data-business-chat="${c.id}">${avatar(c.photo_url,name)}<span class="chat-choice-copy"><b>${c.is_pinned?'📌 ':''}${c.is_favorite?'★ ':''}${c.is_muted?'🔕 ':''}${c.antimut_enabled?'🛡 ':''}${esc(name)}</b><small>${c.username ? '@'+esc(c.username)+' · ' : ''}${c.last_message_at ? formatMskDateTime(c.last_message_at,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : 'Новый чат'}</small></span>${c.unread_count?'<i class="chat-unread-badge">'+(c.unread_count>99?'99+':c.unread_count)+'</i>':''}</button><button class="chat-pref" data-favorite="${c.id}" title="Избранное">${c.is_favorite?'★':'☆'}</button><button class="chat-pref" data-pin="${c.id}" title="Закрепить">${c.is_pinned?'📌':'⌖'}</button></div>`;
   }).join('') : '<div class="empty-state">Чаты не найдены.</div>';
 }
 
@@ -1216,7 +1249,7 @@ async function openBusinessChat(id) {
   const box = document.querySelector('#business-chat-window');
   if (!box || !chat) return;
   const name = [chat.first_name,chat.last_name].filter(Boolean).join(' ') || (chat.username ? '@'+chat.username : 'Telegram-пользователь');
-  const founderChat = String(chat.telegram_chat_id) === FOUNDER_TELEGRAM_ID || String(chat.telegram_user_id || '') === FOUNDER_TELEGRAM_ID;
+  const founderChat = chat.is_owner === true;
   let chatMuted = Boolean(chat.is_muted) && !founderChat;
   const premiumAccess = isPremium();
   const readAt=new Date().toISOString();
@@ -1371,7 +1404,7 @@ async function openBusinessChat(id) {
       if(!isPremium()&&!freeCommand){toast('Эта команда доступна только в Premium.');button.disabled=false;return;}
       if(name==='mute'){
         const next=!chatMuted;
-        if(next && String(chat.telegram_chat_id)===FOUNDER_TELEGRAM_ID){button.disabled=false;toast('Владелец FLAMEXBOT защищён от мута.');return;}
+        
         if(next && !state.businessRights?.can_delete_all_messages){button.disabled=false;toast('Для мута нужно разрешение Telegram Business «Удалять все сообщения».');return;}
         const {data:settingData,error:settingError}=await supabase.functions.invoke('business-chat-send',{body:{action:'set_mute',chat_id:id,enabled:next}});
         button.disabled=false;if(settingError||settingData?.error){toast(settingData?.error||settingError?.message||'Не удалось изменить настройку чата');return;}
@@ -1855,9 +1888,9 @@ async function renderUsers(host) {
       <div class="users-toolbar-foot"><span>Найдено участников: <b>${total}</b></span><span>Сортировка: <b>сначала новые ↓</b></span></div>
     </section>
     <div class="admin-user-list">${users.map(u=>{
-      const owner=u.telegram_id===FOUNDER_TELEGRAM_ID||u.id===FOUNDER_PROFILE_ID;
+      const owner=(u.badge_codes||[]).includes('founder')||(u.badge_codes||[]).includes('developer');
       const targetAdmin=owner||(u.badge_codes||[]).some(code=>['founder','developer','administrator'].includes(code));
-      const locked=owner||(targetAdmin&&state.session.user.id!==FOUNDER_PROFILE_ID);
+      const locked=owner||(targetAdmin&&!isFounderProfile());
       const badges=[...(u.badge_codes||[])];
       if(u.is_premium&&!badges.includes('premium'))badges.push('premium');
       const currentRole=badges.find(code=>code!=='premium'&&code!=='verified')||'';
@@ -1908,10 +1941,10 @@ async function renderAdminUser(host) {
   const {data,error}=await supabase.rpc('admin_get_flamexbot_user',{p_user_id:state.selectedAdminUserId});
   const u=data?.[0];
   if(error||!u){host.innerHTML=`<div class="page-heading"><h1>Не удалось открыть карточку</h1><p class="muted">${esc(error?.message||'Пользователь не найден')}</p></div><button class="outline" data-go="users">← К пользователям</button>`;return;}
-  const owner=u.telegram_id===FOUNDER_TELEGRAM_ID||u.id===FOUNDER_PROFILE_ID;
+  const owner=(u.badge_codes||[]).includes('founder')||(u.badge_codes||[]).includes('developer');
   const badges=u.badge_codes||[];
   const targetAdmin=owner||badges.some(code=>['founder','developer','administrator'].includes(code));
-  const locked=owner||(targetAdmin&&state.session.user.id!==FOUNDER_PROFILE_ID);
+  const locked=owner||(targetAdmin&&!isFounderProfile());
   const premiumUntil=u.is_premium?(u.premium_expires_at?formatMskDate(u.premium_expires_at):'Бессрочно'):'Не активен';
   host.innerHTML=`<div class="page-heading"><button class="text-button" data-go="users">← Все пользователи</button><div class="eyebrow">ADMIN USER CONTROL</div><h1>Управление аккаунтом</h1><p class="muted">Все изменения проходят серверную проверку и попадают в журнал администрации.</p></div>
     <section class="admin-user-detail-card"><div class="admin-user-detail-top">${avatar(u.avatar_url||u.telegram_photo_url,u.display_name||u.username,'avatar-xl')}<div><h2>${esc(u.display_name||u.username||'Пользователь')}${verifiedMarkMarkup(Boolean(u.is_verified)||owner)}</h2><p>@${esc(u.telegram_username||u.username||'не задан')} · ${u.telegram_id?'Telegram ID '+esc(u.telegram_id):'Telegram не привязан'}</p><div class="profile-badge-row">${badgeMarkup(badges,false,false)} ${u.is_premium?badgeMarkup(['premium'],false,false):''}</div></div></div>
@@ -2478,15 +2511,19 @@ async function renderProfile(host) {
   const businessUnknown = Boolean(businessError);
   const rights = businessConnection?.rights || {};
   const grantedRights = Object.entries(rights).filter(([, value]) => value === true).map(([key]) => key);
-  host.innerHTML = `<div class="page-heading"><div class="eyebrow">ТВОЙ АККАУНТ</div><h1>Профиль ${verifiedMarkMarkup((isFounderProfile(p)||state.profileBadges.includes('verified'))&&p.show_badges!==false)}</h1><div class="profile-badge-row">${badgeMarkup(state.profileBadges)}</div><p class="muted">Управляй именем, оформлением, значками и подключением Telegram Business.</p></div>
+  host.innerHTML = `<div class="page-heading"><div class="eyebrow">ТВОЙ АККАУНТ</div><h1>Профиль ${verifiedMarkMarkup((isFounderProfile(p)||state.profileBadges.includes('verified'))&&p.show_badges!==false)}</h1><div class="profile-badge-row">${badgeMarkup(state.profileBadges)}${titleMarkup(state.profileTitles)}</div><p class="muted">Управляй именем, оформлением, значками и подключением Telegram Business.</p></div>
     <form class="profile-card" id="profile-form">${avatar(profileAvatar,p.display_name||p.username,'avatar-xl')}
       <label>Отображаемое имя<input name="display_name" value="${esc(p.display_name || '')}" placeholder="Как тебя называть" maxlength="48"/></label>
       <label>Никнейм<input name="username" value="${esc(p.username || '')}" placeholder="Твой никнейм" maxlength="32" required/></label>
       <label>О себе<textarea name="bio" maxlength="180" placeholder="Расскажи немного о себе">${esc(p.bio || '')}</textarea></label>
       <label>Цветовая тема<select name="theme"><option value="orange" ${(p.theme||'orange')==='orange'?'selected':''}>Огненная</option><option value="blue" ${p.theme==='blue'?'selected':''}>Синяя</option><option value="green" ${p.theme==='green'?'selected':''}>Зелёная</option><option value="red" ${p.theme==='red'?'selected':''}>Красная</option><option value="violet" ${p.theme==='violet'?'selected':''}>Фиолетовая</option></select></label>
       <label>Ссылка на аватар<input name="avatar_url" type="url" value="${esc(p.avatar_url || '')}" placeholder="https://…"/></label>
+      <label class="profile-privacy-toggle"><input name="show_public_profile" type="checkbox" ${p.show_public_profile!==false?'checked':''}/> Показывать профиль в каталоге FLAMEXBOT</label>
+      <small class="muted profile-privacy-hint">При выключении твой профиль не будет появляться в общем каталоге и поиске новых друзей. Уже существующие друзья и участники активных заявок смогут видеть необходимую карточку.</small>
+      <label class="profile-privacy-toggle"><input name="show_public_profile" type="checkbox" ${p.show_public_profile!==false?'checked':''}/> Показывать профиль в каталоге FLAMEXBOT</label>
+      <small class="muted profile-privacy-hint">При выключении твой профиль не будет появляться в общем каталоге и поиске новых друзей. Уже существующие друзья и участники активных заявок смогут видеть необходимую карточку.</small>
       <div class="profile-time-display">${p.show_profile_time === false ? 'Время в профиле выключено' : 'Сейчас: '+formatMskTime()+' · МСК'}</div>
-      <div class="profile-id">ID аккаунта <code>${esc(state.session.user.id)}</code></div>
+      
       <div class="telegram-profile"><div><b>Telegram</b><small>${p.telegram_id ? (p.telegram_username ? '@' + esc(p.telegram_username) : 'Аккаунт привязан') : 'Не привязан'}</small></div><button class="outline small" type="button" data-telegram-link>${p.telegram_id ? 'Обновить связь' : 'Привязать Telegram'}</button></div>
       <button class="primary">Сохранить изменения <b>→</b></button>
     </form>
@@ -2526,8 +2563,8 @@ async function renderProfile(host) {
   });
   document.querySelector('#profile-form').addEventListener('submit', async e => {
     e.preventDefault(); const fd = new FormData(e.currentTarget);
-    const { error } = await supabase.from('profiles').update({display_name:fd.get('display_name')||'Пользователь',username:fd.get('username'),bio:fd.get('bio')||'',avatar_url:fd.get('avatar_url') || null,theme:fd.get('theme')||'orange'}).eq('id',state.session.user.id);
-    if (error) toast(error.message); else { state.profile = {...p,display_name:fd.get('display_name')||'Пользователь',username:fd.get('username'),bio:fd.get('bio')||'',avatar_url:fd.get('avatar_url'),theme:fd.get('theme')||'orange'}; applyTheme(state.profile.theme); updateHeaderProfile(); toast('Изменения профиля сохранены'); }
+    const { error } = await supabase.from('profiles').update({display_name:fd.get('display_name')||'Пользователь',username:fd.get('username'),bio:fd.get('bio')||'',avatar_url:fd.get('avatar_url') || null,show_public_profile:fd.get('show_public_profile')==='on',theme:fd.get('theme')||'orange'}).eq('id',state.session.user.id);
+    if (error) toast(error.message); else { state.profile = {...p,display_name:fd.get('display_name')||'Пользователь',username:fd.get('username'),bio:fd.get('bio')||'',avatar_url:fd.get('avatar_url'),show_public_profile:fd.get('show_public_profile')==='on',theme:fd.get('theme')||'orange'}; applyTheme(state.profile.theme); updateHeaderProfile(); toast('Изменения профиля сохранены'); }
   });
 }
 
@@ -4394,6 +4431,10 @@ async function clearUserScopedState() {
   state.avatarRefreshAttempted.clear();
   state.profile=null;
   state.profileBadges=[];
+  state.profileTitles=[];
+  state.recapData=null;
+  state.directoryQuery='';
+  state.directoryOffset=0;
   state.subscription=null;
   state.businessConnection=null;
   state.businessRights=null;
@@ -4485,6 +4526,10 @@ async function boot(session) {
   const data=profileResult.data;
   state.profile={...(data||{username:session.user.email?.split('@')[0]||'Flame user'}),timezone_offset:preferencesResult.data?.timezone_offset??3};
   state.profileBadges=(badgesResult.data||[]).map(x=>x.badge_code);
+  const {data:ownPublicSummary}=await supabase.rpc('flamexbot_public_profiles_by_ids',{p_profile_ids:[session.user.id]});
+  state.profileTitles=ownPublicSummary?.[0]?.title_codes||[];
+  const {data:ownPublicSummary}=await supabase.rpc('flamexbot_public_profiles_by_ids',{p_profile_ids:[session.user.id]});
+  state.profileTitles=ownPublicSummary?.[0]?.title_codes||[];
   try {
     if(!(await gatePin(session)))return;
   } catch(error) {
