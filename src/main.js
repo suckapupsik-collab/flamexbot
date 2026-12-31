@@ -627,8 +627,6 @@ function updateHeaderProfile() {
   if(triggerName)triggerName.innerHTML=esc(displayName)+verifiedMarkMarkup((isFounderProfile(p)||state.profileBadges.includes('verified'))&&p.show_badges!==false);
   const badges=document.querySelector('#menu-profile-badges');
   if(badges)badges.innerHTML=badgeMarkup(state.profileBadges)+titleMarkup(state.profileTitles);
-  const triggerBadges=document.querySelector('#top-profile-badges');
-  if(triggerBadges)triggerBadges.innerHTML=badgeMarkup(state.profileBadges,true)+titleMarkup(state.profileTitles,true);
 }
 function closeProfileMenu() {
   const menu=document.querySelector('#profile-menu');
@@ -693,7 +691,7 @@ function renderApp() {
               <button type="button" class="profile-menu-trigger" id="profile-menu-trigger" aria-expanded="false" aria-label="Открыть меню профиля">
                 <span id="top-avatar">${avatar(profileAvatar,profileDisplayName)}</span>
                 <span class="profile-trigger-name">${esc(profileDisplayName)}${verifiedMarkMarkup(isFounderProfile(p)&&p.show_badges!==false)}</span>
-                <span id="top-profile-badges">${badgeMarkup(state.profileBadges,true)}</span>
+                
                 <span class="profile-chevron">⌄</span>
               </button>
               <div class="profile-menu" id="profile-menu">

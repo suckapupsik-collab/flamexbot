@@ -43,4 +43,6 @@ test("top profile name rows do not append icon-only title chips",async()=>{
  assert.match(block,/if\(triggerName\)triggerName\.innerHTML=esc\(displayName\)\+verifiedMarkMarkup/);
  assert.doesNotMatch(block,/if\((?:name|triggerName)\)[^;]*titleMarkup/);
  assert.match(block,/if\(badges\)badges\.innerHTML=badgeMarkup\(state\.profileBadges\)\+titleMarkup\(state\.profileTitles\)/);
+ assert.doesNotMatch(source,/id="top-profile-badges"/);
+ assert.doesNotMatch(block,/top-profile-badges|triggerBadges/);
 });
