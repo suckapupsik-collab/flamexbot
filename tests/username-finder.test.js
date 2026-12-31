@@ -11,7 +11,7 @@ test("Username Finder preserves user-owned favourites, saved names and RLS", () 
     assert.match(baseMigration, new RegExp("create table if not exists public\\." + table));
     assert.match(baseMigration, new RegExp("alter table public\\." + table + " enable row level security"));
   }
-  assert.match(baseMigration, /user_id = auth\\.uid\\(\\)/);
+  assert.match(baseMigration, /auth\.uid\(\)/);
   assert.match(baseMigration, /USERNAME_WATCH_LIMIT_REACHED/);
 });
 

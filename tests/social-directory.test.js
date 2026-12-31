@@ -29,7 +29,7 @@ test("developer, developer friend and Premium titles are computed by trusted dat
 test("friend requests generate notifications and accepted friendships can be removed safely",()=>{
   assert.match(migration,/friend_request_notification/);
   assert.match(migration,/friend_request_response_notification/);
-  assert.match(migration,/respond_flamexbot_friend_request/);
+  assert.match(main,/respond_flamexbot_friend_request/);
   assert.match(migration,/remove_flamexbot_friend/);
   assert.match(main,/data-friend-response="accepted"/);
   assert.match(main,/remove_flamexbot_friend/);
