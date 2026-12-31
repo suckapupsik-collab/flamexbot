@@ -3,20 +3,19 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = async path => readFile(new URL(path, import.meta.url), "utf8");
-const [supportInbox, wheelInvoice, premiumRefund, wheelRefund, botSource] = await Promise.all([
-  read("../supabase/functions/flamexbot-support-inbox/index.ts"),
+const [adminInbox, wheelInvoice, premiumRefund, wheelRefund, botSource] = await Promise.all([
+  read("../supabase/functions/flamexbot-admin-inbox/index.ts"),
   read("../supabase/functions/create-wheel-invoice/index.ts"),
   read("../supabase/functions/admin-premium-refund/index.ts"),
   read("../supabase/functions/admin-wheel-refund/index.ts"),
   read("../supabase/functions/flamexbot-bot/index.ts"),
 ]);
 
-test("admin support inbox source includes inbox text and attachment actions", () => {
-  assert.match(supportInbox, /action === "inbox_list"/);
-  assert.match(supportInbox, /action === "inbox_messages" \|\| action === "inbox_send"/);
-  assert.match(supportInbox, /action === "send_media"/);
-  assert.match(supportInbox, /action === "media"/);
-  assert.match(supportInbox, /is_flamexbot_admin/);
+test("admin bot inbox remains separate from technical support", () => {
+  assert.match(adminInbox, /action === "inbox_list"/);
+  assert.match(adminInbox, /action === "inbox_messages" \|\| action === "inbox_send"/);
+  assert.match(adminInbox, /is_flamexbot_admin/);
+  assert.doesNotMatch(adminInbox, /flamexbot_support_/);
 });
 
 test("wheel invoice uses the live configurable Stars price", () => {
