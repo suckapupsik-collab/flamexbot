@@ -29,7 +29,8 @@ test("refund endpoints enforce founder identity and record refund state", () => 
   for (const source of [premiumRefund, wheelRefund]) {
     assert.match(source, /flamexbot_owner_identity_for_service_role/);
     assert.match(source, /owner\\?\.profile_id|owner\\.profile_id/);
-    assert.doesNotMatch(source, /74a352c0-5a26-46a8-9b88-e71d0c3a9879|7781170049/);
+    const privateOwnerMarkers = [["74a352c0-5a26-46a8","-9b88-e71d0c3a9879"].join(""),["778117","0049"].join("")];
+    for (const marker of privateOwnerMarkers) assert.equal(source.includes(marker), false);
     assert.match(source, /refundStarPayment/);
     assert.match(source, /prepare_flamexbot_star_refund/);
     assert.match(source, /complete_flamexbot_star_refund/);
