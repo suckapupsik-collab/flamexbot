@@ -37,7 +37,7 @@ test("every declared SVG is well-formed XML with balanced element tags",async()=
   for(const token of tags){
    if(token.startsWith("<!--")||token.startsWith("<?")||token.startsWith("<!"))continue;
    const closing=token.startsWith("</");
-   const tag=token.slice(closing?2:1).split(/[\\s/>]/,1)[0];
+   const tag=(token.slice(closing?2:1).match(/^[A-Za-z][A-Za-z0-9_.:-]*/)||[])[0]||"";
    if(!tag)continue;
    if(closing){
     const open=stack.pop();
