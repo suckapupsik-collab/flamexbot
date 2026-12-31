@@ -2696,7 +2696,7 @@ async function renderProfile(host) {
 
 
 async function renderUsernameFinder(host) {
-  let result=null,history=[],favorites=[],saved=[];
+  let result=null,history=[],favorites=[],saved=[],searchInFlight=false;
   host.innerHTML='<div class="username-loading"><div class="loader-mark"><span>⌕</span></div><b>Открываем Username Finder…</b></div>';
   const [statusResult,favoritesResult,savedResult,historyResult]=await Promise.all([
     supabase.functions.invoke('flamexbot-username-finder',{body:{action:'status'}}),
@@ -2783,13 +2783,18 @@ async function renderUsernameFinder(host) {
     renderSaved();renderHistory();renderResult();
   };
   async function searchNext(){
+    if(searchInFlight)return;
     const minLength=Number(host.querySelector('#username-min-length')?.value||5);
     const maxLength=Number(host.querySelector('#username-max-length')?.value||16);
     if(minLength<5||maxLength>32||maxLength<minLength){toast('Укажи длину от 5 до 32 символов.');return;}
     const filters={min_length:minLength,max_length:maxLength,style:host.querySelector('#username-style')?.value||'all',
       allow_digits:Boolean(host.querySelector('#username-allow-digits')?.checked),allow_underscore:Boolean(host.querySelector('#username-allow-underscore')?.checked)};
     const button=host.querySelector('#username-search'),next=host.querySelector('#username-next'),status=host.querySelector('#username-search-status');
-    button.disabled=true;next.disabled=true;status.textContent='Проверяем публичные источники…';result=null;renderResult();
+    const buttonLabel=button?.textContent||'Найти юзернейм',nextLabel=next?.textContent||'Следующий юзернейм';
+    searchInFlight=true;
+    if(button){button.disabled=true;button.textContent='Ищем…';button.setAttribute('aria-busy','true');}
+    if(next){next.disabled=true;next.textContent='Проверяем…';}
+    status.textContent='Проверяем публичные источники…';result=null;renderResult();
     try{
       const {data,error}=await supabase.functions.invoke('flamexbot-username-finder',{body:{action:'search',filters}});
       if(error)throw new Error(error.message||'Сервис проверки не ответил.');
@@ -2806,7 +2811,11 @@ async function renderUsernameFinder(host) {
       }
       await refreshSaved();
     }catch(error){status.textContent='Не удалось выполнить проверку.';toast(error?.message||'Проверка не выполнена.');}
-    finally{button.disabled=false;next.disabled=false;}
+    finally{
+      searchInFlight=false;
+      if(button){button.disabled=false;button.textContent=buttonLabel;button.removeAttribute('aria-busy');}
+      if(next){next.disabled=false;next.textContent=nextLabel;}
+    }
   }
   const controller=new AbortController();
   host.__fxUsernameController?.abort?.();
