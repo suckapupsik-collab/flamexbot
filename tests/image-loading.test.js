@@ -43,3 +43,9 @@ test("avatar image layout keeps source proportions and separates image from text
   assert.match(css,/\.avatar\{[^}]*object-fit:cover;object-position:center center/);
   assert.match(css,/\.avatar-fallback\{display:inline-grid;place-items:center/);
 });
+
+test("initial top and menu avatars use priority loading before profile refresh",()=>{
+  const shell=main.slice(main.indexOf('id="top-avatar"'),main.indexOf("profile-menu-nav"));
+  assert.match(shell,/avatar\(profileAvatar,profileDisplayName,'avatar-header'\)/);
+  assert.match(shell,/avatar\(profileAvatar,p\.display_name\|\|p\.username,'avatar-lg avatar-header'\)/);
+});

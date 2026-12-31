@@ -689,14 +689,14 @@ function renderApp() {
           <div class="top-right"><span class="top-status"><i></i> Система активна</span>
             <div class="profile-menu-wrap">
               <button type="button" class="profile-menu-trigger" id="profile-menu-trigger" aria-expanded="false" aria-label="Открыть меню профиля">
-                <span id="top-avatar">${avatar(profileAvatar,profileDisplayName)}</span>
+                <span id="top-avatar">${avatar(profileAvatar,profileDisplayName,'avatar-header')}</span>
                 <span class="profile-trigger-name">${esc(profileDisplayName)}${verifiedMarkMarkup(isFounderProfile(p)&&p.show_badges!==false)}</span>
                 
                 <span class="profile-chevron">⌄</span>
               </button>
               <div class="profile-menu" id="profile-menu">
                 <div class="profile-menu-head">
-                  <span id="menu-avatar">${avatar(profileAvatar,p.display_name||p.username,'avatar-lg')}</span>
+                  <span id="menu-avatar">${avatar(profileAvatar,p.display_name||p.username,'avatar-lg avatar-header')}</span>
                   <div class="profile-menu-identity"><b id="menu-display-name">${esc(profileDisplayName)}${verifiedMarkMarkup(isFounderProfile(p)&&p.show_badges!==false)}</b><div id="menu-profile-badges">${badgeMarkup(state.profileBadges)}</div><small>${state.profile?.show_subscription===false?'':isPremium()?'✦ '+planLabel()+' MEMBER':'FREE MEMBER'}</small></div>
                 </div>
                 <div class="profile-menu-label">РАЗДЕЛЫ</div>
