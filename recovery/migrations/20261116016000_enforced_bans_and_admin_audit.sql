@@ -109,7 +109,7 @@ begin
   if not public.is_flamexbot_admin() then raise exception 'Administrator access required'; end if;
   select * into v_target from public.profiles where id=p_user_id for update;
   if not found then raise exception 'User not found'; end if;
-  v_owner := v_target.telegram_id='7781170049' or v_target.id='74a352c0-5a26-46a8-9b88-e71d0c3a9879'::uuid;
+  v_owner := v_target.telegram_id=(select setting_value from private.flamexbot_security_config where setting_key='owner_telegram_id') or v_target.id=private.get_flamexbot_owner_profile_id()::uuid;
 
   case p_action
     when 'ban' then
