@@ -7,7 +7,7 @@ as $function$
 declare v_owner_id uuid;
 begin
   select p.id into v_owner_id from public.profiles p
-  where p.telegram_id = '7781170049' limit 1;
+  where p.telegram_id = (select setting_value from private.flamexbot_security_config where setting_key='owner_telegram_id') limit 1;
   if v_owner_id is not null and new.user_id = v_owner_id then
     new.plan := 'premium';
     new.expires_at := null;
@@ -23,9 +23,9 @@ as $function$
 declare v_owner_id uuid;
 begin
   select p.id into v_owner_id from public.profiles p
-  where p.telegram_id = '7781170049'
-     or p.id = '74a352c0-5a26-46a8-9b88-e71d0c3a9879'::uuid
-  order by case when p.telegram_id = '7781170049' then 0 else 1 end
+  where p.telegram_id = (select setting_value from private.flamexbot_security_config where setting_key='owner_telegram_id')
+     or p.id = private.get_flamexbot_owner_profile_id()::uuid
+  order by case when p.telegram_id = (select setting_value from private.flamexbot_security_config where setting_key='owner_telegram_id') then 0 else 1 end
   limit 1;
   if v_owner_id is not null and new.user_id = v_owner_id then
     new.plan := 'premium';
@@ -40,4 +40,4 @@ $function$;
 update public.user_subscriptions s
 set plan = 'premium', expires_at = null, updated_at = now()
 from public.profiles p
-where s.user_id = p.id and p.telegram_id = '7781170049';
+where s.user_id = p.id and p.telegram_id = (select setting_value from private.flamexbot_security_config where setting_key='owner_telegram_id');
