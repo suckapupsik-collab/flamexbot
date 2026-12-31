@@ -5,8 +5,8 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
-const FOUNDER_PROFILE_ID = "74a352c0-5a26-46a8-9b88-e71d0c3a9879";
-const FOUNDER_TELEGRAM_ID = "7781170049";
+let FOUNDER_PROFILE_ID = "";
+let FOUNDER_TELEGRAM_ID = "";
 const CATEGORIES = new Set(["bot_errors","mini_app","payments","stickers","account","friends","other","bug","business","suggestion"]);
 const PRIORITIES = new Set(["normal", "high"]);
 const cors = {
@@ -83,6 +83,13 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    const {data:ownerRows,error:ownerError}=await admin.rpc("flamexbot_owner_identity_for_service_role");
+    if(ownerError)throw ownerError;
+    const owner=Array.isArray(ownerRows)?ownerRows[0]:ownerRows;
+    FOUNDER_PROFILE_ID=String(owner?.profile_id||"");
+    FOUNDER_TELEGRAM_ID=String(owner?.telegram_id||"");
+    if(!FOUNDER_PROFILE_ID||!FOUNDER_TELEGRAM_ID)throw new Error("FLAMEXBOT_OWNER_CONFIG_NOT_PROVISIONED");
+
     const { data: profile, error: profileError } = await admin.from("profiles")
       .select("id,telegram_id,username,display_name")
       .eq("id", auth.user.id).maybeSingle();

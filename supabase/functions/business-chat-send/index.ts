@@ -2,7 +2,6 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { explainTelegramSendError, hasBusinessRight, afkEnabledForCommand } from "./logic.js";
 
-const FOUNDER_TELEGRAM_ID = "7781170049";
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -111,6 +110,11 @@ Deno.serve(async (req: Request) => {
       global: { fetch: supabaseTimedFetch },
       auth: { autoRefreshToken: false, persistSession: false },
     });
+    const {data:ownerRows,error:ownerError}=await admin.rpc("flamexbot_owner_identity_for_service_role");
+    const owner=Array.isArray(ownerRows)?ownerRows[0]:ownerRows;
+    if(ownerError||!owner?.telegram_id)return reply({error:"Не удалось проверить защищённые настройки владельца."},503);
+    const ownerTelegramId=String(owner.telegram_id);
+
     const { data: moderation, error: moderationError } = await admin.from("profiles")
       .select("is_banned,ban_reason,telegram_id").eq("id", profileId).maybeSingle();
     if (moderationError) throw moderationError;
@@ -168,7 +172,7 @@ Deno.serve(async (req: Request) => {
 
 
     if (action === "set_business_time") {
-      if (String(moderation?.telegram_id || "") !== FOUNDER_TELEGRAM_ID) {
+      if (String(moderation?.telegram_id || "") !== ownerTelegramId) {
         const { data: subscription, error: subscriptionError } = await admin.from("user_subscriptions")
           .select("plan,expires_at").eq("user_id", profileId).maybeSingle();
         if (subscriptionError) throw subscriptionError;
@@ -293,9 +297,9 @@ Deno.serve(async (req: Request) => {
     if (!connection?.is_enabled) return reply({ error: "Telegram Business отключён. Подключи его заново в Telegram." }, 409);
     if (connection.rights?.can_reply === false && !settingAction && !antimutMode) return reply({ error: "У бота нет разрешения отвечать на бизнес-сообщения." }, 403);
 
-    const ownerIsFounder = String(moderation?.telegram_id ?? "") === FOUNDER_TELEGRAM_ID;
+    const ownerIsFounder = String(moderation?.telegram_id ?? "") === ownerTelegramId;
     const targetTelegramId = String(chat.telegram_user_id || chat.telegram_chat_id || "");
-    const targetIsFounder = String(chat.telegram_chat_id) === FOUNDER_TELEGRAM_ID || targetTelegramId === FOUNDER_TELEGRAM_ID;
+    const targetIsFounder = String(chat.telegram_chat_id) === ownerTelegramId || targetTelegramId === ownerTelegramId;
     if (commandMode && !ownerIsFounder) {
       if (targetIsFounder) return reply({ error: "Этот диалог защищён. Команды управления здесь отключены." }, 403);
       if (targetTelegramId) {
@@ -401,7 +405,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (antimutMode) {
-      if (String(chat.telegram_chat_id) === "7781170049" || String(chat.telegram_user_id ?? "") === "7781170049") {
+      if (String(chat.telegram_chat_id) === ownerTelegramId || String(chat.telegram_user_id ?? "") === ownerTelegramId) {
         return reply({ error: "Этот диалог защищён. Антимут и другие команды управления здесь отключены." }, 403);
       }
       const { data: subscription, error: subscriptionError } = await admin.from("user_subscriptions").select("plan,expires_at").eq("user_id", profileId).maybeSingle();

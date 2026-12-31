@@ -5,11 +5,29 @@ const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const APP_URL = "https://flamexbot.pages.dev";
-const FOUNDER_TELEGRAM_ID = "7781170049";
+let FOUNDER_TELEGRAM_ID = "";
 const WEBHOOK_URL = "https://yxmfhnbqzudoiwjlrpui.supabase.co/functions/v1/flamexbot-bot";
-const WEBHOOK_SECRET = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "fxbot_whsec_6c2d9a7e4f1b8c3d5a0e7f9b2c4d6a8e";
+let WEBHOOK_SECRET = "";
 const API = BOT_TOKEN ? `https://api.telegram.org/bot${BOT_TOKEN}` : "";
 const admin = SUPABASE_URL && SERVICE_ROLE_KEY ? createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { autoRefreshToken: false, persistSession: false } }) : null;
+let ownerIdentityAttempted=false;
+async function ensurePrivateBotConfiguration() {
+  if(!admin)throw new Error("SUPABASE_ADMIN_NOT_CONFIGURED");
+  if(ownerIdentityAttempted&&FOUNDER_TELEGRAM_ID&&WEBHOOK_SECRET)return;
+  ownerIdentityAttempted=true;
+  const [ownerResult,secretResult]=await Promise.all([
+    admin.rpc("flamexbot_owner_identity_for_service_role"),
+    admin.rpc("get_flamexbot_telegram_webhook_secret"),
+  ]);
+  if(ownerResult.error)throw new Error("OWNER_IDENTITY_LOOKUP_FAILED");
+  const owner=Array.isArray(ownerResult.data)?ownerResult.data[0]:ownerResult.data;
+  const ownerId=String(owner?.telegram_id||"");
+  if(!/^\d{5,20}$/.test(ownerId))throw new Error("OWNER_IDENTITY_NOT_CONFIGURED");
+  if(secretResult.error||typeof secretResult.data!=="string"||secretResult.data.length<32||secretResult.data.length>256)throw new Error("WEBHOOK_SECRET_NOT_CONFIGURED");
+  FOUNDER_TELEGRAM_ID=ownerId;
+  WEBHOOK_SECRET=secretResult.data;
+}
+
 
 function isFounderTarget(chatId: unknown, userId?: unknown) {
   return String(chatId ?? "") === FOUNDER_TELEGRAM_ID || String(userId ?? "") === FOUNDER_TELEGRAM_ID;
@@ -198,6 +216,7 @@ async function sendBusinessReply(
   return sendRichTelegramMessage(chatId, body, parseMode, replyMarkup, connectionId);
 }
 async function enableBusinessUpdates() {
+  await ensurePrivateBotConfiguration();
   await telegram("setWebhook", {
     url: WEBHOOK_URL, secret_token: WEBHOOK_SECRET,
     allowed_updates: ["message", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"],
@@ -1285,6 +1304,7 @@ Deno.serve(async (req: Request) => {
     }
   }
   if (req.method !== "POST") return new Response("OK", { status: 200 });
+  try { await ensurePrivateBotConfiguration(); } catch { return new Response("Webhook configuration unavailable", { status: 503 }); }
   if (!WEBHOOK_SECRET || req.headers.get("x-telegram-bot-api-secret-token") !== WEBHOOK_SECRET) {
     return new Response("Unauthorized", { status: 401 });
   }
