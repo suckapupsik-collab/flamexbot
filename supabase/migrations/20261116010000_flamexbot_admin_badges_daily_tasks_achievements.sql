@@ -1,3 +1,18 @@
+create schema if not exists private;
+create table if not exists private.flamexbot_security_config(
+ setting_key text primary key,setting_value text not null,updated_at timestamptz not null default now()
+);
+revoke all on table private.flamexbot_security_config from public,anon,authenticated;
+create or replace function private.get_flamexbot_owner_profile_id()
+returns uuid language sql stable security definer set search_path=''
+as $$ select p.id from public.profiles p join private.flamexbot_security_config c on c.setting_key='owner_telegram_id'
+ where p.telegram_id=c.setting_value limit 1 $$;
+revoke all on function private.get_flamexbot_owner_profile_id() from public,anon,authenticated;
+create or replace function private.is_flamexbot_owner(p_profile_id uuid)
+returns boolean language sql stable security definer set search_path=''
+as $$ select p_profile_id is not null and p_profile_id=private.get_flamexbot_owner_profile_id() $$;
+revoke all on function private.is_flamexbot_owner(uuid) from public,anon,authenticated;
+
 -- FLAMEXBOT 2.0: user badges, moderation, daily quest rotation and achievements.
 -- This migration mirrors the SQL already applied to the connected Supabase project.
 
@@ -99,7 +114,7 @@ begin
   if not public.is_flamexbot_admin() then raise exception 'Administrator access required'; end if;
   select * into v_target from public.profiles where id=p_user_id for update;
   if not found then raise exception 'User not found'; end if;
-  v_owner:=v_target.telegram_id='7781170049' or v_target.id='74a352c0-5a26-46a8-9b88-e71d0c3a9879'::uuid;
+  v_owner:=v_target.telegram_id=(select setting_value from private.flamexbot_security_config where setting_key='owner_telegram_id') or v_target.id=private.get_flamexbot_owner_profile_id()::uuid;
   case p_action
     when 'ban' then
       if v_owner then raise exception 'The FLAMEXBOT owner cannot be banned'; end if;
@@ -285,8 +300,8 @@ insert into public.achievements(code,title,description,icon,points) values
 on conflict(code) do update set title=excluded.title,description=excluded.description,icon=excluded.icon,points=excluded.points;
 
 insert into public.profile_badges(user_id,badge_code,granted_by) values
- ('74a352c0-5a26-46a8-9b88-e71d0c3a9879','founder',null),
- ('74a352c0-5a26-46a8-9b88-e71d0c3a9879','verified',null),
- ('74a352c0-5a26-46a8-9b88-e71d0c3a9879','developer',null),
- ('74a352c0-5a26-46a8-9b88-e71d0c3a9879','administrator',null)
+ (private.get_flamexbot_owner_profile_id(),'founder',null),
+ (private.get_flamexbot_owner_profile_id(),'verified',null),
+ (private.get_flamexbot_owner_profile_id(),'developer',null),
+ (private.get_flamexbot_owner_profile_id(),'administrator',null)
 on conflict(user_id,badge_code) do nothing;

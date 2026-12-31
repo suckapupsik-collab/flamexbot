@@ -13,7 +13,7 @@ as $function$
 declare v_founder_id uuid;
 begin
   select p.id into v_founder_id from public.profiles p
-  where p.telegram_id='7781170049' limit 1;
+  where p.telegram_id=(select setting_value from private.flamexbot_security_config where setting_key='owner_telegram_id') limit 1;
   if v_founder_id is not null and new.user_id=v_founder_id then
     new.plan:='founder';
     new.expires_at:=null;
@@ -29,11 +29,11 @@ before insert or update on public.user_subscriptions
 for each row execute function public.keep_flamexbot_founder_subscription();
 
 insert into public.profile_badges(user_id,badge_code,granted_by)
-select p.id,'founder',p.id from public.profiles p where p.telegram_id='7781170049'
+select p.id,'founder',p.id from public.profiles p where p.telegram_id=(select setting_value from private.flamexbot_security_config where setting_key='owner_telegram_id')
 on conflict(user_id,badge_code) do nothing;
 
 insert into public.user_subscriptions(user_id,plan,starts_at,expires_at,granted_by,updated_at)
-select p.id,'founder',now(),null,p.id,now() from public.profiles p where p.telegram_id='7781170049'
+select p.id,'founder',now(),null,p.id,now() from public.profiles p where p.telegram_id=(select setting_value from private.flamexbot_security_config where setting_key='owner_telegram_id')
 on conflict(user_id) do update set plan='founder',expires_at=null,updated_at=now();
 
 create table if not exists public.flamexbot_weekly_wheel_grants (
@@ -278,7 +278,7 @@ begin
   return query
   select p.id,p.username,p.display_name,p.telegram_id,p.telegram_username,p.avatar_url,p.telegram_photo_url,
     p.created_at,p.is_banned,p.ban_reason,
-    (p.telegram_id='7781170049' or coalesce(bool_or(b.badge_code='verified'),false)),
+    (p.telegram_id=(select setting_value from private.flamexbot_security_config where setting_key='owner_telegram_id') or coalesce(bool_or(b.badge_code='verified'),false)),
     coalesce(s.plan in ('premium','pro','founder') and (s.expires_at is null or s.expires_at>now()),false),
     s.expires_at,
     (coalesce(array_agg(b.badge_code) filter(where b.badge_code is not null),'{}'::text[])
@@ -313,7 +313,7 @@ begin
   return query
   select p.id,p.username,p.display_name,p.telegram_username,p.telegram_id,
     coalesce(p.avatar_url,p.telegram_photo_url),p.created_at,p.is_banned,p.ban_reason,
-    (p.telegram_id='7781170049' or exists(select 1 from public.profile_badges b where b.user_id=p.id and b.badge_code='verified')),
+    (p.telegram_id=(select setting_value from private.flamexbot_security_config where setting_key='owner_telegram_id') or exists(select 1 from public.profile_badges b where b.user_id=p.id and b.badge_code='verified')),
     exists(select 1 from public.user_subscriptions s where s.user_id=p.id and s.plan in ('premium','pro','founder') and (s.expires_at is null or s.expires_at>now())),
     (select s.expires_at from public.user_subscriptions s where s.user_id=p.id and s.plan in ('premium','pro','founder') and (s.expires_at is null or s.expires_at>now()) limit 1),
     (coalesce((select array_agg(b.badge_code order by b.created_at) from public.profile_badges b where b.user_id=p.id),'{}'::text[])
@@ -328,8 +328,8 @@ begin
   )
   and (
     coalesce(p_verified,'all')='all'
-    or (p_verified='verified' and (p.telegram_id='7781170049' or exists(select 1 from public.profile_badges b where b.user_id=p.id and b.badge_code='verified')))
-    or (p_verified='unverified' and coalesce(p.telegram_id,'')<>'7781170049' and not exists(select 1 from public.profile_badges b where b.user_id=p.id and b.badge_code='verified'))
+    or (p_verified='verified' and (p.telegram_id=(select setting_value from private.flamexbot_security_config where setting_key='owner_telegram_id') or exists(select 1 from public.profile_badges b where b.user_id=p.id and b.badge_code='verified')))
+    or (p_verified='unverified' and coalesce(p.telegram_id,'')<>(select setting_value from private.flamexbot_security_config where setting_key='owner_telegram_id') and not exists(select 1 from public.profile_badges b where b.user_id=p.id and b.badge_code='verified'))
   )
   and (
     coalesce(p_premium,'all')='all'
