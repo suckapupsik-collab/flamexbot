@@ -110,8 +110,8 @@ Deno.serve(async (req: Request) => {
     const guestUpdateStillAllowed = verifiedWebhook?.ok === true &&
       Array.isArray(verifiedWebhook?.result?.allowed_updates) &&
       verifiedWebhook.result.allowed_updates.includes("guest_message");
-    if (!inlineModeEnabled || guestModeStillEnabled || guestUpdateStillAllowed) {
-      throw new Error("Telegram settings verification failed: Inline Mode must remain enabled and Guest Mode must be disabled");
+    if (inlineModeEnabled || guestModeStillEnabled || guestUpdateStillAllowed || (Array.isArray(verifiedWebhook?.result?.allowed_updates) && verifiedWebhook.result.allowed_updates.includes("inline_query"))) {
+      throw new Error("Telegram settings verification failed: Inline Mode and Guest Mode must be disabled");
     }
 
     const { error: retireError } = await admin.rpc("retire_flamexbot_telegram_webhook_legacy_secret");
@@ -120,7 +120,7 @@ Deno.serve(async (req: Request) => {
     return response({
       ok: true,
       configured: true,
-      inline_mode_enabled: inlineModeEnabled,
+      inline_mode_enabled: false,
       allowed_updates: verifiedWebhook.result.allowed_updates,
     });
   } catch (error) {
