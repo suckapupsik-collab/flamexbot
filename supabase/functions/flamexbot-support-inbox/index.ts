@@ -174,24 +174,79 @@ Deno.serve(async (req: Request) => {
 
     if (action === "list") {
       const { data, error } = await admin.from("flamexbot_support_chats")
-        .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,last_message_preview,last_message_at,unread_count,status,subject,category,priority")
+        .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,last_message_preview,last_message_at,unread_count,status,subject,category,priority,assigned_admin_profile_id,resolved_at")
         .order("last_message_at", { ascending: false }).limit(100);
       if (error) throw error;
       return response({ chats: data ?? [] });
     }
 
+    if(action==="staff_list"){
+      const {data:badgeRows,error:badgeError}=await admin.from("profile_badges").select("user_id").in("badge_code",["founder","administrator"]);
+      if(badgeError)throw badgeError;
+      const staffIds=[...new Set((badgeRows||[]).map((row:any)=>row.user_id))];
+      const {data:staff,error:staffError}=staffIds.length
+        ?await admin.from("profiles").select("id,display_name,username").in("id",staffIds).order("display_name",{ascending:true})
+        :{data:[],error:null};
+      if(staffError)throw staffError;
+      return response({staff:staff||[]});
+    }
+
     const chatId = String(body?.chat_id ?? "");
     if (!/^[0-9a-f-]{36}$/i.test(chatId)) return response({ error: "Invalid chat_id" }, 400);
     const { data: chat, error: chatError } = await admin.from("flamexbot_support_chats")
-      .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,status,subject,category,priority,closed_at")
+      .select("id,telegram_chat_id,telegram_user_id,username,first_name,last_name,status,subject,category,priority,closed_at,assigned_admin_profile_id,resolved_at")
       .eq("id", chatId).maybeSingle();
     if (chatError) throw chatError;
     if (!chat) return response({ error: "Chat not found" }, 404);
 
+    if(action==="update_ticket"){
+      const allowedStatuses=["new","open","in_progress","waiting_user","resolved","closed"];
+      const nextStatus=String(body?.status??chat.status);
+      if(!allowedStatuses.includes(nextStatus))return response({error:"Недопустимый статус обращения."},400);
+      const hasAssignee=Object.prototype.hasOwnProperty.call(body||{},"assigned_admin_profile_id");
+      const nextAssignee=hasAssignee?(body.assigned_admin_profile_id===null?null:String(body.assigned_admin_profile_id)):(chat.assigned_admin_profile_id??null);
+      if(hasAssignee&&nextAssignee){
+        if(!/^[0-9a-f-]{36}$/i.test(nextAssignee))return response({error:"Некорректный ответственный."},400);
+        const {data:staffRows,error:staffError}=await admin.from("profile_badges").select("user_id").eq("user_id",nextAssignee).in("badge_code",["founder","administrator"]);
+        if(staffError)throw staffError;
+        if(!staffRows?.length)return response({error:"Ответственный должен иметь права сотрудника техподдержки."},403);
+      }
+      const now=new Date().toISOString();
+      const {data:updated,error:updateError}=await admin.from("flamexbot_support_chats").update({
+        status:nextStatus,assigned_admin_profile_id:nextAssignee,
+        closed_at:nextStatus==="closed"?now:null,resolved_at:nextStatus==="resolved"?now:null,updated_at:now
+      }).eq("id",chatId).select("id,status,assigned_admin_profile_id,closed_at,resolved_at").single();
+      if(updateError)throw updateError;
+      const events:any[]=[];
+      if(nextStatus!==chat.status)events.push({support_chat_id:chatId,actor_profile_id:authData.user.id,event_type:"status_changed",from_status:chat.status,to_status:nextStatus});
+      if(nextAssignee!==(chat.assigned_admin_profile_id??null))events.push({support_chat_id:chatId,actor_profile_id:authData.user.id,event_type:nextAssignee?"assigned":"unassigned",from_assigned_admin_profile_id:chat.assigned_admin_profile_id??null,to_assigned_admin_profile_id:nextAssignee});
+      if(events.length){
+        const {error:eventError}=await admin.from("flamexbot_support_events").insert(events);
+        if(eventError)throw eventError;
+      }
+      if(nextStatus!==chat.status){
+        const statusMessages:any={new:"Обращение создано.",open:"Обращение открыто.",in_progress:"Команда начала работу над обращением.",waiting_user:"Техподдержка отправила ответ и ожидает твоего сообщения.",resolved:"Обращение отмечено как решённое. Если проблема осталась, ответь в тикете.",closed:"Обращение закрыто. Для новой проблемы можно создать новое обращение."};
+        const targetProfile=await admin.from("profiles").select("id").eq("telegram_id",String(chat.telegram_user_id)).maybeSingle();
+        if(targetProfile.data?.id){
+          const {error:noticeError}=await admin.from("notifications").insert({user_id:targetProfile.data.id,type:"support_status",title:"Обновлён статус обращения",body:statusMessages[nextStatus],data:{support_chat_id:chatId,status:nextStatus}});
+          if(noticeError)throw noticeError;
+        }
+        try{
+          await fetch("https://api.telegram.org/bot"+BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:Number(chat.telegram_chat_id),text:"🛟 "+statusMessages[nextStatus]}),signal:AbortSignal.timeout(10000)});
+        }catch(notifyError){console.warn("SUPPORT_STATUS_TELEGRAM_NOTIFY_FAILED",(notifyError as any)?.message??notifyError);}
+      }
+      return response({ok:true,ticket:updated});
+    }
+
+
     if (action === "close") {
       const closedAt = new Date().toISOString();
-      const { error } = await admin.from("flamexbot_support_chats").update({ status: "closed", closed_at: closedAt }).eq("id", chatId);
+      const { error } = await admin.from("flamexbot_support_chats").update({ status: "closed", closed_at: closedAt, updated_at: closedAt }).eq("id", chatId);
       if (error) throw error;
+      if(chat.status!=="closed"){
+        const {error:eventError}=await admin.from("flamexbot_support_events").insert({support_chat_id:chatId,actor_profile_id:authData.user.id,event_type:"status_changed",from_status:chat.status,to_status:"closed"});
+        if(eventError)throw eventError;
+      }
       try {
         const telegramResponse = await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/sendMessage", {
           method: "POST", headers: { "content-type": "application/json" },
@@ -288,10 +343,14 @@ Deno.serve(async (req: Request) => {
         sender_profile_id: authData.user.id, created_at: sentAt,
       }, { onConflict: "support_chat_id,telegram_message_id" });
       if (saveError) throw saveError;
+      const updatedAt=new Date().toISOString();
       await admin.from("flamexbot_support_chats").update({
         last_message_preview: (caption || "📎 " + fileName).slice(0, 240),
-        last_message_at: sentAt, updated_at: new Date().toISOString(),
+        last_message_at: sentAt, updated_at: updatedAt,status:"waiting_user",closed_at:null
       }).eq("id", chatId);
+      if(chat.status!=="waiting_user"){
+        await admin.from("flamexbot_support_events").insert({support_chat_id:chatId,actor_profile_id:authData.user.id,event_type:"status_changed",from_status:chat.status,to_status:"waiting_user"});
+      }
       return response({ ok: true, message_id: sent.message_id });
     }
 
@@ -323,10 +382,12 @@ Deno.serve(async (req: Request) => {
       const { error: updateError } = await admin.from("flamexbot_support_chats").update({
         last_message_preview: content.slice(0, 240),
         last_message_at: createdAt,
-        updated_at: new Date().toISOString(),
-                closed_at: null,
+        updated_at: new Date().toISOString(),status:"waiting_user",closed_at:null,
       }).eq("id", chatId);
       if (updateError) throw updateError;
+      if(chat.status!=="waiting_user"){
+        await admin.from("flamexbot_support_events").insert({support_chat_id:chatId,actor_profile_id:authData.user.id,event_type:"status_changed",from_status:chat.status,to_status:"waiting_user"});
+      }
       return response({ ok: true, message: { telegram_message_id: sent.message_id, direction: "outgoing", content, message_type: "text", created_at: createdAt } });
     }
     return response({ error: "Unknown action" }, 400);
