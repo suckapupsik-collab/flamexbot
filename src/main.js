@@ -605,9 +605,9 @@ function updateHeaderProfile() {
   if(top)top.innerHTML=avatar(url,displayName);
   if(menu)menu.innerHTML=avatar(url,displayName,'avatar-lg');
   const name=document.querySelector('#menu-display-name');
-  if(name)name.innerHTML=esc(displayName)+verifiedMarkMarkup((isFounderProfile(p)||state.profileBadges.includes('verified'))&&p.show_badges!==false)+titleMarkup(state.profileTitles,true);
+  if(name)name.innerHTML=esc(displayName)+verifiedMarkMarkup((isFounderProfile(p)||state.profileBadges.includes('verified'))&&p.show_badges!==false);
   const triggerName=document.querySelector('.profile-trigger-name');
-  if(triggerName)triggerName.innerHTML=esc(displayName)+verifiedMarkMarkup((isFounderProfile(p)||state.profileBadges.includes('verified'))&&p.show_badges!==false)+titleMarkup(state.profileTitles,true);
+  if(triggerName)triggerName.innerHTML=esc(displayName)+verifiedMarkMarkup((isFounderProfile(p)||state.profileBadges.includes('verified'))&&p.show_badges!==false);
   const badges=document.querySelector('#menu-profile-badges');
   if(badges)badges.innerHTML=badgeMarkup(state.profileBadges)+titleMarkup(state.profileTitles);
   const triggerBadges=document.querySelector('#top-profile-badges');

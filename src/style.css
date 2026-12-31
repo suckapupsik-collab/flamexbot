@@ -2748,3 +2748,11 @@ html,body,#app{
 .is-missing-fallback{opacity:.82}
 @media(max-width:540px){.streak-page-heading{grid-template-columns:48px minmax(0,1fr);gap:11px;padding:13px}.streak-page-art-wrap{width:48px;height:48px}.streak-page-art{width:44px!important;height:44px!important;max-width:44px!important;max-height:44px!important}.streak-page-copy h1{font-size:24px}.streak-page-copy .muted{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.streak-page-heading,.streak-page-art{animation:none!important;transition:none!important}}
+
+/* Image regression guard: profile photos stay centered and button art stays in its own box. */
+img.avatar{display:block;flex:none;aspect-ratio:1/1;object-fit:cover;object-position:50% 50%;border-radius:50%}
+span.avatar-fallback{display:grid;place-items:center;aspect-ratio:1/1;overflow:hidden}
+img.menu-illustration,img.home-feature-art,img.feature-illustration{display:block;flex:none;object-fit:contain;object-position:center}
+img.menu-illustration{width:30px;height:30px}
+img.home-feature-art{width:58px;height:58px}
+@media(prefers-reduced-motion:reduce){img.menu-illustration,img.home-feature-art,img.feature-illustration{transition:none!important;animation:none!important}}
