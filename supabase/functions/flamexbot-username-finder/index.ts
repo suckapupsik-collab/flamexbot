@@ -110,8 +110,8 @@ async function checkCandidate(username:string){
  const methods=await Promise.all([checkBotApi(username),checkTelegramPage(username),checkFragment(username),checkPublicSearch(username)]);
  const fragment=methods.find(x=>x.method==="fragment_public_page");
  // An explicitly confirmed auction is distinct; a "make an offer" page is classified occupied by Fragment parser.
- if(fragment?.status==="listed")return {status:"fragment" as const,methods,checked_at:checkedAt,error_code:null,fragment_url:fragment.url};
  if(methods.some(x=>x.status==="found"))return {status:"occupied" as const,methods,checked_at:checkedAt,error_code:null};
+  if(fragment?.status==="listed")return {status:"fragment" as const,methods,checked_at:checkedAt,error_code:null,fragment_url:fragment.url};
  const pageNegative=methods.some(x=>x.method==="telegram_public_page"&&x.status==="not_found");
  const searchNegative=methods.some(x=>x.method==="public_search_index"&&x.status==="not_found");
  const fragmentInconclusive=methods.some(x=>x.method==="fragment_public_page"&&(x.status==="not_found"||x.status==="inconclusive"));
@@ -122,6 +122,8 @@ async function checkCandidate(username:string){
  if(methods.some(x=>x.status==="unavailable"||x.status==="rate_limited"))return {status:"unavailable" as const,methods,checked_at:checkedAt,error_code:"PUBLIC_SOURCE_UNAVAILABLE"};
  return {status:"error" as const,methods,checked_at:checkedAt,error_code:"INSUFFICIENT_PUBLIC_EVIDENCE"};
 }
+
+
 
 
 
