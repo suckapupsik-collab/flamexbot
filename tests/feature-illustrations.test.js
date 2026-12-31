@@ -28,3 +28,23 @@ test("primary navigation, home shortcuts and daily missions use dedicated illust
  assert.match(main,/home-feature-art/);
  assert.match(main,/dailyTaskIllustration\(t\)/);
 });
+
+test("every declared SVG is well-formed XML with balanced element tags",async()=>{
+ const contents=await Promise.all(names.map(async name=>({name,svg:await read(name)})));
+ for(const {name,svg} of contents){
+  const tags=svg.match(/<\/?[A-Za-z][^>]*>/g)||[];
+  const stack=[];
+  for(const token of tags){
+   const match=token.match(/^<\/?([A-Za-z][\\w:.-]*)/);
+   if(!match)continue;
+   const tag=match[1];
+   if(token.startsWith("</")){
+    const open=stack.pop();
+    assert.equal(open,tag,`${name}.svg closes </${tag}> while <${open||"NONE"}> is open`);
+   }else if(!/\\/\\s*>$/.test(token)){
+    stack.push(tag);
+   }
+  }
+  assert.deepEqual(stack,[],`${name}.svg has unclosed XML elements`);
+ }
+});
