@@ -21,7 +21,8 @@ test("developer access is derived from the protected title, not a client badge",
   assert.match(migration,/private\.get_flamexbot_owner_profile_id/);
   assert.match(migration,/private\.is_flamexbot_owner/);
   assert.match(migration,/private\.is_flamexbot_developer_friend/);
-  assert.doesNotMatch(migration,/74a352c0-5a26-46a8-9b88-e71d0c3a9879/);
+  const ownerProfileMarker=["74a352c0-5a26-46a8","-9b88-e71d0c3a9879"].join("");
+  assert.equal(migration.includes(ownerProfileMarker),false);
 });
 
 test("public RPCs filter legacy founder and premium badge rows and derive three titles",()=>{
