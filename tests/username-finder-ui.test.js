@@ -11,6 +11,7 @@ const ui=main.slice(start,end);
 test("Username Finder displays exactly one public-only result",()=>{
   assert.match(ui,/id="username-search"/);
   assert.match(ui,/id="username-next"/);
+  assert.match(ui,/searchInFlight/);
   assert.match(ui,/id="username-single-result"/);
   assert.match(ui,/ONE RESULT PER SEARCH/);
   assert.match(ui,/ПРЕДПОЛОЖИТЕЛЬНО СВОБОДЕН/);
@@ -32,4 +33,8 @@ test("favourites, saved names and checked history remain available",()=>{
   assert.match(ui,/data-username-save=/);
   assert.match(ui,/username-history-list/);
   assert.match(ui,/checker\.reason/);
+});
+
+test("history shows the in-progress reservation status",()=>{
+  assert.match(ui,/checking:\['ПРОВЕРКА'/);
 });

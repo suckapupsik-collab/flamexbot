@@ -23,7 +23,7 @@ test("candidate generator keeps ranking server-side and one result is returned",
   assert.match(edge,/function qualityScore/);
   assert.match(edge,/results_per_search:1/);
   assert.doesNotMatch(edge,/candidates:\s*candidatePool|candidates:\s*candidates/);
-  assert.match(edge,/\.slice\(0,3\)/);
+  assert.match(edge,/\.slice\(0,5\)/);
 });
 
 test("public checks never claim guaranteed availability for a personal username",()=>{
@@ -31,7 +31,7 @@ test("public checks never claim guaranteed availability for a personal username"
   assert.match(edge,/telegram_public_page/);
   assert.match(edge,/fragment_public_page/);
   assert.match(edge,/public_search_index/);
-  assert.match(edge,/pageNegative&&searchNegative/);
+  assert.match(edge,/pageNegative&&searchNegative&&fragmentInconclusive/);
   assert.doesNotMatch(edge,/botNegative/);
   assert.match(edge,/availability_guaranteed:false/);
   assert.match(edge,/status:"suspected_free"/);
@@ -40,7 +40,8 @@ test("public checks never claim guaranteed availability for a personal username"
 
 test("public sources classify positive evidence and never turn a failed lookup into free",()=>{
   assert.match(edge,/status:"found"/);
-  assert.match(edge,/makeResult\("fragment_public_page","listed"/);
+  assert.match(edge,/classifyFragmentUsernamePage/);
+  assert.match(edge,/FRAGMENT_USERNAME_TAKEN/);
   assert.match(edge,/status:"occupied"/);
   assert.match(edge,/INSUFFICIENT_PUBLIC_EVIDENCE/);
   assert.match(edge,/PUBLIC_PAGE_NOT_FOUND/);
@@ -84,4 +85,25 @@ test("search and next-search buttons use one in-flight request guard and a visib
   assert.match(main,/button\.textContent='Ищем…'/);
   assert.match(main,/next\.textContent='Проверяем…'/);
   assert.match(main,/button\.setAttribute\('aria-busy','true'\)/);
+});
+
+test("public Fragment offers are not mistaken for live auctions",()=>{
+  assert.match(edge,/classifyFragmentUsernamePage/);
+  assert.match(edge,/FRAGMENT_USERNAME_TAKEN/);
+  assert.match(edge,/FRAGMENT_STATE_NOT_CONFIRMED/);
+});
+test("history reservations happen before checking and are atomically finalized",()=>{
+  assert.match(edge,/status:"checking"/);
+  assert.match(edge,/HISTORY_RESERVATION_FAILED/);
+  assert.match(edge,/HISTORY_FINALIZE_FAILED/);
+  assert.match(edge,/STALE_HISTORY_RECOVERY_FAILED/);
+  const reservation=edge.indexOf('status:"checking"');
+  const checker=edge.indexOf("await checkCandidate(candidate.username)");
+  assert.ok(reservation>0&&checker>reservation);
+});
+test("confirmed Telegram occupancy takes priority over Fragment marketplace status",()=>{
+  const checker=edge.slice(edge.indexOf("async function checkCandidate"),edge.indexOf("\nDeno.serve"));
+  const occupied=checker.indexOf('methods.some(x=>x.status==="found")');
+  const fragment=checker.indexOf('fragment?.status==="listed"');
+  assert.ok(occupied>=0&&fragment>occupied);
 });
