@@ -2723,7 +2723,7 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
       const rows = (logRows || []).reverse().map((row: any) => {
         const when = new Date(row.created_at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit" });
         const who = row.direction === "outbound" ? "Вы" : "Собеседник";
-        const preview = String(row.content || "").replace(/\\s+/g, " ").slice(0, 110) || "[" + String(row.message_type || "media") + "]";
+        const preview = String(row.content || "").replace(/\s+/g, " ").slice(0, 110) || "[" + String(row.message_type || "media") + "]";
         return "<code>" + when + "</code> · <b>" + who + "</b>: " + escapeHtml(preview);
       });
       await reply("<b>Журнал активности · последние 15 событий</b>\nСтатус: " + (monitor.enabled ? "включён" : "остановлен") + "\n\n" + (rows.length ? rows.join("\n") : "Пока нет сохранённых сообщений."), "HTML");
@@ -4328,7 +4328,7 @@ function buildFlamexInlineArticle(
 }
 async function answerFlamexInlineQuery(query: any) {
   const usernameInlineQuery = String(inlineQuery?.query || "").trim().toLowerCase();
-  if (/^(usernames?|search)(?:\\s.*)?$/.test(usernameInlineQuery)) {
+  if (/^(usernames?|search)(?:\s.*)?$/.test(usernameInlineQuery)) {
     await telegram("answerInlineQuery", {
       inline_query_id: String(inlineQuery.id),
       results: [{
@@ -4337,7 +4337,7 @@ async function answerFlamexInlineQuery(query: any) {
         title: "Поиск юзернеймов",
         description: "Автономный подбор, оценка и сохранение Telegram username",
         input_message_content: {
-          message_text: ["⌕ <b>FLAMEXBOT · Поиск юзернеймов</b>", "Открой Username Finder, чтобы автоматически подобрать красивые варианты. Вводить исходный ник не нужно."].join("\\n"),
+          message_text: ["⌕ <b>FLAMEXBOT · Поиск юзернеймов</b>", "Открой Username Finder, чтобы автоматически подобрать красивые варианты. Вводить исходный ник не нужно."].join("\n"),
           parse_mode: "HTML",
         },
         reply_markup: {
@@ -4355,7 +4355,7 @@ async function answerFlamexInlineQuery(query: any) {
       },
     });
     console.info("FLAMEX_USERNAME_FINDER_INLINE", JSON.stringify({
-      query_kind: usernameInlineQuery.split(/\\s+/)[0],
+      query_kind: usernameInlineQuery.split(/\s+/)[0],
       result_count: 1,
     }));
     return;
