@@ -11,7 +11,7 @@ test("public directory and friendship cards use server-filtered public profile s
   assert.match(main,/flamexbot_public_profiles_by_ids/);
   assert.match(main,/search_flamexbot_profiles/);
   const start=main.indexOf("async function renderFriends(host)");
-  const end=main.indexOf("\\nasync function renderStreaks",start);
+  const end=main.indexOf("\nasync function renderStreaks",start);
   const friends=main.slice(start,end);
   assert.doesNotMatch(friends,/from\('profiles'\)\.select/);
   assert.match(migration,/show_public_profile boolean not null default true/);

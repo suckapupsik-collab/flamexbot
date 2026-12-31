@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const main = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 const start = main.indexOf("async function renderUsernameFinder(host)");
-const nextBoundaries = [main.indexOf("\\nasync function ", start + 10), main.indexOf("\\nfunction ", start + 10)].filter(index => index > start);
+const nextBoundaries = [main.indexOf("\nasync function ", start + 10), main.indexOf("\nfunction ", start + 10)].filter(index => index > start);
 const end = nextBoundaries.length ? Math.min(...nextBoundaries) : main.length;
 const ui = main.slice(start, end);
 
