@@ -27,3 +27,17 @@ test("fire artwork in the streak header has an explicit mobile-safe size",()=>{
   assert.match(css,/\.streak-page-heading\{[^}]*grid-template-columns:58px/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
 });
+
+test("shared image handler retries transient HTTP image failures once before fallback",()=>{
+  assert.match(main,/image\.dataset\.imageRetryAttempted!=='1'/);
+  assert.match(main,/new URL\(originalSrc,document\.baseURI\)/);
+  assert.match(main,/searchParams\.set\('_fx_retry'/);
+  assert.match(main,/after retry/);
+  assert.match(main,/method:'HEAD'/);
+  assert.match(main,/response\.status===404\|\|response\.status===410/);
+});
+
+test("avatar image layout keeps source proportions and separates image from text fallback",()=>{
+  assert.match(css,/\.avatar\{[^}]*object-fit:cover;object-position:center center/);
+  assert.match(css,/\.avatar-fallback\{display:inline-grid;place-items:center/);
+});
