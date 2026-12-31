@@ -32,16 +32,17 @@ test("primary navigation, home shortcuts and daily missions use dedicated illust
 test("every declared SVG is well-formed XML with balanced element tags",async()=>{
  const contents=await Promise.all(names.map(async name=>({name,svg:await read(name)})));
  for(const {name,svg} of contents){
-  const tags=svg.match(/<\/?[A-Za-z][^>]*>/g)||[];
+  const tags=svg.match(/<[^>]+>/g)||[];
   const stack=[];
   for(const token of tags){
-   const match=token.match(/^<\/?([A-Za-z][\\w:.-]*)/);
-   if(!match)continue;
-   const tag=match[1];
-   if(token.startsWith("</")){
+   if(token.startsWith("<!--")||token.startsWith("<?")||token.startsWith("<!"))continue;
+   const closing=token.startsWith("</");
+   const tag=token.slice(closing?2:1).split(/[\\s/>]/,1)[0];
+   if(!tag)continue;
+   if(closing){
     const open=stack.pop();
     assert.equal(open,tag,`${name}.svg closes </${tag}> while <${open||"NONE"}> is open`);
-   }else if(!/\\/\\s*>$/.test(token)){
+   }else if(!token.endsWith("/>")){
     stack.push(tag);
    }
   }
