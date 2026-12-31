@@ -35,7 +35,7 @@ test("shared image handler retries transient HTTP image failures once before fal
   assert.match(main,/new URL\(originalSrc,document\.baseURI\)/);
   assert.match(main,/searchParams\.set\('_fx_retry'/);
   assert.match(main,/after retry/);
-  assert.match(main,/method:'HEAD'/);
+  assert.match(main,/method:'GET',headers:\{Range:'bytes=0-0'\}/);
   assert.match(main,/response\.status===404\|\|response\.status===410/);
 });
 

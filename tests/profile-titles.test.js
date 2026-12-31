@@ -39,8 +39,8 @@ test("top profile name rows do not append icon-only title chips",async()=>{
  const start=source.indexOf("function updateHeaderProfile()");
  const end=source.indexOf("function closeProfileMenu()",start);
  const block=source.slice(start,end);
- assert.match(block,/menu-display-name/);
- assert.match(block,/profile-trigger-name/);
- assert.doesNotMatch(block,/titleMarkup\(state\.profileTitles,true\)/);
+ const nameLines=block.split("\\n").filter(line=>line.includes("menu-display-name")||line.includes("profile-trigger-name"));
+ assert.equal(nameLines.length,2);
+ for(const line of nameLines)assert.doesNotMatch(line,/titleMarkup/);
  assert.match(block,/titleMarkup\(state\.profileTitles\)/);
 });

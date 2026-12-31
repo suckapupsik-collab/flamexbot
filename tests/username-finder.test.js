@@ -7,6 +7,7 @@ const main=await readFile(new URL("../src/main.js",import.meta.url),"utf8");
 const edge=await readFile(new URL("../supabase/functions/flamexbot-username-finder/index.ts",import.meta.url),"utf8");
 const migration=await readFile(new URL("../supabase/migrations/20261231120000_public_username_checks_secure_titles_and_avatars.sql",import.meta.url),"utf8");
 const uniquenessMigration=await readFile(new URL("../supabase/migrations/20261231104000_flamexbot_username_single_result_checker.sql",import.meta.url),"utf8");
+const fragmentParser=await readFile(new URL("../supabase/functions/flamexbot-username-finder/fragment-page-parser.js",import.meta.url),"utf8");
 
 test("Username Finder preserves user-owned search history, favourites and saved names",()=>{
   for(const table of ["flamexbot_username_searches","flamexbot_username_favorites","flamexbot_username_watches"]){
@@ -41,7 +42,7 @@ test("public checks never claim guaranteed availability for a personal username"
 test("public sources classify positive evidence and never turn a failed lookup into free",()=>{
   assert.match(edge,/status:"found"/);
   assert.match(edge,/classifyFragmentUsernamePage/);
-  assert.match(edge,/FRAGMENT_USERNAME_TAKEN/);
+  assert.match(fragmentParser,/FRAGMENT_USERNAME_TAKEN/);
   assert.match(edge,/status:"occupied"/);
   assert.match(edge,/INSUFFICIENT_PUBLIC_EVIDENCE/);
   assert.match(edge,/PUBLIC_PAGE_NOT_FOUND/);
@@ -89,7 +90,7 @@ test("search and next-search buttons use one in-flight request guard and a visib
 
 test("public Fragment offers are not mistaken for live auctions",()=>{
   assert.match(edge,/classifyFragmentUsernamePage/);
-  assert.match(edge,/FRAGMENT_USERNAME_TAKEN/);
+  assert.match(fragmentParser,/FRAGMENT_USERNAME_TAKEN/);
   assert.match(edge,/FRAGMENT_STATE_NOT_CONFIRMED/);
 });
 test("history reservations happen before checking and are atomically finalized",()=>{
