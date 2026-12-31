@@ -10,7 +10,7 @@ test("Username Finder stores user-owned searches, favourites and saved names wit
     assert.match(migration, new RegExp("create table if not exists public\\." + table));
     assert.match(migration, new RegExp("alter table public\\." + table + " enable row level security"));
   }
-  assert.match(migration, /user_id = auth\\.uid\\(\\)/);
+  assert.match(migration, /user_id = auth\.uid\(\)/);
   assert.match(migration, /USERNAME_WATCH_LIMIT_REACHED/);
 });
 
@@ -23,7 +23,7 @@ test("candidate generator creates readable names and scores them without availab
 });
 
 test("server has no Telegram API ID, API hash, MTProto worker or username availability request", () => {
-  assert.doesNotMatch(edge, /MTPROTO|mtproto|api_id|api_hash|account\\.checkUsername|contacts\\.resolveUsername/);
+  assert.doesNotMatch(edge, /MTPROTO|mtproto|api_id|api_hash|account\.checkUsername|contacts\.resolveUsername/);
   assert.doesNotMatch(edge, /action === "check"|USERNAME_MTPROTO_WORKER_URL|USERNAME_MTPROTO_WORKER_KEY/);
   assert.doesNotMatch(edge, /SUPABASE_SERVICE_ROLE_KEY|claim_flamexbot_username_check_slot/);
 });

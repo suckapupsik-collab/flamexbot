@@ -2552,26 +2552,26 @@ async function renderUsernameFinder(host) {
   const renderCandidate = item => {
     const favorite = favoriteNames.has(item.username);
     const isSaved = savedNames.has(item.username);
-    return \`<article class="username-result-card" data-username-card="\${esc(item.username)}">
+    return `<article class="username-result-card" data-username-card="${esc(item.username)}">
       <div class="username-result-top">
         <div class="username-name-wrap">
-          <code>@\${esc(item.username)}</code>
+          <code>@${esc(item.username)}</code>
           <span class="username-status is-unknown">ВАРИАНТ</span>
         </div>
-        <span class="username-score">\${Number(item.quality_score)||0}<small> / 100</small></span>
+        <span class="username-score">${Number(item.quality_score)||0}<small> / 100</small></span>
       </div>
       <div class="username-meta">
-        <span>\${Number(item.length)||item.username.length} символов</span>
-        <span>\${esc(item.category||'Кандидат')}</span>
+        <span>${Number(item.length)||item.username.length} символов</span>
+        <span>${esc(item.category||'Кандидат')}</span>
         <span>Оценка читаемости и длины</span>
       </div>
       <div class="username-result-actions">
-        <button type="button" class="outline small" data-username-copy="\${esc(item.username)}">Копировать</button>
-        <button type="button" class="outline small" data-username-favorite="\${esc(item.username)}" data-score="\${Number(item.quality_score)||0}" data-category="\${esc(item.category||'Кандидат')}">\${favorite?'В избранном':'В избранное'}</button>
-        <button type="button" class="outline small" data-username-save="\${esc(item.username)}">\${isSaved?'Убрать из списка':'Сохранить в список'}</button>
-        <a class="username-open-link" href="https://t.me/\${encodeURIComponent(item.username)}" target="_blank" rel="noopener noreferrer">Открыть в Telegram ↗</a>
+        <button type="button" class="outline small" data-username-copy="${esc(item.username)}">Копировать</button>
+        <button type="button" class="outline small" data-username-favorite="${esc(item.username)}" data-score="${Number(item.quality_score)||0}" data-category="${esc(item.category||'Кандидат')}">${favorite?'В избранном':'В избранное'}</button>
+        <button type="button" class="outline small" data-username-save="${esc(item.username)}">${isSaved?'Убрать из списка':'Сохранить в список'}</button>
+        <a class="username-open-link" href="https://t.me/${encodeURIComponent(item.username)}" target="_blank" rel="noopener noreferrer">Открыть в Telegram ↗</a>
       </div>
-    </article>\`;
+    </article>`;
   };
 
   const sortedCandidates = () => [...candidates].sort((a,b) => sortMode === 'length'
@@ -2605,7 +2605,7 @@ async function renderUsernameFinder(host) {
     updateStats();
   };
 
-  host.innerHTML = \`
+  host.innerHTML = `
     <section class="username-finder-heading">
       <div class="username-finder-copy">
         <div class="eyebrow">FLAMEXBOT · DISCOVERY</div>
@@ -2613,7 +2613,7 @@ async function renderUsernameFinder(host) {
         <p>Автономно подбирай редкие и запоминающиеся варианты. Исходный username вводить не нужно.</p>
         <p class="username-generator-note">Генератор только предлагает варианты и оценивает их качество. Проверка свободности в Telegram не запускается.</p>
       </div>
-      <div class="username-finder-illustration">\${featureIllustration('username-finder','Иллюстрация поиска юзернеймов','username-hero-art')}</div>
+      <div class="username-finder-illustration">${featureIllustration('username-finder','Иллюстрация поиска юзернеймов','username-hero-art')}</div>
     </section>
     <section class="username-finder-controls">
       <div class="username-filter-grid">
@@ -2640,7 +2640,7 @@ async function renderUsernameFinder(host) {
       <div class="username-saved-panel"><div class="section-heading"><h3>Избранное</h3><span id="username-favorites-count">0</span></div><div id="username-favorites-list"></div></div>
       <div class="username-saved-panel"><div class="section-heading"><h3>Сохранённые</h3><span id="username-saved-count">0/10</span></div><div id="username-saved-list"></div><small class="username-monitor-note">Это личный список вариантов. Автоматический мониторинг и запросы к Telegram не выполняются.</small></div>
     </section>
-  \`;
+  `;
 
   const refreshSaved = async () => {
     const [f,w] = await Promise.all([

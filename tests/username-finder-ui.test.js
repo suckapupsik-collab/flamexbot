@@ -4,8 +4,9 @@ import { readFile } from "node:fs/promises";
 
 const main = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 const start = main.indexOf("async function renderUsernameFinder(host)");
-const end = main.indexOf("\nasync function ", start + 10);
-const ui = main.slice(start, end > start ? end : main.length);
+const nextBoundaries = [main.indexOf("\nasync function ", start + 10), main.indexOf("\nfunction ", start + 10)].filter(index => index > start);
+const end = nextBoundaries.length ? Math.min(...nextBoundaries) : main.length;
+const ui = main.slice(start, end);
 
 test("Username Finder exposes generation, filtering, favourites and a personal saved list", () => {
   assert.match(ui, /id="username-generate"/);
