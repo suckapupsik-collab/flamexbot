@@ -47,7 +47,7 @@ test("public sources classify positive evidence and never turn a failed lookup i
   assert.match(edge,/INSUFFICIENT_PUBLIC_EVIDENCE/);
   assert.match(edge,/PUBLIC_PAGE_NOT_FOUND/);
   assert.match(edge,/BOT_API_DOES_NOT_RESOLVE_PERSONAL_USERNAMES/);
-  assert.match(edge,/FRAGMENT_PUBLIC_PAGE_BLOCKED/);
+  assert.match(fragmentParser,/FRAGMENT_PUBLIC_PAGE_BLOCKED/);
   assert.doesNotMatch(edge,/USERNAME_MTPROTO_WORKER|account\.checkUsername|contacts\.resolveUsername|channels\.checkUsername|bots\.checkUsername/);
 });
 
@@ -91,7 +91,7 @@ test("search and next-search buttons use one in-flight request guard and a visib
 test("public Fragment offers are not mistaken for live auctions",()=>{
   assert.match(edge,/classifyFragmentUsernamePage/);
   assert.match(fragmentParser,/FRAGMENT_USERNAME_TAKEN/);
-  assert.match(edge,/FRAGMENT_STATE_NOT_CONFIRMED/);
+  assert.match(fragmentParser,/FRAGMENT_STATE_NOT_CONFIRMED/);
 });
 test("history reservations happen before checking and are atomically finalized",()=>{
   assert.match(edge,/status:"checking"/);

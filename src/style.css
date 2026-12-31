@@ -2764,3 +2764,5 @@ img.feature-illustration{display:block;flex:none;object-fit:contain;object-posit
 img.avatar{display:block;object-fit:cover;object-position:center center;aspect-ratio:1/1}
 span.avatar-fallback{display:inline-grid;place-items:center;aspect-ratio:1/1}
 @media(prefers-reduced-motion:reduce){img.menu-illustration,img.home-feature-art,img.feature-illustration{animation:none!important;transition:none!important}}
+
+.username-status.is-checking{color:#d7c3ff;background:rgba(151,111,225,.13);border-color:rgba(151,111,225,.3)}
