@@ -34,7 +34,7 @@ function featureIllustration(name, alt, className = 'feature-illustration') {
   const fallbackSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="f" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b58aff"/><stop offset="1" stop-color="#6332c8"/></linearGradient></defs><rect x="7" y="7" width="114" height="114" rx="28" fill="#171224" stroke="#7550a9" stroke-width="4"/><circle cx="64" cy="64" r="39" fill="url(#f)" opacity=".22"/><text x="64" y="82" text-anchor="middle" font-family="Arial,sans-serif" font-size="54" font-weight="700" fill="#ffd46a">' + glyph + '</text></svg>';
   const fallbackSrc = 'data:image/svg+xml,' + encodeURIComponent(fallbackSvg);
   const loading = String(className).includes('menu-illustration') ? 'eager' : 'lazy';
-  return '<img class="' + esc(className) + '" src="/illustrations/' + safeName + '.svg" alt="' + esc(alt || '') + '" loading="' + loading + '" decoding="async" onerror="this.onerror=null;this.src=\'' + fallbackSrc + '\';this.classList.add(\'is-fallback\')">';
+  return '<img class="' + esc(className) + '" src="/illustrations/' + safeName + '.svg" alt="' + esc(alt || '') + '" loading="' + loading + '" decoding="async" data-illustration-name="' + esc(safeName) + '" data-fallback-src="' + esc(fallbackSrc) + '">';
 }
 
 function dailyTaskIllustration(task) {
@@ -261,7 +261,46 @@ function getTelegramGroupContext(initData) {
 const renderRightsChips = rightsChips;
 const avatarHue = name => { let h=0; for(const c of String(name||'F')) h=(h*31+c.charCodeAt(0))%360; return h; };
 const avatarFallback = (name,size='') => `<span class="avatar avatar-fallback ${size}" style="--ah:${avatarHue(name)}" aria-label="Аватар пользователя">${esc((name||'F').trim().slice(0,1).toUpperCase())}</span>`;
-const avatar = (url,name,size='') => url ? `<img class="avatar ${size}" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.insertAdjacentHTML('afterend',this.dataset.fb);this.remove()" data-fb="${esc(avatarFallback(name,size))}" />` : avatarFallback(name,size);
+const avatar = (url,name,size='') => {
+  const value=String(url||'').trim();
+  if(!/^https?:\/\//i.test(value)&&!/^blob:|^data:image\//i.test(value))return avatarFallback(name,size);
+  return `<img class="avatar ${size}" src="${esc(value)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-avatar-name="${esc(name||'F')}" data-avatar-size="${esc(size)}" />`;
+};
+document.addEventListener('error',event=>{
+  const image=event.target;
+  if(!(image instanceof HTMLImageElement)||image.dataset.imageErrorHandled==='1')return;
+  image.dataset.imageErrorHandled='1';
+  if(image.dataset.illustrationName){
+    const url=image.currentSrc||image.src;
+    fetch(url,{method:'HEAD',cache:'no-store',credentials:'same-origin'}).then(response=>{
+      if(response.status===404||response.status===410){
+        image.src=image.dataset.fallbackSrc||image.src;
+        image.classList.add('is-missing-fallback');
+        return;
+      }
+      image.classList.add('asset-load-failed');
+      image.title='Не удалось загрузить иллюстрацию: '+image.dataset.illustrationName;
+      console.error('FLAMEXBOT illustration load failed',image.dataset.illustrationName,response.status);
+    }).catch(error=>{
+      image.classList.add('asset-load-failed');
+      image.title='Не удалось проверить загрузку иллюстрации';
+      console.error('FLAMEXBOT illustration request failed',image.dataset.illustrationName,error?.message||error);
+    });
+    return;
+  }
+  if(image.classList.contains('avatar')){
+    const name=image.dataset.avatarName||'Пользователь';
+    const size=image.dataset.avatarSize||'';
+    const fallback=document.createElement('span');
+    fallback.className=('avatar avatar-fallback avatar-load-failed '+size).trim();
+    fallback.style.setProperty('--ah',String(avatarHue(name)));
+    fallback.textContent=(name||'F').trim().slice(0,1).toUpperCase();
+    fallback.title='Аватар не загрузился';
+    fallback.setAttribute('aria-label','Аватар не загрузился: '+name);
+    image.replaceWith(fallback);
+    console.error('FLAMEXBOT avatar load failed',image.currentSrc||image.src);
+  }
+},true);
 const pinUnlockKey=id=>'flamexbot.pin.unlock.'+id;
 // PIN lives on the server (pin-guard edge function): the hash never reaches the browser, lockouts are enforced there.
 let pinEnabledCache=null;
@@ -518,8 +557,6 @@ const PAGE_LABELS = {
 };
 const BADGE_META = {
   verified:{label:'Подтверждён',icon:'✓',className:'verified'},
-  founder:{label:'Основатель',icon:'👑',className:'founder'},
-  developer:{label:'Разработчик',icon:'⌘',className:'developer'},
   administrator:{label:'Администратор',icon:'🛡',className:'administrator'},
   moderator:{label:'Модератор',icon:'⚔',className:'moderator'},
   designer:{label:'Дизайнер',icon:'🎨',className:'designer'},
@@ -528,13 +565,12 @@ const BADGE_META = {
   beta_tester:{label:'Бета-тестер',icon:'🧪',className:'beta'},
   community_manager:{label:'Комьюнити',icon:'🌐',className:'community'},
   partner:{label:'Партнёр',icon:'🤝',className:'partner'},
-  premium:{label:'Premium',icon:'✧',className:'premium'},
 };
 function isFounderProfile(profile=state.profile) {
   if (profile === state.profile || (profile?.id && profile.id === state.session?.user?.id)) {
-    return (state.profileTitles || []).includes('developer') || (state.profileBadges || []).includes('founder');
+    return (state.profileTitles || []).includes('developer');
   }
-  return (profile?.title_codes || []).includes('developer') || (profile?.badge_codes || []).includes('founder');
+  return (profile?.title_codes || []).includes('developer');
 }
 function verifiedMarkMarkup(verified=false) {
   return verified ? '<span class="verified-mark" title="Подтверждённый профиль">✓</span>' : '';
@@ -542,6 +578,7 @@ function verifiedMarkMarkup(verified=false) {
 function badgeMarkup(codes=[],compact=false,includeOwnPremium=true) {
   const unique=[...new Set(Array.isArray(codes)?codes:[])];
   return unique.map(code=>{
+    if(['founder','developer','premium'].includes(code))return '';
     const meta=BADGE_META[code];
     if(!meta || (code==='premium' && !includeOwnPremium))return '';
     return '<span class="role-badge badge-'+esc(meta.className)+(compact?' compact':'')+'" title="'+esc(meta.label)+'"><i>'+esc(meta.icon)+'</i><span>'+(compact?'':esc(meta.label))+'</span></span>';
@@ -2546,13 +2583,18 @@ async function renderStreaks(host) {
   state.streaks=streakRows||[];
   state.streaks.sort((a,b)=>effectiveStreakDays(b)-effectiveStreakDays(a)||(Number(b.best_days)||0)-(Number(a.best_days)||0));
   const friendIds=[...new Set(state.streaks.map(row=>row.user_low===uid?row.user_high:row.user_low))];
-  const {data:publicProfiles, error:profileError}=friendIds.length
+  const {data:publicProfiles,error:profileError}=friendIds.length
     ?await supabase.rpc('flamexbot_public_profiles_by_ids',{p_profile_ids:friendIds})
     :{data:[],error:null};
   const profileMap=new Map((publicProfiles||[]).map(profile=>[profile.id,profile]));
   const activeStreakCount=state.streaks.filter(row=>effectiveStreakDays(row)>0).length;
   const bestStreak=Math.max(0,...state.streaks.map(row=>Number(row.best_days)||0));
-  host.innerHTML=`<div class="page-heading"><div class="eyebrow">DON'T BREAK THE CHAIN</div><h1>Огоньки ${featureIllustration('fire','Огонёк FLAMEXBOT','heading-illustration')}</h1><p class="muted">Огонёк продлевается, когда оба друга отправили хотя бы одно сообщение за день. Пропущенный полный день завершает серию, личный рекорд сохраняется.</p></div>
+  host.innerHTML=`<section class="streak-page-heading">
+      <div class="streak-page-art-wrap">${featureIllustration('fire','Огонёк FLAMEXBOT','streak-page-art')}</div>
+      <div class="streak-page-copy"><div class="eyebrow">DON'T BREAK THE CHAIN</div><h1>Огоньки</h1>
+        <p class="muted">Огонёк продлевается, когда оба друга отправили хотя бы одно сообщение за день. Пропущенный полный день завершает серию, личный рекорд сохраняется.</p>
+      </div>
+    </section>
     <div class="streak-overview-grid"><div><small>ВСЕ ОГОНЬКИ</small><b>${state.streaks.length}</b></div><div><small>ГОРЯТ СЕЙЧАС</small><b>${activeStreakCount}</b></div><div><small>ЛИЧНЫЙ РЕКОРД</small><b>${bestStreak} дн.</b></div></div>
     <div class="streak-list large">${error?esc(error.message):state.streaks.length?state.streaks.map(row=>{
       const id=row.user_low===uid?row.user_high:row.user_low;
@@ -2648,24 +2690,39 @@ async function renderUsernameFinder(host) {
     supabase.functions.invoke('flamexbot-username-finder',{body:{action:'watches'}}),
     supabase.functions.invoke('flamexbot-username-finder',{body:{action:'history'}})
   ]);
-  const checker=statusResult.data?.checker||{configured:false,reason:'Сервис проверки не настроен.'};
+  const checker=statusResult.data?.checker||{configured:false,reason:'Публичные источники временно недоступны.'};
   favorites=favoritesResult.data?.favorites||[];
   saved=savedResult.data?.watches||[];
   history=historyResult.data?.history||[];
   const favoriteNames=new Set(favorites.map(row=>row.username));
   const savedNames=new Set(saved.map(row=>row.username));
-  const statusLabels={free:['СВОБОДЕН','is-free'],occupied:['ЗАНЯТ','is-occupied'],fragment:['FRAGMENT','is-fragment'],unavailable:['НЕДОСТУПЕН','is-unavailable'],invalid:['НЕКОРРЕКТЕН','is-invalid'],error:['НЕ УДАЛОСЬ ПРОВЕРИТЬ','is-error'],unknown:['НЕ ПРОВЕРЕНО','is-unknown']};
-  const methodLabels={account_check:'account.checkUsername',contacts_resolve:'contacts.resolveUsername',bot_api_get_chat:'Bot API getChat','account.checkUsername':'account.checkUsername','contacts.resolveUsername':'contacts.resolveUsername','bot_api.getChat':'Bot API getChat'};
+  const statusLabels={
+    suspected_free:['ПРЕДПОЛОЖИТЕЛЬНО СВОБОДЕН','is-suspected-free'],
+    occupied:['ЗАНЯТ','is-occupied'],
+    fragment:['FRAGMENT','is-fragment'],
+    unavailable:['НЕДОСТУПЕН','is-unavailable'],
+    invalid:['НЕКОРРЕКТЕН','is-invalid'],
+    error:['НЕ УДАЛОСЬ ПРОВЕРИТЬ','is-error'],
+    unknown:['НЕ ПРОВЕРЕНО','is-unknown']
+  };
+  const methodLabels={
+    'telegram_bot_api.getChat':'Telegram Bot API · getChat',
+    'telegram_public_page':'Публичная страница t.me',
+    'fragment_public_page':'Публичная страница Fragment',
+    'public_search_index':'Публичный поисковый индекс'
+  };
+  const methodStatuses={found:'найдено',not_found:'не найдено',inconclusive:'неоднозначно',listed:'есть предложение',unavailable:'недоступно',error:'ошибка',rate_limited:'лимит запросов'};
   const renderResult=()=>{
     const root=host.querySelector('#username-single-result');if(!root)return;
-    if(!result){root.innerHTML='<div class="username-single-empty"><span>⌕</span><b>Пока нет подтверждённого результата</b><p>Один запуск показывает только один username — и только после реальной проверки. Кандидаты, которые не прошли проверку, не выдаются как свободные.</p></div>';return;}
+    if(!result){root.innerHTML='<div class="username-single-empty"><span>⌕</span><b>Пока нет результата проверки</b><p>Один запуск — один username. Непроверенные варианты и длинные списки кандидатов не показываются.</p></div>';return;}
     const [label,style]=statusLabels[result.status]||statusLabels.error;
     const favorite=favoriteNames.has(result.username),isSaved=savedNames.has(result.username);
     root.innerHTML=`<article class="username-result-card username-single-card">
       <div class="username-result-top"><div class="username-name-wrap"><code>@${esc(result.username)}</code><span class="username-status ${style}">${label}</span></div><span class="username-score">${Number(result.quality_score)||0}<small> / 100</small></span></div>
       <div class="username-meta"><span>${Number(result.length)||result.username.length} символов</span><span>${esc(result.category||'Кандидат')}</span><span>Проверен ${result.checked_at?esc(formatMskDateTime(result.checked_at)):'время неизвестно'}</span></div>
-      <div class="username-methods"><b>Методы подтверждения</b><div>${(result.methods||[]).map(method=>'<span>'+esc(methodLabels[method.method]||methodLabels[method]||method.method||method)+'</span>').join('')||'<span>Методы не указаны</span>'}</div></div>
-      <div class="username-result-actions"><button type="button" class="outline small" data-username-copy="${esc(result.username)}">Копировать</button><button type="button" class="outline small" data-username-favorite="${esc(result.username)}" data-score="${Number(result.quality_score)||0}" data-category="${esc(result.category||'Кандидат')}">${favorite?'В избранном':'В избранное'}</button><button type="button" class="outline small" data-username-save="${esc(result.username)}">${isSaved?'В списке':'Сохранить в список'}</button><a class="username-open-link" href="https://t.me/${encodeURIComponent(result.username)}" target="_blank" rel="noopener noreferrer">Открыть Telegram ↗</a>${result.status==='fragment'?'<a class="username-open-link" href="https://fragment.com/username/'+encodeURIComponent(result.username)+'" target="_blank" rel="noopener noreferrer">Fragment ↗</a>':''}</div>
+      <div class="username-methods"><b>Результаты источников</b><div>${(result.methods||[]).map(method=>'<span>'+esc(methodLabels[method.method]||method.method)+' · '+esc(methodStatuses[method.status]||method.status)+'</span>').join('')||'<span>Источники не вернули данных</span>'}</div></div>
+      ${result.note?'<p class="username-result-disclaimer">'+esc(result.note)+'</p>':''}
+      <div class="username-result-actions"><button type="button" class="outline small" data-username-copy="${esc(result.username)}">Копировать</button><button type="button" class="outline small" data-username-favorite="${esc(result.username)}" data-score="${Number(result.quality_score)||0}" data-category="${esc(result.category||'Кандидат')}">${favorite?'В избранном':'В избранное'}</button><button type="button" class="outline small" data-username-save="${esc(result.username)}">${isSaved?'В списке':'Сохранить в список'}</button><a class="username-open-link" href="https://t.me/${encodeURIComponent(result.username)}" target="_blank" rel="noopener noreferrer">Открыть Telegram ↗</a>${result.status==='fragment'&&result.fragment_url?'<a class="username-open-link" href="'+esc(result.fragment_url)+'" target="_blank" rel="noopener noreferrer">Открыть Fragment ↗</a>':''}</div>
     </article>`;
   };
   const renderHistory=()=>{
@@ -2684,12 +2741,12 @@ async function renderUsernameFinder(host) {
     if(savedRoot)savedRoot.innerHTML=saved.map(row=>'<div class="username-saved-row"><code>@'+esc(row.username)+'</code><button type="button" data-username-save-remove="'+esc(row.username)+'">Убрать</button></div>').join('')||'<small class="muted">Сохраняй варианты, к которым хочешь вернуться.</small>';
   };
   host.innerHTML=`<section class="username-finder-heading">
-      <div class="username-finder-copy"><div class="eyebrow">FLAMEXBOT · DISCOVERY</div><h1>Поиск юзернеймов</h1>
-        <p>Один запуск — один результат. Показываем только username, подтверждённый применимым методом Telegram.</p>
-        <div class="username-finder-status ${checker.configured?'is-ready':'is-blocked'}"><span></span><b>${checker.configured?'Проверка подключена':'Проверка сейчас недоступна'}</b></div>
+      <div class="username-finder-copy"><div class="eyebrow">FLAMEXBOT · PUBLIC CHECK</div><h1>Поиск юзернеймов</h1>
+        <p>Один запуск — один username. Используем Bot API и открытые страницы Telegram/Fragment; результаты не гарантируют регистрацию личного имени.</p>
+        <div class="username-finder-status is-ready"><span></span><b>Публичные проверки включены</b></div>
       </div><div class="username-finder-illustration">${featureIllustration('username-finder','Иллюстрация поиска юзернеймов','username-hero-art')}</div>
     </section>
-    ${!checker.configured?'<section class="username-mtproto-notice"><b>Нужен авторизованный проверяющий сервис</b><p>'+esc(checker.reason||'Проверка обычных пользовательских имён требует серверной MTProto-сессии владельца проекта. Она не хранится в браузере или репозитории.')+'</p><small>Bot API и contacts.resolveUsername не подтверждают, что обычное пользовательское имя можно зарегистрировать.</small></section>':''}
+    <section class="username-public-notice"><b>Важное ограничение</b><p>${esc(checker.reason||'Публичные источники не подтверждают право зарегистрировать личный username. Статус «Предположительно свободен» означает только отсутствие найденного публичного объекта.')}</p><small>Не используются пользовательские сессии, коды входа или дополнительные Telegram-ключи.</small></section>
     <section class="username-finder-controls"><div class="username-filter-grid">
       <label>Минимум символов<input id="username-min-length" type="number" min="5" max="32" value="5"></label>
       <label>Максимум символов<input id="username-max-length" type="number" min="5" max="32" value="16"></label>
@@ -2697,7 +2754,7 @@ async function renderUsernameFinder(host) {
       <label class="username-filter-check"><input id="username-allow-digits" type="checkbox"> Разрешить цифры</label>
       <label class="username-filter-check"><input id="username-allow-underscore" type="checkbox"> Разрешить подчёркивания</label>
     </div><div class="username-finder-actions"><button type="button" class="primary" id="username-search">Найти юзернейм</button><button type="button" class="outline" id="username-next">Следующий юзернейм</button></div></section>
-    <section class="username-single-panel"><div class="username-single-head"><div><div class="eyebrow">ONE RESULT PER SEARCH</div><h2>Результат поиска</h2></div><span id="username-search-status">Ожидает запуска</span></div><div id="username-single-result"><div class="username-single-empty"><span>⌕</span><b>Нажми «Найти юзернейм»</b><p>Список кандидатов не показывается. Результат появится только после подтверждения.</p></div></div></section>
+    <section class="username-single-panel"><div class="username-single-head"><div><div class="eyebrow">ONE RESULT PER SEARCH</div><h2>Результат поиска</h2></div><span id="username-search-status">Ожидает запуска</span></div><div id="username-single-result"><div class="username-single-empty"><span>⌕</span><b>Нажми «Найти юзернейм»</b><p>За один запуск показывается не больше одного проверенного варианта.</p></div></div></section>
     <section class="username-secondary-grid"><div class="username-saved-panel"><div class="section-heading"><h3>Избранное</h3><span id="username-favorites-count">0</span></div><div id="username-favorites-list"></div></div><div class="username-saved-panel"><div class="section-heading"><h3>Сохранённые</h3><span id="username-saved-count">0/10</span></div><div id="username-saved-list"></div><small class="username-monitor-note">Сохранение не запускает периодический мониторинг.</small></div></section>
     <section class="username-history-panel"><div class="section-heading"><h3>История проверок</h3><span>${history.length}</span></div><div id="username-history-list"></div></section>`;
   const refreshSaved=async()=>{
@@ -2718,16 +2775,24 @@ async function renderUsernameFinder(host) {
     const filters={min_length:minLength,max_length:maxLength,style:host.querySelector('#username-style')?.value||'all',
       allow_digits:Boolean(host.querySelector('#username-allow-digits')?.checked),allow_underscore:Boolean(host.querySelector('#username-allow-underscore')?.checked)};
     const button=host.querySelector('#username-search'),next=host.querySelector('#username-next'),status=host.querySelector('#username-search-status');
-    button.disabled=true;next.disabled=true;status.textContent='Подбираем и проверяем варианты…';result=null;renderResult();
+    button.disabled=true;next.disabled=true;status.textContent='Проверяем публичные источники…';result=null;renderResult();
     try{
       const {data,error}=await supabase.functions.invoke('flamexbot-username-finder',{body:{action:'search',filters}});
-      if(error)throw new Error(error.message||'Проверяющий сервис не ответил.');
-      if(data?.result){result=data.result;status.textContent='Найден один результат.';}
-      else{status.textContent='Не удалось найти свободный юзернейм. Попробуй ещё раз.';toast(data?.message||'Проверка не подтвердила свободное имя.');}
+      if(error)throw new Error(error.message||'Сервис проверки не ответил.');
+      if(data?.result){
+        result=data.result;
+        status.textContent=result.status==='fragment'?'Найдена публичная карточка Fragment.':'Найден один предположительный вариант.';
+      }else{
+        status.textContent='Не удалось найти предположительно свободный юзернейм. Попробуй ещё раз.';
+        toast(data?.message||'Публичных данных недостаточно для результата.');
+      }
       await refreshSaved();
     }catch(error){status.textContent='Не удалось выполнить проверку.';toast(error?.message||'Проверка не выполнена.');}
     finally{button.disabled=false;next.disabled=false;}
   }
+  const controller=new AbortController();
+  host.__fxUsernameController?.abort?.();
+  host.__fxUsernameController=controller;
   host.addEventListener('click',async event=>{
     const button=event.target.closest('button');if(!button||!host.contains(button))return;
     if(button.dataset.usernameCopy){const value='@'+button.dataset.usernameCopy;try{await navigator.clipboard.writeText(value);toast('Скопировано '+value);}catch{window.prompt('Скопируй username',value);}return;}
@@ -2749,7 +2814,7 @@ async function renderUsernameFinder(host) {
       if(error){toast(error.message||'Не удалось удалить имя.');return;}await refreshSaved();return;
     }
     if(button.id==='username-search'||button.id==='username-next')await searchNext();
-  });
+  },{signal:controller.signal});
   renderResult();renderSaved();renderHistory();
 }
 
@@ -4536,7 +4601,7 @@ async function boot(session) {
   state.blockedReason=null;
   const data=profileResult.data;
   state.profile={...(data||{username:session.user.email?.split('@')[0]||'Flame user'}),timezone_offset:preferencesResult.data?.timezone_offset??3};
-  state.profileBadges=(badgesResult.data||[]).map(x=>x.badge_code);
+  state.profileBadges=(badgesResult.data||[]).map(x=>x.badge_code).filter(code=>!['founder','developer','premium'].includes(code));
   const {data:ownPublicSummary}=await supabase.rpc('flamexbot_public_profiles_by_ids',{p_profile_ids:[session.user.id]});
   state.profileTitles=ownPublicSummary?.[0]?.title_codes||[];
   try {
