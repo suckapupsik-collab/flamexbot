@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const main=await readFile(new URL("../src/main.js",import.meta.url),"utf8");
+const css=await readFile(new URL("../src/style.css",import.meta.url),"utf8");
+
+test("feature illustration fallback is only used after a confirmed missing asset",()=>{
+  assert.match(main,/data-illustration-name/);
+  assert.match(main,/data-fallback-src/);
+  assert.match(main,/method:'HEAD'/);
+  assert.match(main,/response\.status===404\|\|response\.status===410/);
+  assert.match(main,/asset-load-failed/);
+  assert.doesNotMatch(main,/onerror="this\.onerror=null;this\.src/);
+});
+
+test("avatar load failures are visible and fall back to initials",()=>{
+  assert.match(main,/data-avatar-name/);
+  assert.match(main,/avatar-load-failed/);
+  assert.match(main,/Аватар не загрузился/);
+  assert.match(css,/\.avatar-load-failed/);
+});
+
+test("fire artwork in the streak header has an explicit mobile-safe size",()=>{
+  assert.match(main,/streak-page-art/);
+  assert.match(css,/\.streak-page-art\{[^}]*width:52px/);
+  assert.match(css,/\.streak-page-heading\{[^}]*grid-template-columns:58px/);
+  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
+});

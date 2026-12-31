@@ -2,49 +2,63 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const baseMigration = await readFile(new URL("../supabase/migrations/20261231100000_flamexbot_username_finder.sql", import.meta.url), "utf8");
-const edge = await readFile(new URL("../supabase/functions/flamexbot-username-finder/index.ts", import.meta.url), "utf8");
-const singleMigration = await readFile(new URL("../supabase/migrations/20261231104000_flamexbot_username_single_result_checker.sql", import.meta.url), "utf8");
+const baseMigration=await readFile(new URL("../supabase/migrations/20261231100000_flamexbot_username_finder.sql",import.meta.url),"utf8");
+const edge=await readFile(new URL("../supabase/functions/flamexbot-username-finder/index.ts",import.meta.url),"utf8");
+const migration=await readFile(new URL("../supabase/migrations/20261231120000_public_username_checks_secure_titles_and_avatars.sql",import.meta.url),"utf8");
 
-test("Username Finder preserves user-owned favourites, saved names and RLS", () => {
-  for (const table of ["flamexbot_username_searches", "flamexbot_username_favorites", "flamexbot_username_watches"]) {
-    assert.match(baseMigration, new RegExp("create table if not exists public\\." + table));
-    assert.match(baseMigration, new RegExp("alter table public\\." + table + " enable row level security"));
+test("Username Finder preserves user-owned search history, favourites and saved names",()=>{
+  for(const table of ["flamexbot_username_searches","flamexbot_username_favorites","flamexbot_username_watches"]){
+    assert.match(baseMigration,new RegExp("create table if not exists public\\."+table));
+    assert.match(baseMigration,new RegExp("alter table public\\."+table+" enable row level security"));
   }
-  assert.match(baseMigration, /auth\.uid\(\)/);
-  assert.match(baseMigration, /USERNAME_WATCH_LIMIT_REACHED/);
+  assert.match(baseMigration,/auth\.uid\(\)/);
+  assert.match(baseMigration,/USERNAME_WATCH_LIMIT_REACHED/);
+  assert.match(migration,/flamexbot_username_result_history/);
 });
 
-test("candidate generator ranks candidates but never returns an unverified list to the client", () => {
-  assert.match(edge, /function generateCandidates/);
-  assert.match(edge, /function qualityScore/);
-  assert.match(edge, /return reply\(\{ok:true,result/);
-  assert.doesNotMatch(edge, /candidates:\s*candidatePool|candidates:\s*candidates/);
-  assert.match(edge, /results_per_search:1/);
+test("candidate generator keeps ranking server-side and one result is returned",()=>{
+  assert.match(edge,/function generateCandidates/);
+  assert.match(edge,/function qualityScore/);
+  assert.match(edge,/results_per_search:1/);
+  assert.doesNotMatch(edge,/candidates:\s*candidatePool|candidates:\s*candidates/);
+  assert.match(edge,/\.slice\(0,3\)/);
 });
 
-test("personal username availability requires account.checkUsername confirmation", () => {
-  assert.match(edge, /method:"account.checkUsername"/);
-  assert.match(edge, /account\.checkUsername/);
-  assert.match(edge, /accountAvailable/);
-  assert.match(edge, /confirmed:true/);
-  assert.doesNotMatch(edge, /contacts\.resolveUsername[^;]{0,500}status:"free"/s);
-  assert.match(edge, /USERNAME_PURCHASE_AVAILABLE/);
-  assert.match(edge, /SOURCE_CONFLICT/);
+test("public checks never claim guaranteed availability for a personal username",()=>{
+  assert.match(edge,/telegram_bot_api\.getChat/);
+  assert.match(edge,/telegram_public_page/);
+  assert.match(edge,/fragment_public_page/);
+  assert.match(edge,/public_search_index/);
+  assert.match(edge,/botNegative&&pageNegative/);
+  assert.match(edge,/availability_guaranteed:false/);
+  assert.match(edge,/status:"suspected_free"/);
+  assert.doesNotMatch(edge,/status:"free"|confirmed:true/);
 });
 
-test("previously checked usernames are excluded from later searches", () => {
-  assert.match(edge, /flamexbot_username_result_history/);
-  assert.match(edge, /const seen=new Set/);
-  assert.match(edge, /filter\(item=>!seen\.has/);
-  assert.match(singleMigration, /unique\(user_id,username\)/);
+test("public sources classify positive evidence and never turn a failed lookup into free",()=>{
+  assert.match(edge,/status:"found"/);
+  assert.match(edge,/status:"listed"/);
+  assert.match(edge,/status:"occupied"/);
+  assert.match(edge,/INSUFFICIENT_PUBLIC_EVIDENCE/);
+  assert.match(edge,/PUBLIC_PAGE_NOT_FOUND/);
+  assert.match(edge,/CHAT_NOT_FOUND/);
+  assert.match(edge,/FRAGMENT_PUBLIC_PAGE_BLOCKED/);
+  assert.doesNotMatch(edge,/USERNAME_MTPROTO_WORKER|account\.checkUsername|contacts\.resolveUsername|channels\.checkUsername|bots\.checkUsername/);
 });
 
-test("worker secrets stay server-side and Bot API failures never prove personal availability", () => {
-  assert.match(edge, /USERNAME_MTPROTO_WORKER_URL/);
-  assert.match(edge, /USERNAME_MTPROTO_WORKER_KEY/);
-  assert.match(edge, /bot_api\.getChat/);
-  assert.match(edge, /account\.checkUsername/);
-  assert.doesNotMatch(edge, /contacts\.resolveUsername[^;]*return \{status:"free"/s);
-  assert.doesNotMatch(edge, /Deno\.env\.get\(["']TELEGRAM_API_(?:ID|HASH)["']\)/);
+test("public search and Fragment do not bypass authentication, CAPTCHA or rate limits",()=>{
+  assert.match(edge,/PUBLIC_SEARCH_CHALLENGE/);
+  assert.match(edge,/PUBLIC_SEARCH_BLOCKED/);
+  assert.match(edge,/fragment\.com\/username/);
+  assert.match(edge,/claim_flamexbot_username_check_slot/);
+  assert.match(edge,/USERNAME_CHECK_RATE_LIMIT/);
+  assert.doesNotMatch(edge,/api_hash|session_string|TELEGRAM_API_ID/i);
+});
+
+test("previously checked usernames are excluded from later searches",()=>{
+  assert.match(edge,/flamexbot_username_result_history/);
+  assert.match(edge,/const seen=new Set/);
+  assert.match(edge,/filter\(x=>!seen\.has/);
+  assert.match(migration,/unique\(user_id,username\)/);
+  assert.match(migration,/status='suspected_free' where status='free'/);
 });

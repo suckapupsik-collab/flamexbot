@@ -44,7 +44,7 @@ function detectImageMime(bytes:Uint8Array,header:string){
 function fileExtension(mime:string){return mime==="image/png"?"png":mime==="image/webp"?"webp":"jpg";}
 async function refreshTelegramAvatar(admin:any,profile:any,telegramId:string,fallbackPhotoUrl:string|null){
  const oldPath=String(profile.telegram_photo_storage_path||""),oldUnique=String(profile.telegram_photo_file_unique_id||"");
- const customAvatar=Boolean(profile.avatar_url)&&profile.avatar_url!==profile.telegram_photo_url&&!oldPath;
+ const customAvatar=Boolean(profile.avatar_url)&&profile.avatar_url!==profile.telegram_photo_url;
  try{
   const photoSet=await telegramApi("getUserProfilePhotos",{user_id:Number(telegramId),offset:0,limit:1});
   const first=Array.isArray(photoSet?.photos)?photoSet.photos[0]:null;
