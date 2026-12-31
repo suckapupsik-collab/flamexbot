@@ -1,0 +1,1 @@
+alter table public.flamexbot_username_checks add column if not exists methods jsonb not null default '[]'::jsonb, add column if not exists confirmed boolean not null default false;
