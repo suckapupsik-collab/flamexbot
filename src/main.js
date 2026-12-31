@@ -1544,7 +1544,7 @@ async function renderBotInbox(host) {
     return '<article class="support-message '+(msg.direction==='outgoing'?'outgoing':'incoming')+'">'+(caption?'<p>'+esc(caption)+'</p>':'')+attachment+'<time>'+formatMskDateTime(msg.created_at,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</time></article>';
   }).join('')||'<div class="empty-state">Сообщений пока нет.</div>';
   const loadList=async()=>{
-    const {data,error}=await supabase.functions.invoke('flamexbot-support-inbox',{body:{action:'inbox_list'}});
+    const {data,error}=await supabase.functions.invoke('flamexbot-admin-inbox',{body:{action:'inbox_list'}});
     if(error||data?.error){list.innerHTML='<div class="empty-state">Не удалось загрузить личные сообщения: '+esc(data?.error||error?.message||'ошибка')+'</div>';return;}
     const chats=data?.chats||[];
     list.innerHTML=chats.length?chats.map(chat=>{
@@ -1555,7 +1555,7 @@ async function renderBotInbox(host) {
   };
   const openChat=async id=>{
     activeId=id;
-    const {data,error}=await supabase.functions.invoke('flamexbot-support-inbox',{body:{action:'inbox_messages',chat_id:id}});
+    const {data,error}=await supabase.functions.invoke('flamexbot-admin-inbox',{body:{action:'inbox_messages',chat_id:id}});
     if(error||data?.error){thread.innerHTML='<div class="empty-state">Не удалось открыть чат: '+esc(data?.error||error?.message||'ошибка')+'</div>';return;}
     const chat=data.chat||{},name=[chat.first_name,chat.last_name].filter(Boolean).join(' ')||chat.username||chat.telegram_user_id||'Пользователь';
     thread.innerHTML='<div class="support-thread-head"><button class="support-back outline small" id="bot-inbox-back" type="button">← Диалоги</button>'+(chat.photo_url?'<img class="bot-inbox-thread-avatar" src="'+esc(chat.photo_url)+'" alt="">':'')+'<div><b>'+esc(name)+'</b><small>'+(chat.username?'@'+esc(chat.username)+' · ':'')+'ID '+esc(chat.telegram_user_id||'')+'</small></div></div><div class="support-message-list">'+renderMessages(data.messages||[])+'</div><form class="support-reply-form" id="bot-inbox-reply"><textarea name="content" rows="2" maxlength="4096" placeholder="Ответить пользователю от имени FLAMEXBOT…"></textarea><button class="primary" type="submit">Отправить ↗</button></form>';
@@ -1565,7 +1565,7 @@ async function renderBotInbox(host) {
     thread.querySelector('#bot-inbox-reply')?.addEventListener('submit',async event=>{
       event.preventDefault();const form=event.currentTarget,input=form.elements.content,content=String(input.value||'').trim(),button=form.querySelector('button[type=submit]');
       if(!content)return;button.disabled=true;button.textContent='Отправляем…';
-      const result=await supabase.functions.invoke('flamexbot-support-inbox',{body:{action:'inbox_send',chat_id:id,content}});
+      const result=await supabase.functions.invoke('flamexbot-admin-inbox',{body:{action:'inbox_send',chat_id:id,content}});
       button.disabled=false;button.textContent='Отправить ↗';
       if(result.error||result.data?.error){toast(result.data?.error||result.error?.message||'Не удалось отправить');return;}
       input.value='';await openChat(id);await loadList();
@@ -1575,7 +1575,7 @@ async function renderBotInbox(host) {
   host.querySelector('#bot-inbox-refresh')?.addEventListener('click',loadList);
   await loadList();
   if(pendingUserId){
-    const started=await supabase.functions.invoke('flamexbot-support-inbox',{body:{action:'inbox_start',target_user_id:pendingUserId}});
+    const started=await supabase.functions.invoke('flamexbot-admin-inbox',{body:{action:'inbox_start',target_user_id:pendingUserId}});
     if(started.error||started.data?.error){toast(started.data?.error||started.error?.message||'Не удалось открыть диалог');}
     else {await loadList();if(started.data?.chat?.id)await openChat(started.data.chat.id);}
   }
@@ -1586,7 +1586,7 @@ async function renderBotInbox(host) {
     try{
       await loadList();
       if(activeId){
-        const {data}=await supabase.functions.invoke('flamexbot-support-inbox',{body:{action:'inbox_messages',chat_id:activeId}});
+        const {data}=await supabase.functions.invoke('flamexbot-admin-inbox',{body:{action:'inbox_messages',chat_id:activeId}});
         const currentChat=data?.chat||{};
         const threadHead=thread.querySelector('.support-thread-head');
         let threadAvatar=threadHead?.querySelector('.bot-inbox-thread-avatar');
