@@ -16,12 +16,11 @@ test("Guest Mode request handling and response APIs are removed from the bot", (
   assert.doesNotMatch(bot, /supports_guest_queries\s*:\s*true/);
 });
 
-test("Inline Mode and regular Telegram update handling remain enabled", () => {
-  assert.match(bot, /supports_inline_queries\s*:\s*true/);
-  assert.match(bot, /if \(update\.inline_query\)/);
-  assert.match(bot, /answerFlamexInlineQuery\(update\.inline_query\)/);
-  assert.match(bot, /update\.business_message/);
-  assert.match(bot, /update\.message/);
+test("Inline Mode is disabled while regular Telegram update handling remains enabled", () => {
+  assert.match(bot, /supports_inline_queries\\s*:\\s*false/);
+  assert.doesNotMatch(bot, /update\\.inline_query/);
+  assert.match(bot, /update\\.business_message/);
+  assert.match(bot, /update\\.message/);
 });
 
 test("Webhook setup disables Guest Mode and removes legacy guest_message subscriptions", () => {
