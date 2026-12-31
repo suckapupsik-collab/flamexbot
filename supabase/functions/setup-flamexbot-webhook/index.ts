@@ -56,14 +56,13 @@ Deno.serve(async (req: Request) => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        supports_inline_queries: true,
-        inline_query_placeholder: "Стикеры, цитаты и быстрые действия",
+        supports_inline_queries: false,
         supports_guest_queries: false,
       }),
     });
     const inlineSettingsResult = await inlineSettingsResponse.json();
     if (!inlineSettingsResponse.ok || !inlineSettingsResult.ok) {
-      throw new Error(inlineSettingsResult.description ?? "Could not enable Telegram Inline Mode");
+      throw new Error(inlineSettingsResult.description ?? "Could not disable Telegram Inline Mode");
     }
 
     const [currentBotInfoResponse, currentWebhookResponse] = await Promise.all([
@@ -79,12 +78,12 @@ Deno.serve(async (req: Request) => {
       throw new Error(currentWebhookInfo?.description ?? "Could not inspect current webhook subscriptions; refusing to replace them blindly");
     }
     const requiredUpdates = [
-      "message", "inline_query", "callback_query",
+      "message", "callback_query",
       "pre_checkout_query", "business_connection", "business_message",
       "edited_business_message", "deleted_business_messages",
     ];
     const previousUpdates = Array.isArray(currentWebhookInfo?.result?.allowed_updates)
-      ? currentWebhookInfo.result.allowed_updates.filter((value: unknown) => typeof value === "string" && value !== "guest_message")
+      ? currentWebhookInfo.result.allowed_updates.filter((value: unknown) => typeof value === "string" && value !== "guest_message" && value !== "inline_query")
       : [];
     const allowedUpdates = [...new Set([...previousUpdates, ...requiredUpdates])];
 
