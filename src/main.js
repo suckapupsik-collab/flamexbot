@@ -769,8 +769,6 @@ async function loadPage() {
     else if(state.page==='usernames') await renderUsernameFinder(host);
     else if(state.page==='directory') await renderPublicUsers(host);
     else if(state.page==='year_recap') await renderYearRecap(host);
-    else if(state.page==='directory') await renderPublicUsers(host);
-    else if(state.page==='year_recap') await renderYearRecap(host);
     else if(state.page==='wallet') await renderWallet(host);
     else if(state.page==='season_hub') await renderSeasonHub(host);
     else if(state.page==='season') await renderSeasonPass(host);
@@ -2307,174 +2305,238 @@ function effectiveStreakDays(streak) {
 
 async function renderFriends(host) {
   const uid=state.session.user.id;
-  const [friendRows,incoming,outgoing,streakResult]=await Promise.all([
+  const [friendRows,incomingResult,outgoingResult,streakResult,searchResult]=await Promise.all([
     supabase.from('friendships').select('user_low,user_high').or(`user_low.eq.${uid},user_high.eq.${uid}`),
     supabase.from('friend_requests').select('id,sender_id,created_at').eq('receiver_id',uid).eq('status','pending').order('created_at',{ascending:false}),
     supabase.from('friend_requests').select('id,receiver_id,created_at').eq('sender_id',uid).eq('status','pending').order('created_at',{ascending:false}),
-    supabase.from('streaks').select('*').or(`user_low.eq.${uid},user_high.eq.${uid}`)
-  ]);
-  const friendIds=(friendRows.data||[]).map(x=>x.user_low===uid?x.user_high:x.user_low);
-  const incomingIds=(incoming.data||[]).map(x=>x.sender_id);
-  const outgoingIds=(outgoing.data||[]).map(x=>x.receiver_id);
-  const ids=[...new Set([...friendIds,...incomingIds,...outgoingIds])];
-  const [profileResult,badgeResult,searchResult]=await Promise.all([
-    ids.length?supabase.from('profiles').select('id,username,display_name,avatar_url,telegram_photo_url,telegram_username,telegram_id,created_at,show_subscription,show_role,show_badges,show_activity').in('id',ids):Promise.resolve({data:[],error:null}),
-    ids.length?supabase.from('profile_badges').select('user_id,badge_code').in('user_id',ids):Promise.resolve({data:[],error:null}),
+    supabase.from('streaks').select('*').or(`user_low.eq.${uid},user_high.eq.${uid}`),
     state.friendSearchQuery.length>=2
       ?supabase.rpc('search_flamexbot_profiles',{p_query:state.friendSearchQuery,p_limit:15})
       :Promise.resolve({data:[],error:null})
   ]);
-  const profileMap=new Map((profileResult.data||[]).map(p=>[p.id,p]));
-  const searchIds=(searchResult.data||[]).map(p=>p.id);
-  const searchPrivacy=searchIds.length?await supabase.from('profiles').select('id,show_subscription,show_role,show_badges,show_activity').in('id',searchIds):{data:[]};
-  const searchPrivacyMap=new Map((searchPrivacy.data||[]).map(p=>[p.id,p]));
-  const publicSearchResults=(searchResult.data||[]).map(p=>({...p,...(searchPrivacyMap.get(p.id)||{})}));
-  const badgeMap=new Map();
-  (badgeResult.data||[]).forEach(b=>{if(!badgeMap.has(b.user_id))badgeMap.set(b.user_id,[]);badgeMap.get(b.user_id).push(b.badge_code);});
-  const friendSet=new Set(friendIds);
-  const incomingByUser=new Map((incoming.data||[]).map(r=>[r.sender_id,r]));
-  const outgoingByUser=new Map((outgoing.data||[]).map(r=>[r.receiver_id,r]));
-  const streakByFriend=new Map((streakResult.data||[]).map(s=>[s.user_low===uid?s.user_high:s.user_low,s]));
-  const displayName=id=>{const p=profileMap.get(id);return p?.display_name||p?.username||'Пользователь';};
+  const friends=friendRows.data||[],incoming=incomingResult.data||[],outgoing=outgoingResult.data||[];
+  const friendIds=friends.map(row=>row.user_low===uid?row.user_high:row.user_low);
+  const ids=[...new Set([...friendIds,...incoming.map(row=>row.sender_id),...outgoing.map(row=>row.receiver_id),...(searchResult.data||[]).map(row=>row.id)])];
+  const {data:profiles,error:profileError}=ids.length
+    ?await supabase.rpc('flamexbot_public_profiles_by_ids',{p_profile_ids:ids})
+    :{data:[],error:null};
+  const profileMap=new Map((profiles||[]).map(row=>[row.id,row]));
+  const friendSet=new Set(friendIds),incomingMap=new Map(incoming.map(row=>[row.sender_id,row])),outgoingMap=new Map(outgoing.map(row=>[row.receiver_id,row]));
+  const streakMap=new Map((streakResult.data||[]).map(row=>[row.user_low===uid?row.user_high:row.user_low,row]));
   let favoriteIds=[];
   try{favoriteIds=JSON.parse(localStorage.getItem('flamexbot-favorite-friends')||'[]');if(!Array.isArray(favoriteIds))favoriteIds=[];}catch{favoriteIds=[];}
   const favoriteSet=new Set(favoriteIds);
-  const sortedFriendIds=[...friendIds].sort((a,b)=>{
-    const favoriteDiff=Number(favoriteSet.has(b))-Number(favoriteSet.has(a));
-    if(favoriteDiff)return favoriteDiff;
-    const sa=streakByFriend.get(a),sb=streakByFriend.get(b);
-    const activeDiff=effectiveStreakDays(sb)-effectiveStreakDays(sa);
-    if(activeDiff)return activeDiff;
-    const bestDiff=(Number(sb?.best_days)||0)-(Number(sa?.best_days)||0);
-    if(bestDiff)return bestDiff;
-    return displayName(a).localeCompare(displayName(b),'ru');
-  });
-  const activeFriendCount=friendIds.filter(id=>effectiveStreakDays(streakByFriend.get(id))>0).length;
-
-  const profileCard=(p,subline,actions='',badges=[])=>{
-    const shownBadges=p.show_badges===false?[]:p.show_role===false?(badges||[]).filter(code=>code==='verified'||(code==='premium'&&p.show_subscription!==false)):(badges||[]).filter(code=>p.show_subscription!==false||code!=='premium');
-    const verified=(badges||[]).includes('verified')||isFounderProfile(p);
-    return `<article class="friend-card"><div class="friend-card-main"><div class="friend-avatar">${avatar(p.avatar_url||p.telegram_photo_url,p.display_name||p.username,'avatar-lg')}</div><div class="friend-card-identity"><b>${esc(p.display_name||p.username||'Пользователь')} ${verifiedMarkMarkup(verified&&p.show_badges!==false)} ${badgeMarkup(shownBadges,false,false)}</b><small>${esc(subline)}</small></div></div><div class="friend-card-actions">${actions}</div></article>`;
+  const nameOf=id=>profileMap.get(id)?.display_name||profileMap.get(id)?.username||'Пользователь';
+  friendIds.sort((a,b)=>(Number(favoriteSet.has(b))-Number(favoriteSet.has(a)))||effectiveStreakDays(streakMap.get(b))-effectiveStreakDays(streakMap.get(a))||nameOf(a).localeCompare(nameOf(b),'ru'));
+  const renderCard=(profile,subtitle,actions='')=>{
+    if(!profile)return '';
+    const badges=profile.show_badges===false?[]:(profile.badge_codes||[]);
+    return `<article class="friend-card" data-profile-row="${esc(profile.id)}"><div class="friend-card-main">
+      ${avatar(profile.avatar_url,profile.display_name||profile.username,'avatar-lg')}
+      <div class="friend-card-identity"><b>${esc(profile.display_name||profile.username||'Пользователь')} ${verifiedMarkMarkup(badges.includes('verified'))} ${badgeMarkup(badges,false,false)} ${titleMarkup(profile.title_codes||[])}</b>
+      <small>${esc(subtitle)}</small></div></div><div class="friend-card-actions">${actions}</div></article>`;
   };
-  const friendCards=sortedFriendIds.map(id=>{
+  const friendsHtml=friendIds.map(id=>{
     const p=profileMap.get(id);if(!p)return '';
-    const streak=streakByFriend.get(id),days=effectiveStreakDays(streak);
-    const handle=String(p.telegram_username||'').replace(/^@/,'').replace(/[^A-Za-z0-9_]/g,'');
-    const link=handle?`<a class="friend-link" href="https://t.me/${handle}" target="_blank" rel="noopener noreferrer">Открыть Telegram ↗</a>`:'';
-    const status=days>0?`🔥 Огонёк горит · ${days} дн.`:streak?.best_days?`Огонёк погас · рекорд ${streak.best_days} дн.`:'Огонёк ещё не зажжён';
-    const favorite=favoriteSet.has(id);
-    const actions=`${link}<button class="outline small" type="button" data-friend-profile="${id}">Профиль</button><button class="outline small friend-favorite-button ${favorite?'is-favorite':''}" type="button" data-friend-favorite="${id}" aria-label="${favorite?'Убрать из избранного':'Закрепить друга'}">${favorite?'★ Закреплён':'☆ Закрепить'}</button>`;
-    return profileCard(p,`@${p.telegram_username||p.username} · ${status}`,actions,badgeMap.get(id)||[]);
+    const streak=streakMap.get(id),days=effectiveStreakDays(streak);
+    const status=days>0?'Огонёк горит · '+days+' дн.':streak?.best_days?'Огонёк погас · рекорд '+streak.best_days+' дн.':'Огонёк ещё не зажжён';
+    const isFavorite=favoriteSet.has(id),handle=String(p.telegram_username||'').replace(/^@/,'').replace(/[^A-Za-z0-9_]/g,'');
+    const link=handle?'<a class="friend-link" href="https://t.me/'+handle+'" target="_blank" rel="noopener noreferrer">Telegram ↗</a>':'';
+    return renderCard(p,status,link+
+      '<button class="outline small" type="button" data-friend-profile="'+esc(id)+'">Профиль</button>'+
+      '<button class="outline small '+(isFavorite?'is-favorite':'')+'" type="button" data-friend-favorite="'+esc(id)+'">'+(isFavorite?'★ Закреплён':'☆ Закрепить')+'</button>'+
+      '<button class="outline small danger" type="button" data-friend-remove="'+esc(id)+'">Удалить</button>');
   }).join('');
-  const incomingCards=(incoming.data||[]).map(r=>{
-    const p=profileMap.get(r.sender_id);if(!p)return '';
-    return profileCard(p,`Заявка · ${formatMskDate(r.created_at)}`,
-      `<button class="primary small" data-friend-response="accepted" data-request-id="${r.id}">Принять</button><button class="outline small" data-friend-response="rejected" data-request-id="${r.id}">Отклонить</button>`,
-      badgeMap.get(r.sender_id)||[]);
+  const incomingHtml=incoming.map(row=>{
+    const p=profileMap.get(row.sender_id);if(!p)return '';
+    return renderCard(p,'Заявка · '+formatMskDate(row.created_at),
+      '<button class="primary small" data-friend-response="accepted" data-request-id="'+row.id+'">Принять</button><button class="outline small" data-friend-response="rejected" data-request-id="'+row.id+'">Отклонить</button>');
   }).join('');
-  const outgoingCards=(outgoing.data||[]).map(r=>{
-    const p=profileMap.get(r.receiver_id);if(!p)return '';
-    return profileCard(p,`Ожидает ответа · ${formatMskDate(r.created_at)}`,
-      `<button class="outline small" data-friend-cancel="${r.id}">Отменить заявку</button>`,
-      badgeMap.get(r.receiver_id)||[]);
+  const outgoingHtml=outgoing.map(row=>{
+    const p=profileMap.get(row.receiver_id);if(!p)return '';
+    return renderCard(p,'Ожидает принятия · '+formatMskDate(row.created_at),'<button class="outline small" data-friend-cancel="'+row.id+'">Отменить заявку</button>');
   }).join('');
-  const searchCards=publicSearchResults.map(p=>{
-    const isFriend=friendSet.has(p.id),inRequest=incomingByUser.get(p.id),outRequest=outgoingByUser.get(p.id);
-    let action=isFriend?'<span class="friend-state-pill">✓ Вы друзья</span>'
-      :inRequest?'<span class="friend-state-pill">Заявка уже у тебя</span>'
-      :outRequest?`<button class="outline small" data-friend-cancel="${outRequest.id}">Отменить заявку</button>`
-      :`<button class="primary small" data-friend-send="${p.id}">＋ Добавить</button>`;
-    return profileCard(p,`@${p.telegram_username||p.username} · Telegram подключён`,action,p.badge_codes||[]);
+  const searchHtml=(searchResult.data||[]).map(row=>{
+    const p=profileMap.get(row.id);if(!p)return '';
+    const alreadyFriend=friendSet.has(p.id),requestIn=incomingMap.get(p.id),requestOut=outgoingMap.get(p.id);
+    const action=alreadyFriend?'<span class="friend-state-pill">✓ Вы друзья</span>'
+      :requestIn?'<span class="friend-state-pill">Входящая заявка</span>'
+      :requestOut?'<button class="outline small" data-friend-cancel="'+requestOut.id+'">Отменить заявку</button>'
+      :'<button class="primary small" data-friend-send="'+esc(p.id)+'">＋ Добавить</button>';
+    return renderCard(p,'@'+(p.telegram_username||p.username||''),action);
   }).join('');
-  host.innerHTML=`<div class="page-heading"><div class="eyebrow">ТВОЙ КРУГ ОБЩЕНИЯ</div><h1>Друзья <span>👥</span></h1><p class="muted">Находи людей, отправляй заявки и поддерживай совместные огоньки. Для ежедневной серии оба участника должны обмениваться сообщениями в Telegram.</p></div>
+  const activeCount=friendIds.filter(id=>effectiveStreakDays(streakMap.get(id))>0).length;
+  host.innerHTML=`<div class="page-heading"><div class="eyebrow">ТВОЙ КРУГ ОБЩЕНИЯ</div><h1>Друзья <span>👥</span></h1><p class="muted">Дружба создаётся только после принятия заявки. Титул «Друг разработчика» выдаётся автоматически за подтверждённую связь с разработчиком.</p></div>
     <section class="friends-search-panel"><div class="section-heading"><div><div class="eyebrow">ПОИСК УЧАСТНИКОВ</div><h3>Найти друга</h3></div><span class="friend-counter">${friendIds.length} друзей</span></div>
       <form id="friend-search-form" class="friend-search-form"><input name="query" value="${esc(state.friendSearchQuery)}" maxlength="48" placeholder="Имя, никнейм или @username" autocomplete="off"/><button class="primary" type="submit">Найти</button></form>
-      <small class="friend-search-hint">Минимум 2 символа. В поиске отображаются участники с привязанным Telegram.</small>
-      <div class="friend-list friend-search-results">${state.friendSearchQuery.length<2?'<div class="empty-state">Введи имя или никнейм, чтобы найти участника.</div>':searchResult.error?'<div class="business-warning">Не удалось выполнить поиск: '+esc(searchResult.error.message)+'</div>':searchCards||'<div class="empty-state">Ничего не найдено. Проверь написание и попробуй ещё раз.</div>'}</div>
+      <small class="friend-search-hint">Показываются только открытые профили FLAMEXBOT.</small>
+      <div class="friend-list friend-search-results">${state.friendSearchQuery.length<2?'<div class="empty-state">Введи минимум 2 символа.</div>':searchResult.error?'<div class="business-warning">Не удалось выполнить поиск.</div>':searchHtml||'<div class="empty-state">Ничего не найдено.</div>'}</div>
     </section>
     <div class="friends-columns">
-      <section class="friends-section"><div class="section-heading"><div><div class="eyebrow">ТВОЁ СООБЩЕСТВО</div><h3>Мои друзья</h3></div><span class="friend-counter">${friendIds.length} · ${activeFriendCount} с огоньком</span></div><label class="friend-list-filter"><span>⌕</span><input id="friend-list-filter" type="search" maxlength="48" placeholder="Поиск среди друзей…" autocomplete="off"/></label><div class="friend-list" id="my-friend-list">${friendCards||'<div class="empty-state">Пока нет друзей. Найди знакомых через поиск выше.</div>'}</div></section>
-      <section class="friends-section"><div class="section-heading"><div><div class="eyebrow">ВХОДЯЩИЕ</div><h3>Заявки в друзья</h3></div><span class="friend-counter">${(incoming.data||[]).length}</span></div><div class="friend-list">${incomingCards||'<div class="empty-state">Новых заявок нет.</div>'}</div>
-        <div class="outgoing-heading"><b>Отправленные</b><span>${(outgoing.data||[]).length}</span></div><div class="friend-list">${outgoingCards||'<div class="empty-state compact-empty">Ты пока никого не приглашал.</div>'}</div>
+      <section class="friends-section"><div class="section-heading"><div><div class="eyebrow">ТВОЁ СООБЩЕСТВО</div><h3>Мои друзья</h3></div><span class="friend-counter">${friendIds.length} · ${activeCount} с огоньком</span></div>
+        <label class="friend-list-filter"><span>⌕</span><input id="friend-list-filter" type="search" maxlength="48" placeholder="Поиск среди друзей…" autocomplete="off"/></label>
+        <div class="friend-list" id="my-friend-list">${friendsHtml||'<div class="empty-state">Пока нет друзей. Найди знакомых через поиск выше.</div>'}</div></section>
+      <section class="friends-section"><div class="section-heading"><div><div class="eyebrow">ВХОДЯЩИЕ</div><h3>Заявки в друзья</h3></div><span class="friend-counter">${incoming.length}</span></div>
+        <div class="friend-list">${incomingHtml||'<div class="empty-state">Новых заявок нет.</div>'}</div>
+        <div class="outgoing-heading"><b>Отправленные</b><span>${outgoing.length}</span></div><div class="friend-list">${outgoingHtml||'<div class="empty-state compact-empty">Ты пока никого не приглашал.</div>'}</div>
       </section>
     </div>
-    ${friendRows.error||incoming.error||outgoing.error||streakResult.error||profileResult.error||badgeResult.error||searchPrivacy.error?'<p class="business-warning">Не удалось загрузить часть данных друзей. Попробуй обновить раздел.</p>':''}
+    ${friendRows.error||incomingResult.error||outgoingResult.error||streakResult.error||profileError||searchResult.error?'<p class="business-warning">Часть данных друзей не загрузилась. Обнови раздел.</p>':''}
     <section class="friend-profile-panel" id="friend-profile-panel" hidden></section>`;
-  host.querySelectorAll('[data-friend-profile]').forEach(btn=>btn.addEventListener('click',()=>openFriendProfile(btn.dataset.friendProfile)));
-  host.querySelectorAll('[data-friend-favorite]').forEach(btn=>btn.addEventListener('click',async()=>{
-    const id=btn.dataset.friendFavorite;
-    const next=favoriteSet.has(id)?favoriteIds.filter(x=>x!==id):[...favoriteIds,id];
-    try{localStorage.setItem('flamexbot-favorite-friends',JSON.stringify(next));}catch{toast('Не удалось сохранить избранное на этом устройстве.');return;}
-    toast(favoriteSet.has(id)?'Друг убран из избранного':'Друг закреплён в избранном');
-    await renderFriends(host);
-  }));
-  async function openFriendProfile(friendId){
-    const friend=profileMap.get(friendId);
-    if(!friend||!friendSet.has(friendId))return;
-    const panel=host.querySelector('#friend-profile-panel');
-    if(!panel)return;
-    const streak=streakByFriend.get(friendId);
+  async function removeFriend(id){
+    if(!confirm('Удалить пользователя из друзей? Совместный огонёк тоже будет удалён.'))return;
+    const {error}=await supabase.rpc('remove_flamexbot_friend',{p_friend_id:id});
+    if(error){toast(error.message||'Не удалось удалить друга.');return;}
+    toast('Пользователь удалён из друзей.');await renderFriends(host);
+  }
+  async function openFriendProfile(id){
+    const p=profileMap.get(id);if(!p||!friendSet.has(id))return;
+    const panel=host.querySelector('#friend-profile-panel');if(!panel)return;
+    const streak=streakMap.get(id);
     const {data:activity,error:activityError}=streak?.id
       ?await supabase.from('streak_daily_activity').select('activity_date,message_count').eq('streak_id',streak.id).eq('user_id',uid).order('activity_date',{ascending:false}).limit(14)
       :{data:[],error:null};
     const myMessages=(activity||[]).reduce((sum,row)=>sum+(Number(row.message_count)||0),0);
-    const days=effectiveStreakDays(streak);
-    const handle=String(friend.telegram_username||'').replace(/^@/,'').replace(/[^A-Za-z0-9_]/g,'');
-    const isFavorite=favoriteSet.has(friendId);
+    const badges=p.show_badges===false?[]:(p.badge_codes||[]);
+    const handle=String(p.telegram_username||'').replace(/^@/,'').replace(/[^A-Za-z0-9_]/g,'');
     panel.hidden=false;
-    const friendBadges=badgeMap.get(friendId)||[];
-    const publicBadges=friend.show_badges===false?[]:friend.show_role===false?friendBadges.filter(code=>code==='verified'||(code==='premium'&&friend.show_subscription!==false)):friendBadges.filter(code=>friend.show_subscription!==false||code!=='premium');
-    const showActivity=friend.show_activity!==false;
-    panel.innerHTML=`<div class="friend-profile-top"><div class="friend-profile-identity">${avatar(friend.avatar_url||friend.telegram_photo_url,friend.display_name||friend.username,'avatar-xl')}<div><div class="eyebrow">ПРОФИЛЬ ДРУГА</div><h3>${esc(friend.display_name||friend.username||'Пользователь')} ${verifiedMarkMarkup((friendBadges.includes('verified')||isFounderProfile(friend))&&friend.show_badges!==false)}</h3><p>${friend.telegram_username?'@'+esc(friend.telegram_username):'Telegram не указан'} ${badgeMarkup(publicBadges,false,false)}</p></div></div><button class="outline small" type="button" id="close-friend-profile">Закрыть ×</button></div>
-      ${showActivity?`<div class="friend-profile-stats"><div><small>ОГОНЁК СЕЙЧАС</small><b>${days} дн.</b></div><div><small>ЛИЧНЫЙ РЕКОРД СЕРИИ</small><b>${Number(streak?.best_days)||0} дн.</b></div><div><small>ТВОИ СООБЩЕНИЯ В СЕРИИ</small><b>${myMessages}</b></div></div>`:''}
-      <div class="friend-profile-meta"><span>В FLAMEXBOT с <b>${friend.created_at?formatMskDate(friend.created_at):'дата неизвестна'}</b></span>${handle?`<a class="friend-link" href="https://t.me/${handle}" target="_blank" rel="noopener noreferrer">Открыть Telegram ↗</a>`:''}<button class="outline small ${isFavorite?'is-favorite':''}" type="button" id="friend-profile-favorite">${isFavorite?'★ В избранном':'☆ Закрепить друга'}</button></div>
-      ${showActivity?`<div class="friend-profile-history"><div class="eyebrow">ИСТОРИЯ ОГОНЬКА</div><p>${activityError?'Не удалось загрузить историю активности.':activity?.length?'Твои дни активности в этой совместной серии:':'История активности пока не появилась.'}</p><div class="friend-activity-days">${(activity||[]).map(row=>`<div><b>${formatMskDate(row.activity_date,{day:'numeric',month:'short'})}</b><small>${Number(row.message_count)||0} сообщ.</small></div>`).join('')}</div><small class="friend-profile-privacy">Показывается только твоя активность в общей серии. Личные достижения и статистика друга не раскрываются.</small></div>`:''}`;
+    panel.innerHTML=`<div class="friend-profile-top"><div class="friend-profile-identity">${avatar(p.avatar_url,p.display_name||p.username,'avatar-xl')}<div><div class="eyebrow">ПРОФИЛЬ ДРУГА</div><h3>${esc(p.display_name||p.username||'Пользователь')} ${verifiedMarkMarkup(badges.includes('verified'))}</h3><p>${p.telegram_username?'@'+esc(p.telegram_username):'Telegram не указан'} ${badgeMarkup(badges,false,false)} ${titleMarkup(p.title_codes||[])}</p></div></div><button class="outline small" type="button" id="friend-profile-close">Закрыть ×</button></div>
+      ${p.show_activity!==false?`<div class="friend-profile-stats"><div><small>ОГОНЁК СЕЙЧАС</small><b>${effectiveStreakDays(streak)} дн.</b></div><div><small>ЛИЧНЫЙ РЕКОРД СЕРИИ</small><b>${Number(streak?.best_days)||0} дн.</b></div><div><small>ТВОИ СООБЩЕНИЯ В СЕРИИ</small><b>${myMessages}</b></div></div>`:''}
+      <div class="friend-profile-meta"><span>В FLAMEXBOT с <b>${p.created_at?formatMskDate(p.created_at):'дата неизвестна'}</b></span>${handle?'<a class="friend-link" href="https://t.me/'+handle+'" target="_blank" rel="noopener noreferrer">Открыть Telegram ↗</a>':''}<button class="outline small danger" type="button" id="friend-profile-remove">Удалить из друзей</button></div>
+      ${p.show_activity!==false?`<div class="friend-profile-history"><div class="eyebrow">ИСТОРИЯ ОГОНЬКА</div><p>${activityError?'Не удалось загрузить историю активности.':activity?.length?'Твои дни активности в этой совместной серии:':'История активности пока не появилась.'}</p><div class="friend-activity-days">${(activity||[]).map(row=>`<div><b>${formatMskDate(row.activity_date,{day:'numeric',month:'short'})}</b><small>${Number(row.message_count)||0} сообщ.</small></div>`).join('')}</div><small class="friend-profile-privacy">Показывается только твоя активность в общей серии. Личные достижения и статистика друга не раскрываются.</small></div>`:''}`;
     panel.scrollIntoView({behavior:'smooth',block:'nearest'});
-    panel.querySelector('#close-friend-profile')?.addEventListener('click',()=>{panel.hidden=true;panel.innerHTML='';});
-    panel.querySelector('#friend-profile-favorite')?.addEventListener('click',async()=>{
-      const next=favoriteSet.has(friendId)?favoriteIds.filter(x=>x!==friendId):[...favoriteIds,friendId];
-      try{localStorage.setItem('flamexbot-favorite-friends',JSON.stringify(next));}catch{toast('Не удалось сохранить избранное на этом устройстве.');return;}
-      await renderFriends(host);
-      const refreshed=host.querySelector(`[data-friend-profile="${friendId}"]`);
-      refreshed?.click();
-    });
+    panel.querySelector('#friend-profile-close')?.addEventListener('click',()=>{panel.hidden=true;panel.innerHTML='';});
+    panel.querySelector('#friend-profile-remove')?.addEventListener('click',()=>removeFriend(id));
   }
+  host.querySelectorAll('[data-friend-profile]').forEach(button=>button.addEventListener('click',()=>openFriendProfile(button.dataset.friendProfile)));
+  host.querySelectorAll('[data-friend-favorite]').forEach(button=>button.addEventListener('click',async()=>{
+    const id=button.dataset.friendFavorite;
+    const next=favoriteSet.has(id)?favoriteIds.filter(value=>value!==id):[...favoriteIds,id];
+    try{localStorage.setItem('flamexbot-favorite-friends',JSON.stringify(next));}catch{toast('Не удалось сохранить избранное на этом устройстве.');return;}
+    await renderFriends(host);
+  }));
+  host.querySelectorAll('[data-friend-remove]').forEach(button=>button.addEventListener('click',()=>removeFriend(button.dataset.friendRemove)));
   host.querySelector('#friend-list-filter')?.addEventListener('input',event=>{
     const query=String(event.currentTarget.value||'').trim().toLocaleLowerCase('ru');
-    host.querySelectorAll('#my-friend-list .friend-card').forEach(card=>{
-      const text=card.querySelector('.friend-card-identity')?.textContent?.toLocaleLowerCase('ru')||'';
-      card.hidden=Boolean(query)&&!text.includes(query);
-    });
+    host.querySelectorAll('#my-friend-list .friend-card').forEach(card=>{const text=card.querySelector('.friend-card-identity')?.textContent?.toLocaleLowerCase('ru')||'';card.hidden=Boolean(query)&&!text.includes(query);});
   });
   host.querySelector('#friend-search-form')?.addEventListener('submit',event=>{
-    event.preventDefault();
-    const fd=new FormData(event.currentTarget);
-    state.friendSearchQuery=String(fd.get('query')||'').trim();
-    renderFriends(host);
+    event.preventDefault();state.friendSearchQuery=String(new FormData(event.currentTarget).get('query')||'').trim();renderFriends(host);
   });
-  host.querySelectorAll('[data-friend-send]').forEach(btn=>btn.addEventListener('click',async()=>{
-    btn.disabled=true;
-    const {error}=await supabase.rpc('send_flamexbot_friend_request',{p_receiver_id:btn.dataset.friendSend});
-    if(error){toast(error.message.includes('already exists')?'Заявка уже существует':error.message.includes('уже друзья')?'Вы уже друзья':error.message.includes('привяжи Telegram')?'Сначала привяжи Telegram в профиле':error.message);}
-    else toast('Заявка отправлена');
+  host.querySelectorAll('[data-friend-send]').forEach(button=>button.addEventListener('click',async()=>{
+    button.disabled=true;const {error}=await supabase.rpc('send_flamexbot_friend_request',{p_receiver_id:button.dataset.friendSend});
+    if(error)toast(error.message||'Не удалось отправить заявку.');else toast('Заявка отправлена. Она появится у получателя для принятия.');
     await renderFriends(host);
   }));
-  host.querySelectorAll('[data-friend-response]').forEach(btn=>btn.addEventListener('click',async()=>{
-    btn.disabled=true;
-    const {error}=await supabase.rpc('respond_flamexbot_friend_request',{p_request_id:btn.dataset.requestId,p_response:btn.dataset.friendResponse});
-    if(error)toast('Не удалось обработать заявку: '+error.message);
-    else toast(btn.dataset.friendResponse==='accepted'?'Теперь вы друзья!':'Заявка отклонена');
+  host.querySelectorAll('[data-friend-response]').forEach(button=>button.addEventListener('click',async()=>{
+    button.disabled=true;const {error}=await supabase.rpc('respond_flamexbot_friend_request',{p_request_id:button.dataset.requestId,p_response:button.dataset.friendResponse});
+    if(error)toast(error.message||'Не удалось обработать заявку.');else toast(button.dataset.friendResponse==='accepted'?'Теперь вы друзья!':'Заявка отклонена');
     await renderFriends(host);
   }));
-  host.querySelectorAll('[data-friend-cancel]').forEach(btn=>btn.addEventListener('click',async()=>{
+  host.querySelectorAll('[data-friend-cancel]').forEach(button=>button.addEventListener('click',async()=>{
     if(!confirm('Отменить отправленную заявку?'))return;
-    btn.disabled=true;
-    const {error}=await supabase.rpc('cancel_flamexbot_friend_request',{p_request_id:btn.dataset.friendCancel});
-    if(error)toast('Не удалось отменить заявку: '+error.message);
-    else toast('Заявка отменена');
+    button.disabled=true;const {error}=await supabase.rpc('cancel_flamexbot_friend_request',{p_request_id:button.dataset.friendCancel});
+    if(error)toast(error.message||'Не удалось отменить заявку.');else toast('Заявка отменена.');
     await renderFriends(host);
   }));
 }
+
+async function renderPublicUsers(host) {
+  const uid=state.session.user.id,pageSize=24;
+  let rows=[],total=0,friendIds=new Set(),incomingIds=new Set(),outgoingIds=new Set();
+  host.innerHTML='<div class="page-loading"><strong>Загружаем каталог FLAMEXBOT…</strong></div>';
+  async function loadRows(){
+    const [directoryResult,friendsResult,incomingResult,outgoingResult]=await Promise.all([
+      supabase.rpc('list_flamexbot_public_profiles',{p_query:state.directoryQuery||null,p_limit:pageSize,p_offset:state.directoryOffset}),
+      supabase.from('friendships').select('user_low,user_high').or(`user_low.eq.${uid},user_high.eq.${uid}`),
+      supabase.from('friend_requests').select('sender_id').eq('receiver_id',uid).eq('status','pending'),
+      supabase.from('friend_requests').select('receiver_id').eq('sender_id',uid).eq('status','pending')
+    ]);
+    if(directoryResult.error)throw directoryResult.error;
+    const rawRows=directoryResult.data||[];
+    const ids=rawRows.map(row=>row.id);
+    const summary=ids.length?await supabase.rpc('flamexbot_public_profiles_by_ids',{p_profile_ids:ids}):{data:[],error:null};
+    if(summary.error)throw summary.error;
+    const profileMap=new Map((summary.data||[]).map(profile=>[profile.id,profile]));
+    rows=rawRows.map(row=>({...row,...(profileMap.get(row.id)||{})}));
+    total=Number(rows[0]?.total_count||0);
+    friendIds=new Set((friendsResult.data||[]).map(row=>row.user_low===uid?row.user_high:row.user_low));
+    incomingIds=new Set((incomingResult.data||[]).map(row=>row.sender_id));
+    outgoingIds=new Set((outgoingResult.data||[]).map(row=>row.receiver_id));
+  }
+  function card(profile){
+    const badges=profile.show_badges===false?[]:(profile.badge_codes||[]);
+    const isFriend=friendIds.has(profile.id),isIncoming=incomingIds.has(profile.id),isOutgoing=outgoingIds.has(profile.id);
+    const status=isFriend?'<span class="friend-state-pill">✓ Вы друзья</span>':isIncoming?'<span class="friend-state-pill">Входящая заявка</span>':isOutgoing?'<span class="friend-state-pill">Ожидает принятия</span>':'';
+    const add=!isFriend&&!isIncoming&&!isOutgoing&&profile.id!==uid?'<button class="primary small" data-directory-add="'+esc(profile.id)+'">＋ Добавить</button>':'';
+    return `<article class="directory-card"><button class="directory-profile-trigger" type="button" data-directory-profile="${esc(profile.id)}">${avatar(profile.avatar_url,profile.display_name||profile.username,'avatar-lg')}<span><b>${esc(profile.display_name||profile.username||'Пользователь')}</b><small>${profile.telegram_username?'@'+esc(profile.telegram_username):'Участник FLAMEXBOT'}</small><span class="directory-titles">${titleMarkup(profile.title_codes||[])} ${badgeMarkup(badges,false,false)}</span></span></button><div class="directory-card-action">${status}${add}</div></article>`;
+  }
+  function render(){
+    host.innerHTML=`<section class="directory-heading"><div class="eyebrow">FLAMEXBOT COMMUNITY</div><h1>Все пользователи</h1><p class="muted">Каталог участников FLAMEXBOT с открытыми профилями. Он не является глобальным списком Telegram.</p>
+      <form id="directory-search-form" class="directory-search-form"><input name="query" maxlength="64" value="${esc(state.directoryQuery)}" placeholder="Имя, никнейм или @username" autocomplete="off"/><button class="primary" type="submit">Найти</button></form>
+      <div class="directory-result-meta"><span>${total} открытых профилей</span><span>Показано ${rows.length} из ${total}</span></div></section>
+      <div class="directory-grid">${rows.map(card).join('')||'<div class="empty-state">Открытых профилей по запросу не найдено.</div>'}</div>
+      <div class="directory-pagination"><button class="outline small" id="directory-prev" ${state.directoryOffset<=0?'disabled':''}>← Назад</button><span>Страница ${Math.floor(state.directoryOffset/pageSize)+1} / ${Math.max(1,Math.ceil(total/pageSize))}</span><button class="outline small" id="directory-next" ${state.directoryOffset+pageSize>=total?'disabled':''}>Далее →</button></div>
+      <section class="directory-profile-panel" id="directory-profile-panel" hidden></section>`;
+    host.querySelector('#directory-search-form')?.addEventListener('submit',async event=>{event.preventDefault();state.directoryQuery=String(new FormData(event.currentTarget).get('query')||'').trim();state.directoryOffset=0;await refresh();});
+    host.querySelector('#directory-prev')?.addEventListener('click',async()=>{state.directoryOffset=Math.max(0,state.directoryOffset-pageSize);await refresh();});
+    host.querySelector('#directory-next')?.addEventListener('click',async()=>{if(state.directoryOffset+pageSize<total){state.directoryOffset+=pageSize;await refresh();}});
+    host.querySelectorAll('[data-directory-profile]').forEach(button=>button.addEventListener('click',()=>showProfile(button.dataset.directoryProfile)));
+    host.querySelectorAll('[data-directory-add]').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;const {error}=await supabase.rpc('send_flamexbot_friend_request',{p_receiver_id:button.dataset.directoryAdd});if(error)toast(error.message||'Не удалось отправить заявку.');else toast('Заявка отправлена. Дружба появится после принятия.');await refresh();}));
+  }
+  async function showProfile(id){
+    const profile=rows.find(row=>row.id===id);if(!profile)return;
+    const panel=host.querySelector('#directory-profile-panel');if(!panel)return;
+    const badges=profile.show_badges===false?[]:(profile.badge_codes||[]);
+    const isFriend=friendIds.has(id),incoming=incomingIds.has(id),outgoing=outgoingIds.has(id);
+    const action=isFriend?'<span class="friend-state-pill">✓ Вы друзья</span>':incoming?'<span class="friend-state-pill">Есть входящая заявка</span>':outgoing?'<span class="friend-state-pill">Заявка отправлена</span>':id!==uid?'<button class="primary" id="directory-profile-add">＋ Добавить в друзья</button>':'<span class="friend-state-pill">Это твой профиль</span>';
+    panel.hidden=false;
+    panel.innerHTML=`<div class="directory-profile-top">${avatar(profile.avatar_url,profile.display_name||profile.username,'avatar-xl')}<div><div class="eyebrow">ПУБЛИЧНЫЙ ПРОФИЛЬ</div><h2>${esc(profile.display_name||profile.username||'Пользователь')}</h2><p>${profile.telegram_username?'@'+esc(profile.telegram_username):'Участник FLAMEXBOT'}</p><div class="profile-badge-row">${titleMarkup(profile.title_codes||[])} ${badgeMarkup(badges,false,false)}</div></div><button class="outline small" type="button" id="directory-profile-close">Закрыть ×</button></div>
+      <div class="directory-profile-actions">${action}</div><small class="muted">Показаны только публичные сведения. Личные сообщения, телефон, Telegram ID и технические идентификаторы не раскрываются.</small>`;
+    panel.scrollIntoView({behavior:'smooth',block:'nearest'});
+    panel.querySelector('#directory-profile-close')?.addEventListener('click',()=>{panel.hidden=true;panel.innerHTML='';});
+    panel.querySelector('#directory-profile-add')?.addEventListener('click',async event=>{event.currentTarget.disabled=true;const {error}=await supabase.rpc('send_flamexbot_friend_request',{p_receiver_id:id});if(error)toast(error.message||'Не удалось отправить заявку.');else toast('Заявка отправлена.');await refresh();const refreshed=host.querySelector(`[data-directory-profile="${id}"]`);refreshed?.click();});
+  }
+  async function refresh(){
+    try{await loadRows();render();}
+    catch(error){host.innerHTML='<div class="business-warning">Не удалось загрузить каталог: '+esc(error?.message||'ошибка')+'</div><button class="outline" type="button" id="directory-retry">Повторить</button>';host.querySelector('#directory-retry')?.addEventListener('click',refresh);}
+  }
+  await refresh();
+}
+
+async function renderYearRecap(host) {
+  host.innerHTML='<div class="page-loading"><strong>Собираем итоги 2026…</strong></div>';
+  const {data,error}=await supabase.rpc('get_flamexbot_2026_recap');
+  if(error||!data){host.innerHTML='<div class="business-warning">Не удалось загрузить итоги: '+esc(error?.message||'нет данных')+'</div><button class="outline" type="button" id="recap-retry">Повторить</button>';host.querySelector('#recap-retry')?.addEventListener('click',()=>renderYearRecap(host));return;}
+  state.recapData=data;
+  const fmt=value=>value===null||value===undefined?'Не собиралось':typeof value==='string'?value:Number(value).toLocaleString('ru-RU');
+  const metrics=[['Отправлено сообщений',data.messages_sent,'💬'],['Получено сообщений',data.messages_received,'📩'],['Активных дней',data.active_days,'◷'],['Выполнено заданий',data.daily_tasks_completed,'✓'],['Получено достижений',data.achievements_earned,'✦'],['Вращений колеса',data.wheel_spins,'◌'],['Новых друзей',data.friends_added,'♧'],['Стикеров добавлено в групповые паки',data.group_stickers_added,'◇'],['Рекорд огонька',data.best_streak_days===null?null:String(data.best_streak_days)+' дн.','♨'],['Использовано команд',data.commands_used,'⌘'],['Создано личных стикеров',data.personal_stickers_created,'▣'],['Создано цитат',data.quotes_created,'❞']];
+  const monthly=data.messages_by_month||[],maxMonthly=Math.max(1,...monthly.map(row=>Number(row.sent)||0));
+  const monthName=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?String(value):new Intl.DateTimeFormat('ru-RU',{month:'short',timeZone:'Europe/Moscow'}).format(d);};
+  host.innerHTML=`<section class="recap-hero"><div class="eyebrow">1 ЯНВАРЯ — 31 ДЕКАБРЯ 2026 · EUROPE/MOSCOW</div><div class="recap-hero-art">${featureIllustration('year-recap','Итоги 2026','recap-hero-art-img')}</div><h1>Твой год в FLAMEXBOT</h1><p>События, которые действительно сохранились в данных твоего аккаунта.</p><span class="recap-coverage-chip">${data.history_complete?'Полная история':'Частичная история'}</span></section>
+    <div class="recap-honesty"><b>Важно о полноте данных</b><p>Статистика основана на сохранённых событиях FLAMEXBOT. Она не включает всю переписку Telegram за год. Команды, личные стикеры и цитаты не подсчитывались, поскольку персональные журналы этих событий неполные или отсутствуют.</p><small>${data.coverage_start?'Доступная история сообщений начинается: '+formatMskDateTime(data.coverage_start,{day:'numeric',month:'long',year:'numeric'}):'Период доступной истории сообщений не установлен.'}</small></div>
+    <section class="recap-metric-grid">${metrics.map(([label,value,icon])=>`<article class="recap-metric"><span>${icon}</span><small>${label}</small><b>${fmt(value)}</b></article>`).join('')}</section>
+    <section class="recap-monthly"><div class="section-heading"><div><div class="eyebrow">MESSAGES BY MONTH</div><h3>Активность по месяцам</h3></div></div>${monthly.length?`<div class="recap-chart">${monthly.map(row=>`<div class="recap-bar-wrap" title="${monthName(row.month)}: ${Number(row.sent)||0}"><b>${Number(row.sent)||0}</b><div class="recap-bar" style="--bar-height:${Math.max(3,Math.round((Number(row.sent)||0)/maxMonthly*100))}%"></div><small>${monthName(row.month)}</small></div>`).join('')}</div>`:'<div class="empty-state">За период не найдено записанных помесячных событий.</div>'}</section>
+    <button class="primary recap-share-button" id="year-recap-share" type="button">Поделиться итогами ↗</button>`;
+  host.querySelector('#year-recap-share')?.addEventListener('click',async event=>{
+    const button=event.currentTarget;button.disabled=true;button.textContent='Готовим карточку…';
+    try{
+      const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1350;const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Canvas недоступен');
+      const gradient=ctx.createLinearGradient(0,0,1080,1350);gradient.addColorStop(0,'#171126');gradient.addColorStop(1,'#0b0b13');ctx.fillStyle=gradient;ctx.fillRect(0,0,1080,1350);
+      ctx.strokeStyle='#7d56b8';ctx.lineWidth=3;ctx.strokeRect(44,44,992,1262);ctx.fillStyle='#ffd36d';ctx.font='700 36px Arial';ctx.fillText('FLAMEXBOT · 2026',88,124);
+      ctx.fillStyle='#fff';ctx.font='700 72px Arial';ctx.fillText('Твой год',88,245);ctx.fillText('в FLAMEXBOT',88,330);
+      const shareMetrics=[['Сообщения',data.messages_sent],['Активные дни',data.active_days],['Задания',data.daily_tasks_completed],['Огонёк',data.best_streak_days===null?null:data.best_streak_days+' дн.']];
+      shareMetrics.forEach((item,index)=>{const x=88+(index%2)*470,y=470+Math.floor(index/2)*250;ctx.fillStyle='#241b35';ctx.fillRect(x,y,410,180);ctx.fillStyle='#bba0ef';ctx.font='28px Arial';ctx.fillText(item[0],x+28,y+52);ctx.fillStyle='#ffd36d';ctx.font='700 58px Arial';ctx.fillText(item[1]===null||item[1]===undefined?'Н/Д':String(item[1]),x+28,y+125);});
+      ctx.fillStyle='#b4a9c5';ctx.font='24px Arial';ctx.fillText('Данные по сохранённым событиям. История неполная.',88,1110);ctx.fillText('FLAMEXBOT · Europe/Moscow',88,1170);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw new Error('Не удалось сформировать изображение');
+      const file=new File([blob],'flamexbot-2026-recap.png',{type:'image/png'});
+      if(navigator.canShare?.({files:[file]})&&navigator.share)await navigator.share({files:[file],title:'Мой год в FLAMEXBOT'});
+      else{const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Карточка итогов сохранена.');}
+    }catch(error){if(error?.name!=='AbortError')toast(error?.message||'Не удалось поделиться итогами.');}
+    finally{button.disabled=false;button.textContent='Поделиться итогами ↗';}
+  });
+}
+
 
 async function renderStreaks(host) {
   const uid=state.session.user.id;
@@ -2518,8 +2580,6 @@ async function renderProfile(host) {
       <label>О себе<textarea name="bio" maxlength="180" placeholder="Расскажи немного о себе">${esc(p.bio || '')}</textarea></label>
       <label>Цветовая тема<select name="theme"><option value="orange" ${(p.theme||'orange')==='orange'?'selected':''}>Огненная</option><option value="blue" ${p.theme==='blue'?'selected':''}>Синяя</option><option value="green" ${p.theme==='green'?'selected':''}>Зелёная</option><option value="red" ${p.theme==='red'?'selected':''}>Красная</option><option value="violet" ${p.theme==='violet'?'selected':''}>Фиолетовая</option></select></label>
       <label>Ссылка на аватар<input name="avatar_url" type="url" value="${esc(p.avatar_url || '')}" placeholder="https://…"/></label>
-      <label class="profile-privacy-toggle"><input name="show_public_profile" type="checkbox" ${p.show_public_profile!==false?'checked':''}/> Показывать профиль в каталоге FLAMEXBOT</label>
-      <small class="muted profile-privacy-hint">При выключении твой профиль не будет появляться в общем каталоге и поиске новых друзей. Уже существующие друзья и участники активных заявок смогут видеть необходимую карточку.</small>
       <label class="profile-privacy-toggle"><input name="show_public_profile" type="checkbox" ${p.show_public_profile!==false?'checked':''}/> Показывать профиль в каталоге FLAMEXBOT</label>
       <small class="muted profile-privacy-hint">При выключении твой профиль не будет появляться в общем каталоге и поиске новых друзей. Уже существующие друзья и участники активных заявок смогут видеть необходимую карточку.</small>
       <div class="profile-time-display">${p.show_profile_time === false ? 'Время в профиле выключено' : 'Сейчас: '+formatMskTime()+' · МСК'}</div>
