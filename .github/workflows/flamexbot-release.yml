@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: flamexbot-release-${{ github.sha }}
@@ -65,15 +66,22 @@ jobs:
           console.log(`Prepared ${payload.version} with ${subjects.length} change(s)`);
           NODE
 
+      - name: Request short-lived GitHub identity token
+        id: oidc
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const token = await core.getIDToken('flamexbot-release');
+            core.setOutput('token', token);
+
       - name: Send release to FLAMEXBOT
         env:
-          WEBHOOK_SECRET: ${{ secrets.FLAMEXBOT_RELEASE_WEBHOOK_SECRET }}
+          OIDC_TOKEN: ${{ steps.oidc.outputs.token }}
           WEBHOOK_URL: https://yxmfhnbqzudoiwjlrpui.supabase.co/functions/v1/flamexbot-release-webhook
         run: |
-          test -n "$WEBHOOK_SECRET" || { echo "::error::Missing repository secret FLAMEXBOT_RELEASE_WEBHOOK_SECRET"; exit 1; }
           curl --fail-with-body --silent --show-error \
             --retry 3 --retry-all-errors --retry-delay 3 \
             -X POST "$WEBHOOK_URL" \
             -H "content-type: application/json" \
-            -H "x-flamexbot-webhook-secret: $WEBHOOK_SECRET" \
+            -H "authorization: Bearer $OIDC_TOKEN" \
             --data-binary @/tmp/flamexbot-release.json
