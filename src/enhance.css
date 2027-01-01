@@ -444,3 +444,46 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 #my-support-rating select,#my-support-rating textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:rgba(8,9,15,.55);color:var(--text);font:inherit}
 .my-support-rating{padding:12px 0;border-top:1px solid var(--line);font-size:12px}
 .my-support-rating p{color:var(--muted);white-space:pre-wrap}
+
+
+/* FLAMEXBOT compact UX layer */
+.fx-collapsible{min-width:0;margin:12px 0;border:1px solid var(--line,#30303a);border-radius:13px;background:color-mix(in srgb,var(--panel,#191922) 86%,transparent);overflow:hidden}
+.fx-collapsible>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:11px 14px;color:var(--text,#f4f4f6);font-weight:700;font-size:13px;cursor:pointer;user-select:none}
+.fx-collapsible>summary::-webkit-details-marker{display:none}
+.fx-collapsible>summary::after{content:'＋';color:var(--muted,#999);font-size:17px;transition:transform .2s ease}
+.fx-collapsible[open]>summary::after{content:'−'}
+.fx-collapsible-content{padding:0 12px 12px;min-width:0;animation:fx-reveal .18s ease}
+.fx-collapsible-content>:first-child{margin-top:4px}
+@keyframes fx-reveal{from{opacity:.55;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+.managed-group-automations form,.managed-group-automations input,.managed-group-automations select,.managed-group-automations textarea{max-width:100%;min-width:0}
+.managed-group-automations form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.managed-group-automations form textarea{grid-column:1/-1;min-height:76px;resize:vertical}
+.managed-group-automations form .managed-setting-row,.managed-group-automations form .managed-group-number-row,.managed-group-automations form>small,.managed-group-automations form>button{grid-column:1/-1}
+.managed-group-automations input,.managed-group-automations select,.managed-group-automations textarea,.assistant-panel input,.assistant-panel select,.assistant-panel textarea,.my-support-detail textarea{width:100%;min-height:42px;border:1px solid var(--line,#34343d);border-radius:9px;background:var(--panel2,#20202a);color:var(--text,#f5f5f5);padding:10px 11px;font:inherit;font-size:13px;outline:none}
+.managed-group-automations input:focus,.managed-group-automations select:focus,.managed-group-automations textarea:focus,.assistant-panel input:focus,.assistant-panel select:focus,.assistant-panel textarea:focus,.my-support-detail textarea:focus{border-color:var(--orange,#ff7138);box-shadow:0 0 0 3px color-mix(in srgb,var(--orange,#ff7138) 15%,transparent)}
+.managed-group-automations textarea,.assistant-panel textarea,.my-support-detail textarea{line-height:1.45;resize:vertical}
+.managed-group-automations .managed-group-number-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.managed-group-automations .managed-group-number-row label{min-width:0}
+.managed-group-automations .managed-group-number-row input{margin-top:5px}
+.managed-group-choice{min-height:66px}
+.managed-group-detail-head{gap:12px}
+.steam-profile-head{gap:12px;align-items:center}
+.steam-avatar,.steam-avatar-fallback{width:58px;height:58px;border-radius:14px;flex:none}
+.steam-game-row{min-height:52px;padding:10px 12px}
+.my-support-layout{gap:12px}
+.my-support-ticket{padding:12px;gap:10px}
+.my-support-message{padding:12px 14px}
+.assistant-panel{padding:16px}
+.assistant-connection-panel{padding:13px 15px}
+@media(max-width:640px){
+ .fx-collapsible{margin:9px 0;border-radius:11px}
+ .fx-collapsible>summary{min-height:42px;padding:10px 12px}
+ .fx-collapsible-content{padding:0 9px 10px}
+ .managed-group-automations form{grid-template-columns:minmax(0,1fr)}
+ .managed-group-automations form>*{grid-column:1}
+ .managed-group-automations .managed-group-number-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .managed-group-detail-head{flex-direction:column;align-items:stretch}
+ .steam-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .my-support-layout{grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce){.fx-collapsible-content{animation:none}.fx-collapsible>summary::after{transition:none}}
