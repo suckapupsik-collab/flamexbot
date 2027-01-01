@@ -50,8 +50,9 @@ Deno.serve(async(req:Request)=>{
       if(body?.status&&["open","in_progress","waiting_user","resolved","closed"].includes(String(body.status)))query=query.eq("status",String(body.status));
       const search=String(body?.search||"").trim().slice(0,100);
       if(search){
-        if(/^\d{1,12}$/.test(search))query=query.eq("ticket_number",Number(search));
-        else query=query.ilike("subject","%"+search.replace(/[%_,]/g," ")+"%");
+        const safeSearch=search.replace(/[%_,.()]/g," ").replace(/\s+/g," ").trim().slice(0,80);
+        if(/^\d{1,12}$/.test(safeSearch))query=query.or("ticket_number.eq."+Number(safeSearch)+",telegram_user_id.eq."+safeSearch);
+        else query=query.or("subject.ilike.%"+safeSearch+"%,display_name.ilike.%"+safeSearch+"%,telegram_username.ilike.%"+safeSearch.replace(/^@/,"")+"%");
       }
       const {data,error}=await query;
       if(error)throw error;
@@ -61,9 +62,12 @@ Deno.serve(async(req:Request)=>{
       const ticketId=String(body?.ticket_id||"");
       const access=await ensureTicketAccess(ticketId);
       if(!access.ticket)return reply({error:access.error},access.error==="forbidden"?403:404);
-      const {data:messages,error}=await admin.from("flamexbot_support_messages").select("id,ticket_id,author_profile_id,author_telegram_id,author_role,message_text,attachments,telegram_message_id,is_internal,created_at").eq("ticket_id",ticketId).order("created_at",{ascending:true});
-      if(error)throw error;
-      return reply({ok:true,ticket:access.ticket,messages:messages||[]});
+      const [{data:messages,error:messageError},{data:audit,error:auditError}]=await Promise.all([
+        admin.from("flamexbot_support_messages").select("id,ticket_id,author_profile_id,author_telegram_id,author_role,message_text,attachments,telegram_message_id,is_internal,created_at").eq("ticket_id",ticketId).order("created_at",{ascending:true}),
+        admin.from("flamexbot_support_audit").select("id,actor_profile_id,action,details,created_at").eq("ticket_id",ticketId).order("created_at",{ascending:true})
+      ]);
+      if(messageError)throw messageError;if(auditError)throw auditError;
+      return reply({ok:true,ticket:access.ticket,messages:messages||[],audit:audit||[]});
     }
     if(action==="reply"||action==="internal_note"){
       const ticketId=String(body?.ticket_id||"");
