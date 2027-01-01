@@ -426,3 +426,13 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 .assistant-business-chat>span{display:grid;gap:4px;min-width:0}
 .assistant-business-chat b{font-size:13px;overflow-wrap:anywhere}
 .assistant-business-chat small{font-size:10px;color:var(--muted)}
+
+.assistant-quick-replies-panel{margin:14px 0}
+#assistant-quick-reply-form{display:grid;gap:10px;padding:12px 0 16px}
+.assistant-quick-reply-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.assistant-quick-reply-fields label{display:grid;gap:6px;font-size:12px;color:var(--muted)}
+.assistant-quick-reply{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:13px 0;border-top:1px solid var(--line)}
+.assistant-quick-reply>div:first-child{min-width:0}
+.assistant-quick-reply small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.assistant-quick-reply p{font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0}
+@media(max-width:600px){.assistant-quick-reply{flex-direction:column}.assistant-quick-reply-fields{grid-template-columns:1fr}}
