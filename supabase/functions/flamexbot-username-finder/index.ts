@@ -163,7 +163,7 @@ Deno.serve(async(request:Request)=>{
     message:"Новые варианты закончились: ранее проверенные имена повторно не выдаются."});
   }
 
-  let attempts=0,duplicatesSkipped=0;
+  let attempts=0,duplicatesSkipped=0,fallbackResult:null|{candidate:any;checked:any}=null;
   for(const candidate of candidates){
    const {data:allowed,error:limitError}=await supabase.rpc("claim_flamexbot_username_check_slot",{p_limit:10});
    if(limitError){
@@ -216,6 +216,8 @@ Deno.serve(async(request:Request)=>{
    }).eq("user_id",userId).eq("username",candidate.username);
    if(watchError)console.warn("USERNAME_WATCH_REFRESH_FAILED",watchError.code||"DB_ERROR");
 
+   if(!fallbackResult&&(checked.status==="inconclusive"||checked.status==="unavailable"))fallbackResult={candidate,checked};
+
    if(checked.status==="suspected_free"||checked.status==="fragment"){
     const value={username:candidate.username,length:candidate.length,quality_score:candidate.quality_score,category:candidate.category,
      status:checked.status,checked_at:checked.checked_at,methods:checked.methods,error_code:checked.error_code||null,
@@ -228,13 +230,28 @@ Deno.serve(async(request:Request)=>{
    }
   }
 
+  if(fallbackResult){
+   const {candidate,checked}=fallbackResult;
+   const note=checked.status==="inconclusive"
+    ?"Публичные источники не смогли подтвердить, занят ли этот username. Это не означает, что имя свободно — проверь его вручную в Telegram."
+    :"Часть публичных источников недоступна. Статус username не установлен; это не подтверждение доступности.";
+   const value={username:candidate.username,length:candidate.length,quality_score:candidate.quality_score,category:candidate.category,
+    status:checked.status,checked_at:checked.checked_at,methods:checked.methods||[],error_code:checked.error_code||null,
+    availability_guaranteed:false,note};
+   const {error:searchUpdateError}=await supabaseAdmin.from("flamexbot_username_searches").update({
+    result_status:checked.status,selected_username:candidate.username,methods:checked.methods||[],attempt_count:attempts,status:"completed",error_code:checked.error_code||null,
+   }).eq("id",search.id).eq("user_id",userId);
+   if(searchUpdateError)return reply({ok:false,result:null,search,attempt_count:attempts,error:"Результат сохранён в истории, но карточка поиска не обновилась.",code:"SEARCH_RESULT_SAVE_FAILED"},503);
+   return reply({ok:true,result:value,search,attempt_count:attempts,status:checked.status,message:note});
+  }
+
   await supabaseAdmin.from("flamexbot_username_searches").update({
    result_status:"not_found",attempt_count:attempts,status:"completed",error_code:null,
   }).eq("id",search.id).eq("user_id",userId);
   return reply({ok:true,result:null,search,attempt_count:attempts,status:"not_found",
    message:duplicatesSkipped===candidates.length
     ?"Другой параллельный поиск уже зарезервировал эти варианты. Нажми «Следующий юзернейм» ещё раз."
-    :"В этих вариантах не нашлось результата с достаточными публичными доказательствами. Попробуй следующий поиск."});
+    :"Проверенные варианты заняты. Попробуй следующий поиск."});
  }
  if(action==="history"){
   const {data,error}=await supabase.from("flamexbot_username_result_history").select("username,status,quality_score,methods,error_code,checked_at,created_at").order("created_at",{ascending:false}).limit(20);
