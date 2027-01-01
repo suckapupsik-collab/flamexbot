@@ -768,11 +768,11 @@ async function handleManagedGroupMessage(message: any) {
       if (!matches) continue;
       if (rule.schedule_enabled === true) {
         const toMinutes = (value: unknown) => {
-          const match = /^(\d{2}):(\d{2})$/.exec(String(value || ""));
+          const match = /^(\d{2}):(\d{2})(?::\d{2})?$/.exec(String(value || ""));
           return match ? Number(match[1]) * 60 + Number(match[2]) : -1;
         };
         const start = toMinutes(rule.active_start), end = toMinutes(rule.active_end);
-        if (start < 0 || end < 0 || (start <= end ? utcMinutes < start || utcMinutes > end : utcMinutes < start && utcMinutes > end)) continue;
+        if (start < 0 || end < 0 || (start !== end && (start < end ? utcMinutes < start || utcMinutes > end : utcMinutes < start && utcMinutes > end))) continue;
       }
       const cooldownSeconds = Math.max(0, Math.min(86400, Number(rule.cooldown_seconds) || 0));
       if (cooldownSeconds > 0) {
