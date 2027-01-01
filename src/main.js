@@ -2663,9 +2663,29 @@ async function renderGroups(host) {
     try{
       const data=await callGroup({action:'group_stats',group_id:groupId});
       const stats=data.stats||{};
-      root.innerHTML='<div class="managed-group-metrics"><div><b>'+Number(stats.observed_members||0).toLocaleString('ru-RU')+'</b><small>Замечено участников</small></div><div><b>'+Number(stats.active_members_7d||0).toLocaleString('ru-RU')+'</b><small>Активны за 7 дней</small></div><div><b>'+Number(stats.events_7d||0).toLocaleString('ru-RU')+'</b><small>События за 7 дней</small></div></div>'+
-        '<h4>Самые активные участники</h4>'+((stats.top_members||[]).map((member,index)=>'<div class="managed-group-event"><span><b>'+String(index+1)+'. '+esc([member.first_name,member.last_name].filter(Boolean).join(' ')||member.username||member.telegram_user_id)+'</b><small>'+(member.username?'@'+esc(member.username)+' · ':'')+Number(member.message_count||0).toLocaleString('ru-RU')+' сообщений</small></span><small>'+esc(formatMskDateTime(member.last_seen_at))+'</small></div>').join('')||'<p class="muted">Пока недостаточно данных об активности.</p>');
+      const breakdown=Object.entries(stats.event_breakdown_7d||{}).sort((a,b)=>Number(b[1])-Number(a[1]));
+      root.innerHTML='<div class="managed-group-metrics"><div><b>'+Number(stats.observed_members||0).toLocaleString('ru-RU')+'</b><small>Замечено участников</small></div><div><b>'+Number(stats.active_members_7d||0).toLocaleString('ru-RU')+'</b><small>Активны за 7 дней</small></div><div><b>'+Number(stats.new_members_7d||0).toLocaleString('ru-RU')+'</b><small>Новых за 7 дней</small></div><div><b>'+Number(stats.total_messages||0).toLocaleString('ru-RU')+'</b><small>Сообщений участников*</small></div><div><b>'+Number(stats.events_7d||0).toLocaleString('ru-RU')+'</b><small>События за 7 дней</small></div><div><b>'+Number(stats.active_restrictions||0).toLocaleString('ru-RU')+'</b><small>Активные наказания</small></div></div>'+
+        '<p class="muted">* Счётчик сообщений ведётся с момента подключения сбора статистики и только для замеченных участников.</p>'+
+        '<h4>Модерация за 7 дней</h4><div class="managed-group-metrics"><div><b>'+Number(stats.warnings_7d||0)+'</b><small>Предупреждения</small></div><div><b>'+Number(stats.mutes_7d||0)+'</b><small>Муты</small></div><div><b>'+Number(stats.bans_7d||0)+'</b><small>Баны</small></div></div>'+
+        '<h4>Самые активные участники</h4>'+((stats.top_members||[]).map((member,index)=>'<div class="managed-group-event"><span><b>'+String(index+1)+'. '+esc([member.first_name,member.last_name].filter(Boolean).join(' ')||member.username||member.telegram_user_id)+'</b><small>'+(member.username?'@'+esc(member.username)+' · ':'')+Number(member.message_count||0).toLocaleString('ru-RU')+' сообщений</small></span><small>'+esc(formatMskDateTime(member.last_seen_at))+'</small></div>').join('')||'<p class="muted">Пока недостаточно данных об активности.</p>')+
+        '<h4>Типы событий за 7 дней</h4>'+ (breakdown.map(([type,count])=>'<div class="managed-group-event"><b>'+esc(({member_banned:'Баны',member_muted:'Муты',restriction_revoked:'Снятия ограничений',raid_protection_triggered:'Защита от рейда',member_join_batch:'Вступления',settings_updated:'Изменения настроек'}[type]||type))+'</b><small>'+Number(count).toLocaleString('ru-RU')+'</small></div>').join('')||'<p class="muted">Событий пока нет.</p>')+
+        '<h4>Последние действия</h4>'+((stats.recent_events||[]).map(item=>'<div class="managed-group-event"><span><b>'+esc(({member_banned:'Бан',member_muted:'Мут',restriction_revoked:'Снятие наказания',raid_protection_triggered:'Защита от рейда',member_join_batch:'Вступление участников',settings_updated:'Настройки обновлены'}[item.event_type]||'Событие группы'))+'</b><small>'+(item.target_telegram_id?'Участник ID '+esc(item.target_telegram_id)+' · ':'')+esc(formatMskDateTime(item.created_at))+'</small></span></div>').join('')||'<p class="muted">История пока пуста.</p>');
     }catch(error){root.textContent=error.message||'Не удалось загрузить статистику.';}
+  };
+  const loadGroupMembers=async(groupId,search='',offset=0)=>{
+    const root=host.querySelector('#managed-group-members-results');if(!root)return;
+    host.__memberDirectory={groupId,search,offset,limit:25,total:0};
+    root.innerHTML='<p class="muted">Загружаем участников…</p>';
+    try{
+      const data=await callGroup({action:'list_members',group_id:groupId,search,offset,limit:25});
+      const directory=host.__memberDirectory||{};
+      directory.total=Number(data.total||0);directory.offset=Number(data.offset||0);directory.hasMore=Boolean(data.has_more);
+      host.__memberDirectory=directory;
+      const rows=(data.members||[]).map(member=>'<div class="managed-group-event"><span><b>'+esc([member.first_name,member.last_name].filter(Boolean).join(' ')||member.username||member.telegram_user_id)+'</b><small>'+(member.username?'@'+esc(member.username)+' · ':'')+'ID '+esc(member.telegram_user_id)+' · '+Number(member.message_count||0).toLocaleString('ru-RU')+' сообщений · Был(а): '+esc(formatMskDateTime(member.last_seen_at))+'</small></span><button type="button" class="outline small" data-group-target="'+esc(member.telegram_user_id)+'">Выбрать</button></div>').join('');
+      const from=directory.total?directory.offset+1:0,to=directory.offset+(data.members||[]).length;
+      root.innerHTML=(rows||'<p class="muted">Совпадений нет среди замеченных участников.</p>')+
+        '<div class="managed-group-pagination"><small class="muted">Показано '+from+'–'+to+' из '+directory.total+'</small><div><button type="button" class="outline small" data-group-members-page="prev" '+(directory.offset<=0?'disabled':'')+'>Назад</button><button type="button" class="outline small" data-group-members-page="next" '+(!directory.hasMore?'disabled':'')+'>Далее</button></div></div>';
+    }catch(error){root.textContent=error.message||'Не удалось загрузить участников.';}
   };
   host.__managedGroups=groups;
   host.__managedGroupDetail=detail;
@@ -2714,12 +2734,8 @@ async function renderGroups(host) {
         }catch(error){toast(error.message||'Не удалось сохранить автоматизацию.');}
         finally{button.disabled=false;}
       }else if(form.id==='managed-group-member-search'){
-        event.preventDefault();const fd=new FormData(form),root=host.querySelector('#managed-group-members-results');
-        root.innerHTML='<p class="muted">Ищем…</p>';
-        try{
-          const data=await callGroup({action:'list_members',group_id:form.dataset.groupId,search:String(fd.get('query')||'')});
-          root.innerHTML=(data.members||[]).map(member=>'<div class="managed-group-event"><span><b>'+esc([member.first_name,member.last_name].filter(Boolean).join(' ')||member.username||member.telegram_user_id)+'</b><small>'+(member.username?'@'+esc(member.username)+' · ':'')+'ID '+esc(member.telegram_user_id)+' · '+Number(member.message_count||0)+' сообщений</small></span><button type="button" class="outline small" data-group-target="'+esc(member.telegram_user_id)+'">Выбрать</button></div>').join('')||'<p class="muted">Совпадений нет среди замеченных участников.</p>';
-        }catch(error){root.textContent=error.message||'Не удалось выполнить поиск.';}
+        event.preventDefault();const fd=new FormData(form);
+        await loadGroupMembers(form.dataset.groupId,String(fd.get('query')||'').trim(),0);
       }else if(form.id==='managed-group-punish'){
         event.preventDefault();const fd=new FormData(form),button=form.querySelector('button[type="submit"]');button.disabled=true;
         try{
@@ -2730,6 +2746,14 @@ async function renderGroups(host) {
       }
     });
     host.addEventListener('click',async event=>{
+      const memberPage=event.target.closest('[data-group-members-page]');
+      if(memberPage){
+        const directory=host.__memberDirectory||{};
+        if(memberPage.disabled)return;
+        const nextOffset=memberPage.dataset.groupMembersPage==='next'?directory.offset+directory.limit:Math.max(0,directory.offset-directory.limit);
+        await loadGroupMembers(directory.groupId,directory.search,nextOffset);
+        return;
+      }
       const statsRefresh=event.target.closest('[data-group-stats-refresh]');
       if(statsRefresh){await loadGroupStats(state.selectedManagedGroupId);return;}
       const automationToggle=event.target.closest('[data-group-automation-toggle]');
