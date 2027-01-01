@@ -16,7 +16,7 @@ test("per-user rate limiting is enforced before each public candidate check",()=
   assert.match(migration,/interval '1 minute'/);
 });
 
-test("a single search checks at most three candidates and exposes only one",()=>{
+test("a single search checks at most five candidates and exposes only one",()=>{
   assert.match(edge,/\.slice\(0,5\)/);
   assert.match(edge,/results_per_search:1/);
   assert.doesNotMatch(edge,/candidates:\s*candidates/);
