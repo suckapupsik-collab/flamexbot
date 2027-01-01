@@ -2759,7 +2759,9 @@ async function renderSupportCenter(host) {
   const loadTemplates = async () => {
     const data = await call({ action: 'template_list' });
     templates = data.templates || [];
-    if(templateRoot)templateRoot.innerHTML=templates.map(item=>'<article class="support-template-row"><div><b>'+esc(item.title)+'</b><small>'+esc(item.content.slice(0,180))+'</small></div><div class="support-template-actions"><button type="button" class="outline small" data-support-template-use="'+esc(item.id)+'">Вставить</button>'+(state.isAdmin?'<button type="button" class="outline small" data-support-template-edit="'+esc(item.id)+'">Изменить</button><button type="button" class="outline small" data-support-template-delete="'+esc(item.id)+'">Удалить</button>':'')+'</div></article>').join('')||'<p class="muted">Шаблонов пока нет.</p>';
+    host.__supportTemplates=templates;
+    const currentTemplateRoot=host.querySelector('#support-template-list');
+    if(currentTemplateRoot)currentTemplateRoot.innerHTML=templates.map(item=>'<article class="support-template-row"><div><b>'+esc(item.title)+'</b><small>'+esc(item.content.slice(0,180))+'</small></div><div class="support-template-actions"><button type="button" class="outline small" data-support-template-use="'+esc(item.id)+'">Вставить</button>'+(state.isAdmin?'<button type="button" class="outline small" data-support-template-edit="'+esc(item.id)+'">Изменить</button><button type="button" class="outline small" data-support-template-delete="'+esc(item.id)+'">Удалить</button>':'')+'</div></article>').join('')||'<p class="muted">Шаблонов пока нет.</p>';
   };
 
   let tickets = [];
@@ -2808,17 +2810,17 @@ async function renderSupportCenter(host) {
     host.addEventListener('click', async event => {
       const templateUse=event.target.closest('[data-support-template-use]');
       if(templateUse){
-        const item=templates.find(row=>row.id===templateUse.dataset.supportTemplateUse);
+        const item=(host.__supportTemplates||[]).find(row=>row.id===templateUse.dataset.supportTemplateUse);
         const textarea=host.querySelector('#support-ticket-reply-form textarea[name="content"]');
         const ticket=tickets.find(row=>row.id===selectedId);
         if(item&&textarea){textarea.value=String(item.content||'').replace(/\\{name\\}/g,ticket?.display_name||'').replace(/\\{ticket_number\\}/g,String(ticket?.ticket_number||''));textarea.focus();}
         return;
       }
       const templateEdit=event.target.closest('[data-support-template-edit]');
-      if(templateEdit&&templateForm){const item=templates.find(row=>row.id===templateEdit.dataset.supportTemplateEdit);if(item){templateForm.elements.id.value=item.id;templateForm.elements.title.value=item.title;templateForm.elements.content.value=item.content;templateForm.scrollIntoView({behavior:'smooth',block:'center'});}return;}
+      if(templateEdit){const formNow=host.querySelector('#support-template-form');const item=(host.__supportTemplates||[]).find(row=>row.id===templateEdit.dataset.supportTemplateEdit);if(item&&formNow){formNow.elements.id.value=item.id;formNow.elements.title.value=item.title;formNow.elements.content.value=item.content;formNow.scrollIntoView({behavior:'smooth',block:'center'});}return;}
       const templateDelete=event.target.closest('[data-support-template-delete]');
       if(templateDelete){if(!confirm('Удалить шаблон ответа?'))return;try{await call({action:'template_delete',id:templateDelete.dataset.supportTemplateDelete});await loadTemplates();toast('Шаблон удалён.');}catch(error){toast(error.message||'Не удалось удалить шаблон.');}return;}
-      if(event.target.closest('#support-template-cancel')){templateForm?.reset();if(templateForm)templateForm.elements.id.value='';return;}
+      if(event.target.closest('#support-template-cancel')){const formNow=host.querySelector('#support-template-form');formNow?.reset();if(formNow)formNow.elements.id.value='';return;}
 
       const ticketButton = event.target.closest('[data-support-ticket]');
       if (ticketButton) { try { await loadDetail(ticketButton.dataset.supportTicket); } catch (error) { toast(error.message); } return; }
