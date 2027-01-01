@@ -153,6 +153,8 @@ Deno.serve(async (req: Request) => {
         owned_games: [],
         total_playtime_minutes: 0,
         game_achievements: [],
+        steam_level: null,
+        recent_games: [],
         last_synced_at: syncedAt,
         sync_error: "private_profile",
       }).eq("user_id", auth.user.id);
@@ -164,9 +166,25 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const gamesData = await steamJson(buildSteamUrl("IPlayerService/GetOwnedGames/v1/", {
-      steamid: steamId, include_appinfo: "true", include_played_free_games: "true",
-    }), 15000);
+    const [gamesResult, levelResult, recentResult] = await Promise.allSettled([
+      steamJson(buildSteamUrl("IPlayerService/GetOwnedGames/v1/", {
+        steamid: steamId, include_appinfo: "true", include_played_free_games: "true",
+      }), 15000),
+      steamJson(buildSteamUrl("IPlayerService/GetSteamLevel/v1/", { steamid: steamId })),
+      steamJson(buildSteamUrl("IPlayerService/GetRecentlyPlayedGames/v1/", { steamid: steamId, count: "10" })),
+    ]);
+    const gamesData = gamesResult.status === "fulfilled" ? gamesResult.value : null;
+    const steamLevelValue = levelResult.status === "fulfilled" ? Number(levelResult.value?.response?.player_level) : NaN;
+    const steamLevel = Number.isInteger(steamLevelValue) && steamLevelValue >= 0 ? steamLevelValue : null;
+    const recentRaw = recentResult.status === "fulfilled" && Array.isArray(recentResult.value?.response?.games)
+      ? recentResult.value.response.games : [];
+    const recentGames = recentRaw.map((game: any) => ({
+      app_id: Math.max(0, Number(game.appid) || 0),
+      name: String(game.name ?? "Unknown game").slice(0, 160),
+      playtime_2weeks_minutes: Math.max(0, Number(game.playtime_2weeks) || 0),
+      playtime_forever_minutes: Math.max(0, Number(game.playtime_forever) || 0),
+      icon_hash: String(game.img_icon_url ?? "").slice(0, 128),
+    })).filter((game: any) => game.app_id > 0).slice(0, 10);
     if (!gamesData?.response || !Array.isArray(gamesData.response.games)) {
       const { error } = await admin.from("flamexbot_steam_accounts").update({
         ...profileValues,
@@ -174,6 +192,8 @@ Deno.serve(async (req: Request) => {
         owned_games: [],
         total_playtime_minutes: 0,
         game_achievements: [],
+        steam_level: steamLevel,
+        recent_games: recentGames,
         last_synced_at: syncedAt,
         sync_error: "library_unavailable",
       }).eq("user_id", auth.user.id);
@@ -205,6 +225,8 @@ Deno.serve(async (req: Request) => {
       owned_games: games,
       total_playtime_minutes: totalPlaytime,
       game_achievements: details,
+      steam_level: steamLevel,
+      recent_games: recentGames,
       last_synced_at: syncedAt,
       sync_error: detailFailures ? "partial_game_details" : null,
     }).eq("user_id", auth.user.id);
@@ -217,7 +239,9 @@ Deno.serve(async (req: Request) => {
       total_playtime_minutes: totalPlaytime,
       detail_games: details.length,
       achievements_unlocked: achievementsUnlocked,
-      partial: detailFailures > 0 || details.some((item: any) => item.achievements_status === "unavailable" || item.stats_status === "unavailable"),
+      steam_level: steamLevel,
+      recent_games_count: recentGames.length,
+      partial: detailFailures > 0 || steamLevel === null || recentResult.status !== "fulfilled" || details.some((item: any) => item.achievements_status === "unavailable" || item.stats_status === "unavailable"),
       last_synced_at: syncedAt,
     });
   } catch (error) {
