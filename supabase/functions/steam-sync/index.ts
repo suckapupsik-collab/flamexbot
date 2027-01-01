@@ -110,7 +110,7 @@ Deno.serve(async (req: Request) => {
     if (!STEAM_WEB_API_KEY) {
       return reply({
         error: "steam_api_key_missing",
-        message: "Добавь STEAM_WEB_API_KEY в Supabase Edge Function Secrets.",
+        message: "Steam подключён, но сервис статистики временно недоступен. Попробуй позже.",
       }, 503);
     }
 
