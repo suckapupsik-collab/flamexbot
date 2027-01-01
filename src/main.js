@@ -4397,7 +4397,7 @@ async function renderMusic(host) {
     try{
       const {data,error}=await supabase.functions.invoke('music-search',{body:{query,mode}});
       if(error||data?.error)throw new Error(data?.error||error?.message||'Музыкальный поиск недоступен');
-            const tracks=Array.isArray(data?.results)?data.results:[];
+      const tracks=Array.isArray(data?.results)?data.results:[];
       status.textContent=tracks.length?'Найдено: '+tracks.length+' · Источник: '+String(data.source||'музыкальный каталог')+(data.note?' · '+data.note:''):'Ничего не найдено. Для поиска по тексту каталог использует уже проиндексированные песни — попробуй другую строку.';
       const safeUrl=value=>/^https:\/\//i.test(String(value||''))?esc(String(value)):'';
       results.innerHTML=tracks.map(track=>{
@@ -4406,7 +4406,7 @@ async function renderMusic(host) {
         const duration=Number(track.duration_ms)>0?Math.floor(Number(track.duration_ms)/60000)+':'+String(Math.floor(Number(track.duration_ms)%60000/1000)).padStart(2,'0'):'';
         return `<article class="music-result">
           <div class="music-artwork">${artwork?'<img src="'+artwork+'" alt="" loading="lazy">':'<span>♫</span>'}</div>
-          <div class="music-track-copy"><b>${esc(track.title||'Без названия')}</b><span>${esc(track.artist||'Неизвестный исполнитель')}</span><small>${esc(track.album||'')}${duration?' · '+duration:''}</small>
+          <div class="music-track-copy"><b>${esc(track.title||'Без названия')}</b><span>${esc(track.artist||'Неизвестный исполнитель')}</span><small>${esc(track.album||'')}${duration?' · '+duration:''}</small>${track.matched_lyrics?'<blockquote class="music-matched-lyrics">'+esc(track.matched_lyrics)+'</blockquote>':''}
             <div class="music-track-actions">${trackUrl?'<a href="'+trackUrl+'" target="_blank" rel="noopener noreferrer">Найти трек ↗</a>':''}</div>
           </div>
         </article>`;
