@@ -52,3 +52,15 @@ test("Username Finder exposes the minimalist style and uses phonetic quality sig
   assert.match(edge,/ratio>=\.28&&ratio<=\.56/);
   assert.match(edge,/function generateCandidates/);
 });
+
+test("legacy support notification is removed without deleting ordinary bot inbox",()=>{
+  assert.doesNotMatch(main,/support_message|Новое сообщение в техподдержку/);
+  assert.match(main,/Личные сообщения бота/);
+  assert.match(main,/Все обычные личные сообщения, которые пользователи отправляют FLAMEXBOT/);
+  assert.match(main,/flamexbot-admin-inbox/);
+});
+
+test("Mini App does not expose a standalone statistics page",()=>{
+  assert.doesNotMatch(main,/stats:\s*['"]Статистика/);
+  assert.doesNotMatch(main,/data-go=["']stats["']/);
+});
