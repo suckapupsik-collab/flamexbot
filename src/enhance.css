@@ -375,3 +375,9 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 .support-attachment-dialog{position:relative;max-width:min(92vw,760px);max-height:88vh;padding:14px;border:1px solid rgba(190,166,235,.25);border-radius:16px;background:#15141d;box-shadow:0 24px 80px rgba(0,0,0,.5)}
 .support-attachment-dialog img{display:block;max-width:100%;max-height:78vh;object-fit:contain}
 .support-attachment-close{position:absolute;top:7px;right:7px;z-index:1;width:32px;height:32px;border:1px solid var(--line);border-radius:50%;background:#272331;color:#fff;font-size:20px}
+
+
+.managed-group-number-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.managed-group-number-row label{display:grid;gap:5px;color:var(--muted);font-size:9px}
+.managed-group-number-row input{width:100%;min-width:0;padding:8px;border:1px solid var(--line);border-radius:9px;background:rgba(8,9,15,.55);color:var(--text);font:inherit}
+@media(max-width:380px){.managed-group-number-row{grid-template-columns:1fr}}
