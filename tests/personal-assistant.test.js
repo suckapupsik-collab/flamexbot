@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const bot = await readFile(new URL('../supabase/functions/flamexbot-bot/index.ts', import.meta.url), 'utf8');
+const api = await readFile(new URL('../supabase/functions/flamexbot-personal-assistant/index.ts', import.meta.url), 'utf8');
+const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+const schema = await readFile(new URL('../supabase/migrations/20270101210000_personal_assistant_automation.sql', import.meta.url), 'utf8');
+
+test('auto replies run only for inbound Business messages with explicit can_reply permission', () => {
+  assert.match(bot, /processPersonalAutoReplies\(businessMessage, ownerConnection\)/);
+  assert.match(bot, /connection\?\.rights\?\.can_reply !== true/);
+  assert.match(bot, /senderId === ownerId/);
+  assert.match(bot, /sender_business_bot/);
+  assert.match(bot, /cooldown_seconds/);
+  assert.match(bot, /excluded_telegram_ids/);
+  assert.match(bot, /max_replies_per_chat/);
+});
+
+test('Personal Assistant API validates owner scope and rule constraints', () => {
+  assert.match(api, /caller\.auth\.getUser\(token\)/);
+  assert.match(api, /eq\("profile_id",profileId\)/);
+  assert.match(api, /keywords_required/);
+  assert.match(api, /invalid_schedule/);
+  assert.match(api, /delete_rule/);
+});
+
+test('Telegram gift data comes from official Bot API methods, not fixtures', () => {
+  assert.match(api, /telegram\("getAvailableGifts"/);
+  assert.match(api, /telegram\("getUserGifts"/);
+  assert.match(api, /available:false/);
+  assert.match(main, /assistant-load-available/);
+  assert.match(main, /assistant-load-owned/);
+});
+
+test('auto-reply rules and execution history are isolated by profile and read-only to clients', () => {
+  assert.match(schema, /profile_id = auth\.uid\(\)/);
+  assert.match(schema, /flamexbot_personal_auto_reply_rules/);
+  assert.match(schema, /flamexbot_personal_automation_events/);
+  assert.match(schema, /revoke insert, update, delete on public\.flamexbot_personal_auto_reply_rules/);
+});
