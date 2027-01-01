@@ -68,6 +68,35 @@ Deno.serve(async(req:Request)=>{
       if(error)throw error;
       return reply({ok:true});
     }
+    if(action==="category_list"){
+      let query=admin.from("flamexbot_support_categories").select("slug,title,description,is_active,sort_order,updated_at").order("sort_order",{ascending:true}).order("title",{ascending:true});
+      if(!isOwner)query=query.eq("is_active",true);
+      const {data,error}=await query.limit(100);
+      if(error)throw error;
+      return reply({ok:true,categories:data||[]});
+    }
+    if(action==="category_save"){
+      if(!isOwner)return reply({error:"owner_required"},403);
+      const slug=String(body?.slug||"").trim().toLowerCase();
+      const title=String(body?.title||"").trim();
+      const description=String(body?.description||"").trim().slice(0,160);
+      const sortOrder=Number(body?.sort_order??100);
+      if(!/^[a-z0-9_]{2,32}$/.test(slug)||title.length<2||title.length>60||!Number.isInteger(sortOrder)||sortOrder<0||sortOrder>10000)return reply({error:"invalid_category"},400);
+      const {data,error}=await admin.from("flamexbot_support_categories").upsert({
+        slug,title,description,is_active:body?.is_active!==false,sort_order:sortOrder,updated_at:new Date().toISOString(),
+      },{onConflict:"slug"}).select("slug,title,description,is_active,sort_order,updated_at").single();
+      if(error)throw error;
+      return reply({ok:true,category:data});
+    }
+    if(action==="category_disable"){
+      if(!isOwner)return reply({error:"owner_required"},403);
+      const slug=String(body?.slug||"").trim().toLowerCase();
+      if(!/^[a-z0-9_]{2,32}$/.test(slug))return reply({error:"invalid_category_slug"},400);
+      if(slug==="other")return reply({error:"default_category_required",message:"Категорию «Другое» нельзя отключить."},409);
+      const {error}=await admin.from("flamexbot_support_categories").update({is_active:false,updated_at:new Date().toISOString()}).eq("slug",slug);
+      if(error)throw error;
+      return reply({ok:true});
+    }
     const ticketQuery=()=>admin.from("flamexbot_support_tickets");
     const ensureTicketAccess=async(ticketId:string)=>{
       const {data:ticket,error}=await ticketQuery().select("*").eq("id",ticketId).maybeSingle();
