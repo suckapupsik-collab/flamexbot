@@ -53,3 +53,18 @@ test('gift artwork is fetched through the authenticated proxy and media-only mes
   assert.match(main,/data-gift-file-id/);
   assert.match(bot,/hasContent = Boolean\(incoming \|\| message\.photo/);
 });
+
+test('personal assistant supports exact phrases, selected users and scheduled absence mode',async()=>{
+  const advanced=await readFile(new URL('../supabase/migrations/20270101260000_personal_assistant_advanced_triggers.sql',import.meta.url),'utf8');
+  assert.match(api,/\["any","keyword","phrase","user","absence"\]/);
+  assert.match(api,/target_telegram_ids/);
+  assert.match(api,/absence_schedule_required/);
+  assert.match(bot,/rule\.trigger_type === "phrase"/);
+  assert.match(bot,/rule\.trigger_type === "user"/);
+  assert.match(bot,/rule\.trigger_type === "absence"/);
+  assert.match(main,/value="phrase"/);
+  assert.match(main,/value="user"/);
+  assert.match(main,/value="absence"/);
+  assert.match(main,/target_telegram_ids/);
+  assert.match(advanced,/target_telegram_ids/);
+});
