@@ -39,3 +39,14 @@ test("new Groups, Assistant and Support menu items have dedicated image assets a
   assert.match(main, /image\.dataset\.fallbackSrc/);
   for (const asset of [groups, assistant, support]) assert.match(asset, /<svg[\s>]/);
 });
+
+test("Steam callback automatically runs a sync after linking and keeps the UI user-facing", async () => {
+  const source = await read("../src/main.js");
+  const start = source.indexOf("async function renderSteam(host)");
+  const end = source.indexOf("\n\nfunction seasonLocalDateTime", start);
+  const steamUi = source.slice(start, end);
+  assert.match(steamUi, /steamStatus==='linked'/);
+  assert.match(steamUi, /functions\.invoke\('steam-sync'/);
+  assert.match(steamUi, /Steam подключён, но игровые данные пока не загрузились/);
+  assert.doesNotMatch(steamUi, /STEAM_WEB_API_KEY|Supabase|Edge Function/);
+});
