@@ -174,3 +174,9 @@ test('group panel supports manual warnings, revocation and paginated moderation 
   assert.match(main,/loadGroupModerationEvents/);
   assert.match(main,/data-group-events-page/);
 });
+
+test('group add action opens Telegram natively instead of a browser tab',()=>{
+  assert.match(main,/data-managed-group-add/);
+  assert.match(main,/webApp\.openTelegramLink\(connectUrl\)/);
+  assert.doesNotMatch(main,/<a class="primary managed-group-add"[^>]+target="_blank"/);
+});
