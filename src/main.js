@@ -2724,6 +2724,31 @@ async function renderProfile(host) {
 }
 
 
+
+function enhanceCollapsibleSections(root, definitions) {
+  if (!root) return;
+  for (const item of definitions) {
+    const node = root.querySelector(item.selector);
+    if (!node || node.dataset.fxCollapsible === 'true' || !node.parentElement) continue;
+    const details = document.createElement('details');
+    details.className = 'fx-collapsible';
+    details.dataset.fxCollapsible = 'true';
+    details.dataset.fxKey = item.key;
+    const saved = localStorage.getItem('flamexbot:collapse:' + item.key);
+    details.open = saved === null ? Boolean(item.open) : saved === 'open';
+    const summary = document.createElement('summary');
+    summary.textContent = item.title;
+    const content = document.createElement('div');
+    content.className = 'fx-collapsible-content';
+    node.parentElement.insertBefore(details, node);
+    details.append(summary, content);
+    content.append(node);
+    details.addEventListener('toggle', () => {
+      localStorage.setItem('flamexbot:collapse:' + item.key, details.open ? 'open' : 'closed');
+    });
+  }
+}
+
 async function renderGroups(host) {
   host.innerHTML='<div class="empty-state">Загружаем подключённые группы…</div>';
   const { data, error } = await supabase.functions.invoke('flamexbot-group-manager', { body: { action: 'list' } });
@@ -2780,6 +2805,17 @@ async function renderGroups(host) {
   host.innerHTML='<section class="page-heading"><div class="eyebrow">FLAMEXBOT · GROUP CONTROL</div><h1>Группы</h1><p class="muted">Подключай свои Telegram-группы и управляй настройками из одного места.</p><button class="primary managed-group-add" type="button" data-managed-group-add>＋ Добавить группу</button></section>'+
     '<div class="managed-groups-layout"><aside class="managed-group-list"><div class="section-heading"><h3>Мои группы</h3><span>'+groups.length+'</span></div>'+(groups.map(groupCard).join('')||'<p class="muted">Подключённых групп пока нет.</p>')+'</aside><div id="managed-group-panel">'+detail(selected)+'</div></div>'+
     '<section class="managed-group-connect-help"><b>Как подключить группу</b><ol><li>Нажми «Добавить группу» и выбери нужный чат.</li><li>Добавь FLAMEXBOT в группу и назначь администратором.</li><li>Убедись, что у бота есть права удалять сообщения и ограничивать участников для соответствующих функций.</li><li>Группа появится здесь автоматически, если Telegram-аккаунт администратора привязан к FLAMEXBOT.</li></ol></section>';
+  enhanceCollapsibleSections(host, [
+    {selector:'.managed-group-stats',key:'group-stats',title:'Статистика группы'},
+    {selector:'#managed-group-copy-settings',key:'group-copy',title:'Копирование настроек'},
+    {selector:'.managed-group-automations',key:'group-automations',title:'Автоматизация сообщений'},
+    {selector:'.managed-group-events',key:'group-events',title:'Журнал модерации'},
+    {selector:'.managed-group-members',key:'group-members',title:'Участники группы'},
+    {selector:'#managed-group-punish',key:'group-punish',title:'Выдать наказание'},
+    {selector:'#managed-group-exception',key:'group-exception',title:'Исключения автомодерации'},
+    {selector:'.managed-group-restrictions',key:'group-restrictions',title:'Наказания и исключения'},
+    {selector:'#managed-group-warn',key:'group-warn',title:'Выдать предупреждение'}
+  ]);
   const callGroup=async body=>{
     const {data,error}=await supabase.functions.invoke('flamexbot-group-manager',{body});
     if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'Не удалось выполнить действие.');
@@ -3010,6 +3046,9 @@ async function renderMySupport(host) {
   host.innerHTML='<section class="page-heading"><div class="eyebrow">FLAMEXBOT · SUPPORT</div><h1>Мои обращения</h1><p class="muted">История обращений, ответы специалистов и текущий статус.</p></section>'+
     '<div class="my-support-toolbar"><input id="my-support-search" type="search" maxlength="80" placeholder="Найти по номеру или теме"><select id="my-support-filter"><option value="">Все обращения</option><option value="open">Открытые</option><option value="in_progress">В работе</option><option value="waiting_user">Ожидают ответа</option><option value="resolved">Решённые</option><option value="closed">Закрытые</option></select><button class="outline small" id="my-support-refresh" type="button">Обновить</button><button class="primary small" id="my-support-new" type="button">Новое обращение</button></div>'+
     '<div class="my-support-layout"><aside class="my-support-list" id="my-support-list"><div class="empty-state">Загружаем обращения…</div></aside><section class="my-support-detail" id="my-support-detail"><div class="empty-state">Выбери обращение, чтобы открыть переписку.</div></section></div>';
+  enhanceCollapsibleSections(host, [
+    {selector:'#my-support-list',key:'support-history',title:'История обращений',open:true}
+  ]);
   const call=async body=>{
     const {data,error}=await supabase.functions.invoke('flamexbot-support',{body});
     if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'Не удалось выполнить действие');
@@ -3362,6 +3401,11 @@ async function renderPersonalAssistant(host) {
     '<section class="assistant-panel assistant-gifts-panel"><div class="section-heading"><h3>Подарки Telegram</h3><span>Данные из Bot API</span></div><div class="assistant-gift-actions"><button class="outline small" id="assistant-load-available" type="button">Доступные подарки</button><button class="outline small" id="assistant-load-owned" type="button">Мои подарки</button></div><div class="assistant-gift-section"><h4>Доступные для отправки ботом</h4><div id="assistant-available-gifts"><p class="muted">Нажми «Доступные подарки», чтобы загрузить список.</p></div></div><div class="assistant-gift-section"><h4>Подарки твоего Telegram-аккаунта</h4><div id="assistant-user-gifts"><p class="muted">Нажми «Мои подарки», чтобы проверить доступность данных.</p></div></div></section></div>'+
     '<section class="assistant-panel assistant-quick-replies-panel"><div class="section-heading"><h3>Быстрые ответы</h3><span>Личные шаблоны</span></div><form id="assistant-quick-reply-form"><input type="hidden" name="id" id="assistant-quick-reply-id"><div class="assistant-quick-reply-fields"><label>Название<input name="name" maxlength="80" placeholder="Например, График работы" required></label><label>Категория<input name="category" maxlength="40" value="Общее" required></label></div><textarea name="content" rows="3" maxlength="2000" placeholder="Текст быстрого ответа" required></textarea><div class="assistant-form-actions"><button class="primary" type="submit" id="assistant-quick-reply-submit">Добавить быстрый ответ</button><button class="outline small" type="button" id="assistant-quick-reply-reset">Сбросить</button></div></form><div id="assistant-quick-replies-list"></div></section>'+
     '<section class="assistant-panel assistant-history-panel"><div class="section-heading"><h3>История автоответов</h3></div><div id="assistant-history"></div></section>';
+  enhanceCollapsibleSections(host, [
+    {selector:'.assistant-business-chats-panel',key:'assistant-chats',title:'Подключённые чаты'},
+    {selector:'.assistant-gifts-panel',key:'assistant-gifts',title:'Подарки Telegram'},
+    {selector:'.assistant-history-panel',key:'assistant-history',title:'История автоответов'}
+  ]);
   if(host.dataset.assistantHandlersBound!=='true'){
     host.dataset.assistantHandlersBound='true';
     host.addEventListener('submit',async event=>{
@@ -4546,6 +4590,12 @@ async function renderSteam(host) {
       </div>
       
     </section>`;
+  enhanceCollapsibleSections(host, [
+    {selector:'.steam-game-list',key:'steam-games-'+(account?.steam_id||'none'),title:'Игры библиотеки'},
+    {selector:'.steam-achievement-list',key:'steam-achievements',title:'Достижения и статистика'}
+  ]);
+  const recentHeading=[...host.querySelectorAll('.section-heading h3')].find(el=>el.textContent.includes('Недавно запущенные игры'));
+  if(recentHeading){const recentList=recentHeading.closest('.section-heading')?.nextElementSibling;if(recentList?.classList.contains('steam-game-list')){const details=document.createElement('details');details.className='fx-collapsible';details.dataset.fxKey='steam-recent';details.open=localStorage.getItem('flamexbot:collapse:steam-recent')==='open';const summary=document.createElement('summary');summary.textContent='Недавно запущенные игры';const content=document.createElement('div');content.className='fx-collapsible-content';recentHeading.closest('.section-heading').before(details);details.append(summary,content);content.append(recentHeading.closest('.section-heading'),recentList);details.addEventListener('toggle',()=>localStorage.setItem('flamexbot:collapse:steam-recent',details.open?'open':'closed'));}}
   host.querySelector('#steam-connect')?.addEventListener('click',async event=>{
     const button=event.currentTarget;button.disabled=true;button.textContent='Подготавливаем Steam…';
     try{
