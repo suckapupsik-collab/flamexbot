@@ -42,3 +42,13 @@ test("protected titles have independent animated palettes and respect reduced mo
 test("glass surfaces have a fallback when backdrop-filter is unsupported",()=>{
   assert.match(enhance,/@supports not \(\(backdrop-filter:blur\(1px\)\) or \(-webkit-backdrop-filter:blur\(1px\)\)\)/);
 });
+
+test("Username Finder exposes the minimalist style and uses phonetic quality signals",async()=>{
+  const edge=await readFile(new URL("../supabase/functions/flamexbot-username-finder/index.ts",import.meta.url),"utf8");
+  const main=await readFile(new URL("../src/main.js",import.meta.url),"utf8");
+  assert.match(main,/value="minimal">Минималистичные/);
+  assert.match(edge,/style==="minimal"/);
+  assert.match(edge,/const transitions=/);
+  assert.match(edge,/ratio>=\.28&&ratio<=\.56/);
+  assert.match(edge,/function generateCandidates/);
+});
