@@ -646,7 +646,7 @@ function closeProfileMenu() {
 }
 function navigateTo(page) {
   if(page==='group_stickers'&&!state.groupStickerContext){toast('Открой FLAMEXBOT по ссылке из нужной группы Telegram.');return;}
-  if(!PAGE_LABELS[page] || (['users','admin','banners','inbox'].includes(page)&&!state.isAdmin) || (page==='support_center'&&!state.isAdmin&&!state.isSupportStaff) || (['season_admin','season_events_admin','promo_admin','wheel_admin','payments_admin'].includes(page)&&!isFounderProfile()))return;
+  if(!PAGE_LABELS[page] || (['users','admin','banners','inbox'].includes(page)&&!state.isAdmin) || (['season_admin','season_events_admin','promo_admin','wheel_admin','payments_admin'].includes(page)&&!isFounderProfile()))return;
   if(state.page==='messages'&&page!=='messages'){
     if(state.businessChatChannel){supabase.removeChannel(state.businessChatChannel);state.businessChatChannel=null;}
     if(state.businessListChannel){supabase.removeChannel(state.businessListChannel);state.businessListChannel=null;}
@@ -687,7 +687,7 @@ function renderApp() {
     ['commands',featureIllustration('tools','Все команды','menu-illustration'),'Все команды','Полный список команд'],
     ['tariffs',featureIllustration('tariffs','Тарифы','menu-illustration'),'Тарифы','Подписка и дополнения'],
     ['profile',featureIllustration('profile','Профиль','menu-illustration'),'Профиль','Настройки аккаунта'],
-    ...((state.isAdmin||state.isSupportStaff)?[['support_center',featureIllustration('support','Техподдержка','menu-illustration'),'Техподдержка','Обращения пользователей']]:[]),
+    ['support_center',featureIllustration('support','Техподдержка','menu-illustration'),'Техподдержка',state.isAdmin||state.isSupportStaff?'Управление обращениями':'Мои обращения'],
     ...(state.isAdmin?[['users',featureIllustration('users','Управление пользователями','menu-illustration'),'Управление пользователями','Поиск, карточки и действия'],['admin',featureIllustration('settings','Админ-панель','menu-illustration'),'Админ-панель','Управление проектом']]:[])
   ];
   app.innerHTML=`
@@ -826,7 +826,7 @@ async function loadPage() {
     else if(state.page==='messages') await renderBusinessMessages(host);
     else if(state.page==='groups') await renderGroups(host);
     else if(state.page==='assistant') await renderPersonalAssistant(host);
-    else if(state.page==='support_center'&&(state.isAdmin||state.isSupportStaff)) await renderSupportCenter(host);
+    else if(state.page==='support_center'){if(state.isAdmin||state.isSupportStaff)await renderSupportCenter(host);else await renderMySupport(host);}
     else if(state.page==='sticker_pack') await renderStickerPack(host);
     else if(state.page==='group_stickers') await renderGroupStickerStudio(host);
     else if(state.page==='friends') await renderFriends(host);
@@ -2766,6 +2766,72 @@ async function renderGroups(host) {
       if(revoke){try{await callGroup({action:'revoke_restriction',group_id:state.selectedManagedGroupId,restriction_id:Number(revoke.dataset.groupRevoke)});toast('Наказание снято.');await loadGroupModeration(state.selectedManagedGroupId);}catch(error){toast(error.message||'Не удалось снять наказание.');}return;}
     });
   }
+}
+
+async function renderMySupport(host) {
+  host.innerHTML='<section class="page-heading"><div class="eyebrow">FLAMEXBOT · SUPPORT</div><h1>Мои обращения</h1><p class="muted">История обращений, ответы специалистов и текущий статус.</p></section>'+
+    '<div class="my-support-toolbar"><input id="my-support-search" type="search" maxlength="80" placeholder="Найти по номеру или теме"><select id="my-support-filter"><option value="">Все обращения</option><option value="open">Открытые</option><option value="in_progress">В работе</option><option value="waiting_user">Ожидают ответа</option><option value="resolved">Решённые</option><option value="closed">Закрытые</option></select><button class="outline small" id="my-support-refresh" type="button">Обновить</button><button class="primary small" id="my-support-new" type="button">Новое обращение</button></div>'+
+    '<div class="my-support-layout"><aside class="my-support-list" id="my-support-list"><div class="empty-state">Загружаем обращения…</div></aside><section class="my-support-detail" id="my-support-detail"><div class="empty-state">Выбери обращение, чтобы открыть переписку.</div></section></div>';
+  const call=async body=>{
+    const {data,error}=await supabase.functions.invoke('flamexbot-support',{body});
+    if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'Не удалось выполнить действие');
+    return data;
+  };
+  const labels={open:'Открыто',in_progress:'В работе',waiting_user:'Ожидает ответа',resolved:'Решено',closed:'Закрыто'};
+  let tickets=[],selectedId=null;
+  const listRoot=host.querySelector('#my-support-list');
+  const detailRoot=host.querySelector('#my-support-detail');
+  const renderList=()=>{
+    listRoot.innerHTML=tickets.map(ticket=>'<button type="button" class="my-support-ticket '+(ticket.id===selectedId?'selected':'')+'" data-my-support-ticket="'+esc(ticket.id)+'"><span><b>#'+Number(ticket.ticket_number)+' · '+esc(ticket.subject)+'</b><small>'+esc(ticket.category)+' · '+esc(formatMskDateTime(ticket.updated_at))+'</small></span><i class="support-status-pill">'+esc(labels[ticket.status]||ticket.status)+'</i></button>').join('')||'<div class="empty-state">Обращений пока нет. Создай первое через Telegram-бота.</div>';
+  };
+  const loadDetail=async id=>{
+    selectedId=id;
+    detailRoot.innerHTML='<div class="empty-state">Загружаем переписку…</div>';
+    const data=await call({action:'my_detail',ticket_id:id});
+    const ticket=data.ticket,messages=data.messages||[];
+    const attachments=message=>(message.attachments||[]).map(file=>'<span class="my-support-attachment">📎 '+esc(file.file_name||(file.type==='photo'?'Скриншот':'Вложение'))+'</span>').join('');
+    detailRoot.innerHTML='<header class="my-support-detail-head"><div><div class="eyebrow">ОБРАЩЕНИЕ #'+Number(ticket.ticket_number)+'</div><h2>'+esc(ticket.subject)+'</h2><p>'+esc(ticket.category)+' · создано '+esc(formatMskDateTime(ticket.created_at))+'</p></div><span class="support-status-pill">'+esc(labels[ticket.status]||ticket.status)+'</span></header>'+
+      '<div class="my-support-thread">'+messages.map(message=>'<article class="my-support-message '+(['owner','agent'].includes(message.author_role)?'staff':'user')+'"><small>'+esc(({owner:'Владелец',agent:'Техподдержка',user:'Вы',system:'Система'}[message.author_role]||'Сообщение'))+' · '+esc(formatMskDateTime(message.created_at))+'</small><p>'+esc(message.message_text||'')+'</p>'+attachments(message)+'</article>').join('')+'</div>'+
+      (['closed','resolved'].includes(ticket.status)?'<div class="my-support-closed"><p>Обращение '+(ticket.status==='closed'?'закрыто':'отмечено как решённое')+'. Если проблема осталась, его можно открыть повторно.</p><button class="outline" type="button" id="my-support-reopen" data-ticket-id="'+esc(ticket.id)+'">Открыть повторно</button></div>':'<form id="my-support-reply" data-ticket-id="'+esc(ticket.id)+'"><textarea name="content" rows="3" maxlength="10000" placeholder="Напиши дополнительное сообщение по этому обращению…" required></textarea><button class="primary" type="submit">Отправить сообщение</button></form>');
+    renderList();
+  };
+  const loadList=async()=>{
+    listRoot.innerHTML='<div class="empty-state">Обновляем список…</div>';
+    const data=await call({action:'my_list',search:host.querySelector('#my-support-search').value||'',status:host.querySelector('#my-support-filter').value||'',limit:50});
+    tickets=data.tickets||[];
+    if(selectedId&&tickets.some(item=>item.id===selectedId))await loadDetail(selectedId);
+    else if(tickets.length)await loadDetail(tickets[0].id);
+    else{selectedId=null;detailRoot.innerHTML='<div class="empty-state">По этому фильтру обращений нет.</div>';}
+    renderList();
+  };
+  if(host.dataset.mySupportBound!=='true'){
+    host.dataset.mySupportBound='true';
+    host.addEventListener('click',async event=>{
+      const choice=event.target.closest('[data-my-support-ticket]');
+      if(choice){try{await loadDetail(choice.dataset.mySupportTicket);}catch(error){toast(error.message||'Не удалось открыть обращение.');}return;}
+      if(event.target.closest('#my-support-refresh')){try{await loadList();toast('Список обновлён.');}catch(error){toast(error.message||'Не удалось обновить список.');}return;}
+      if(event.target.closest('#my-support-new')){
+        const url='https://t.me/Flamexgame';
+        const webApp=window.Telegram?.WebApp;
+        if(typeof webApp?.openTelegramLink==='function')webApp.openTelegramLink(url);
+        else toast('Открой Telegram-бота FLAMEXBOT и выбери «Техническая поддержка».');
+        return;
+      }
+      const reopen=event.target.closest('#my-support-reopen');
+      if(reopen){reopen.disabled=true;try{await call({action:'my_reopen',ticket_id:reopen.dataset.ticketId});toast('Обращение снова открыто.');await loadList();}catch(error){toast(error.message||'Не удалось открыть обращение.');reopen.disabled=false;}return;}
+    });
+    host.addEventListener('submit',async event=>{
+      const form=event.target.closest('#my-support-reply');if(!form)return;
+      event.preventDefault();
+      const button=form.querySelector('button[type="submit"]');button.disabled=true;
+      try{await call({action:'my_reply',ticket_id:form.dataset.ticketId,content:form.elements.content.value});toast('Сообщение отправлено поддержке.');await loadList();}
+      catch(error){toast(error.message||'Не удалось отправить сообщение.');button.disabled=false;}
+    });
+    const refresh=()=>loadList().catch(error=>{listRoot.innerHTML='<div class="empty-state">Не удалось загрузить обращения. Попробуй ещё раз.</div>';console.warn('My support list:',error?.message||error);});
+    host.querySelector('#my-support-search').addEventListener('keydown',event=>{if(event.key==='Enter')refresh();});
+    host.querySelector('#my-support-filter').addEventListener('change',refresh);
+  }
+  await loadList();
 }
 
 async function renderSupportCenter(host) {
