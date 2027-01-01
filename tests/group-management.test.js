@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+const styles = await readFile(new URL('../src/enhance.css', import.meta.url), 'utf8');
+const bot = await readFile(new URL('../supabase/functions/flamexbot-bot/index.ts', import.meta.url), 'utf8');
+const manager = await readFile(new URL('../supabase/functions/flamexbot-group-manager/index.ts', import.meta.url), 'utf8');
+const schema = await readFile(new URL('../supabase/migrations/20270101183000_group_management_and_support_core.sql', import.meta.url), 'utf8');
+
+test('group linking is based on Telegram my_chat_member and a live admin check', () => {
+  assert.match(bot, /"my_chat_member"/);
+  assert.match(bot, /handleManagedGroupBotStatus\(update\)/);
+  assert.match(bot, /getChatMember/);
+  assert.match(bot, /actor_not_admin/);
+  assert.match(bot, /FLAMEXBOT_GROUP_RELINK_BLOCKED/);
+  assert.match(bot, /flamexbot_managed_groups/);
+});
+
+test('group management API authenticates the Mini App user and rechecks Telegram rights', () => {
+  assert.match(manager, /caller\.auth\.getUser\(token\)/);
+  assert.match(manager, /owner_profile_id", profileId/);
+  assert.match(manager, /telegram\("getChatMember"/);
+  assert.match(manager, /telegram_admin_required/);
+  assert.match(manager, /bot_delete_permission_required/);
+  assert.match(manager, /bot_restrict_permission_required/);
+});
+
+test('group tables isolate ownership and prevent direct client mutations', () => {
+  assert.match(schema, /owner_profile_id = auth\.uid\(\)/);
+  assert.match(schema, /enable row level security/i);
+  assert.match(schema, /revoke insert, update, delete on public\.flamexbot_managed_groups/i);
+  assert.match(schema, /flamexbot_group_restrictions/);
+  assert.match(schema, /flamexbot_group_automation_rules/);
+});
+
+test('Mini App exposes Groups and saves settings through the server function', () => {
+  assert.match(main, /groups:'Группы'/);
+  assert.match(main, /renderGroups\(host\)/);
+  assert.match(main, /functions\.invoke\('flamexbot-group-manager'/);
+  assert.match(main, /startgroup=connect_group/);
+  assert.match(main, /host\.dataset\.groupHandlersBound/);
+  assert.match(styles, /\.managed-groups-layout/);
+});
+
+test('New Year snow stays decorative and responds to reduced-motion changes without duplicate loops', () => {
+  assert.match(main, /prefers-reduced-motion: reduce/);
+  assert.match(main, /newYearSnowMotionHandler/);
+  assert.match(main, /requestAnimationFrame\(draw\)/);
+  assert.match(styles, /#flamex-new-year-snow\{pointer-events:none/);
+  assert.match(main, /const resizeHandler = \(\) => resize\(\)/);
+});
