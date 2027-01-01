@@ -60,9 +60,16 @@ Deno.serve(async (req: Request) => {
       if (response.status === 503) {
         return reply({ error: "Бесплатный каталог текстов временно перегружен. Попробуй позже." }, 503);
       }
+      const fallbackUrl = "https://lyricfinder.net/?" + new URLSearchParams({ q: query });
       if (!response.ok) {
-        console.error("Free lyrics index failed:", response.status);
-        return reply({ error: "Бесплатный поиск по фрагменту текста временно недоступен." }, 502);
+        console.warn("Free lyrics index unavailable:", response.status);
+        return reply({
+          results: [],
+          source: "Free lyrics index",
+          unavailable: true,
+          fallback_url: fallbackUrl,
+          message: "Встроенный бесплатный индекс сейчас недоступен. Можно продолжить поиск на бесплатном сайте LyricFinder.",
+        });
       }
       const data = await response.json();
       const tracks = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
@@ -85,7 +92,8 @@ Deno.serve(async (req: Request) => {
           };
         }).filter((track: any) => track.title && track.artist),
         source: "Free lyrics index",
-        note: "Поиск выполняется по уже проиндексированным текстам. Каталог бесплатный и не требует API-ключа; в нём есть не все песни.",
+        fallback_url: fallbackUrl,
+        note: "Поиск выполняется по уже проиндексированным текстам. Каталог бесплатный; в нём есть не все песни.",
       });
     }
 
