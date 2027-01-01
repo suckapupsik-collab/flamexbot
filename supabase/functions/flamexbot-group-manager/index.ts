@@ -245,6 +245,9 @@ Deno.serve(async (req: Request) => {
       if (punishmentActive && moderation.enabled === true && !botRights.can_restrict_members) {
         return reply({ error: "bot_restrict_permission_required", message: "Для мутов и банов выдай FLAMEXBOT право ограничивать участников." }, 409);
       }
+      if (raidProtection.enabled === true && !botRights.can_restrict_members) {
+        return reply({ error: "bot_restrict_permission_required", message: "Для защиты от рейдов выдай FLAMEXBOT право ограничивать участников." }, 409);
+      }
       const now = new Date().toISOString();
       const { error: saveError } = await admin.from("flamexbot_group_settings").upsert({
         group_id: groupId, moderation, welcome, goodbye, rules_text: rulesText, raid_protection: raidProtection, updated_at: now,
