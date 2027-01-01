@@ -95,7 +95,7 @@ Deno.serve(async (req: Request) => {
       return reply({ ok: true, groups: items });
     }
 
-    if (action === "list_members" || action === "list_moderation" || action === "list_moderation_events" || action === "moderation_action" || action === "revoke_restriction" || action === "issue_warning" || action === "revoke_warning" || action === "group_stats" || action === "group_export || action === "list_exceptions" || action === "add_exception" || action === "remove_exception") {
+    if (action === "list_members" || action === "list_moderation" || action === "list_moderation_events" || action === "moderation_action" || action === "revoke_restriction" || action === "issue_warning" || action === "revoke_warning" || action === "group_stats" || action === "group_export" || action === "list_exceptions" || action === "add_exception" || action === "remove_exception") {
       const groupId = String(body?.group_id || "");
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId)) return reply({ error: "invalid_group_id" }, 400);
       const { data: group, error: groupError } = await admin.from("flamexbot_managed_groups")
