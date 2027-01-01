@@ -31,10 +31,12 @@ test('support administration requires owner or an active staff record and assign
   assert.match(support, /action==="download_attachment"/);
 });
 
-test('support panel is exposed only to owner or active staff', () => {
+test('support panel provides customer self-service while keeping staff controls role-gated', () => {
   assert.match(main, /state\.isSupportStaff=!supportStaffResult\.error/);
-  assert.match(main, /support_center.*state\.isAdmin\|\|state\.isSupportStaff/);
+  assert.match(main, /\['support_center',featureIllustration\('support'/);
   assert.match(main, /renderSupportCenter\(host\)/);
+  assert.match(main, /renderMySupport\(host\)/);
+  assert.match(main, /state\.isAdmin\|\|state\.isSupportStaff\)await renderSupportCenter/);
   assert.match(main, /functions\.invoke\('flamexbot-support'/);
 });
 
@@ -65,4 +67,22 @@ test('support ticket intake uses a stable submission key and unique Telegram mes
   assert.match(bot,/telegram_message_id: Number\(message\.message_id\)/);
   assert.match(migration,/flamexbot_support_ticket_submission_once/);
   assert.match(migration,/flamexbot_support_user_message_once/);
+});
+
+test('customer ticket API is profile-scoped and never returns internal notes',()=>{
+  assert.match(support,/action==="my_list"/);
+  assert.match(support,/action==="my_detail"/);
+  assert.match(support,/action==="my_reply"/);
+  assert.match(support,/action==="my_reopen"/);
+  assert.match(support,/eq\("profile_id",userId\)/);
+  assert.match(support,/eq\("is_internal",false\)/);
+  assert.match(support,/author_role:"user"/);
+  assert.match(support,/action:"user_reopened"/);
+});
+test('customer support Mini App provides history, reply and reopen actions',()=>{
+  assert.match(main,/async function renderMySupport/);
+  assert.match(main,/my-support-filter/);
+  assert.match(main,/my-support-reply/);
+  assert.match(main,/my-support-reopen/);
+  assert.match(main,/openTelegramLink/);
 });
