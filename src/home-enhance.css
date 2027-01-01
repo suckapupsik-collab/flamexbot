@@ -2,13 +2,13 @@
 @keyframes home-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes home-flicker{0%,100%{transform:scale(1) rotate(-2deg)}50%{transform:scale(1.12) rotate(2deg)}}
 
-#page-content>*{animation:home-rise .5s cubic-bezier(.2,.8,.2,1) both}
-#page-content>*:nth-child(2){animation-delay:.05s}
-#page-content>*:nth-child(3){animation-delay:.1s}
-#page-content>*:nth-child(4){animation-delay:.15s}
-#page-content>*:nth-child(5){animation-delay:.2s}
-#page-content>*:nth-child(6){animation-delay:.25s}
-#page-content>*:nth-child(7){animation-delay:.3s}
+#page-content.is-home-page>*{animation:home-rise .5s cubic-bezier(.2,.8,.2,1) both}
+#page-content.is-home-page>*:nth-child(2){animation-delay:.05s}
+#page-content.is-home-page>*:nth-child(3){animation-delay:.1s}
+#page-content.is-home-page>*:nth-child(4){animation-delay:.15s}
+#page-content.is-home-page>*:nth-child(5){animation-delay:.2s}
+#page-content.is-home-page>*:nth-child(6){animation-delay:.25s}
+#page-content.is-home-page>*:nth-child(7){animation-delay:.3s}
 
 .stats-grid{gap:12px}
 .stat-card{position:relative;overflow:hidden;background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015)),rgba(20,23,31,.9);border:1px solid rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
@@ -27,8 +27,17 @@
 .home-referral-card{background:linear-gradient(135deg,rgba(255,116,56,.14),rgba(122,60,255,.08)),rgba(20,23,31,.9)}
 
 @media(prefers-reduced-motion:reduce){
-  #page-content>*,.stat-card .stat-icon,.streak-symbol{animation:none!important}
+  #page-content.is-home-page>*,.stat-card .stat-icon,.streak-symbol{animation:none!important}
   .streak-row,.home-feature-card{transition:none}
 }
 
-@media(prefers-reduced-motion:reduce){#page-content>*{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){#page-content.is-home-page>*{animation:none!important;transition:none!important}}
+
+/* Small-phone overview: keep the three summary cards legible instead of squeezing them into tiny columns. */
+@media(max-width:360px){
+  #page-content.is-home-page .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  #page-content.is-home-page .stat-card{min-width:0;padding:13px 10px}
+  #page-content.is-home-page .stat-card:last-child{grid-column:1/-1}
+  #page-content.is-home-page .stat-card strong{font-size:19px}
+  #page-content.is-home-page .stat-card small{font-size:8px;letter-spacing:.04em}
+}
