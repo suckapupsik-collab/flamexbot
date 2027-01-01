@@ -2757,9 +2757,17 @@ async function renderSupportCenter(host) {
             body: JSON.stringify({ action: 'download_attachment', ticket_id: selectedId, message_id: attachment.dataset.supportAttachment, index: Number(attachment.dataset.attachmentIndex || 0) })
           });
           if (!response.ok) throw new Error('Не удалось открыть вложение.');
-          const url = URL.createObjectURL(await response.blob());
-          window.open(url, '_blank', 'noopener');
-          setTimeout(() => URL.revokeObjectURL(url), 60000);
+          const blob = await response.blob();
+          const url = URL.createObjectURL(blob);
+          const preview = document.createElement('div');
+          preview.className = 'support-attachment-modal';
+          preview.innerHTML = blob.type.startsWith('image/')
+            ? '<div class="support-attachment-dialog"><button type="button" class="support-attachment-close" aria-label="Закрыть">×</button><img alt="Вложение обращения"></div>'
+            : '<div class="support-attachment-dialog"><button type="button" class="support-attachment-close" aria-label="Закрыть">×</button><p>Файл из обращения</p><a class="primary" download="support-attachment" href="'+url+'">Скачать вложение</a></div>';
+          if(blob.type.startsWith('image/'))preview.querySelector('img').src=url;
+          host.append(preview);
+          const closePreview=()=>{preview.remove();URL.revokeObjectURL(url);};
+          preview.addEventListener('click',event=>{if(event.target===preview||event.target.closest('.support-attachment-close'))closePreview();});
         } catch (error) { toast(error.message || 'Не удалось открыть вложение.'); }
         return;
       }
