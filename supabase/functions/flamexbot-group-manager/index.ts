@@ -82,7 +82,7 @@ Deno.serve(async (req: Request) => {
       return reply({ ok: true, groups: items });
     }
 
-    if (action === "list_members" || action === "list_moderation" || action === "moderation_action" || action === "revoke_restriction") {
+    if (action === "list_members" || action === "list_moderation" || action === "moderation_action" || action === "revoke_restriction" || action === "group_stats") {
       const groupId = String(body?.group_id || "");
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId)) return reply({ error: "invalid_group_id" }, 400);
       const { data: group, error: groupError } = await admin.from("flamexbot_managed_groups")
@@ -96,6 +96,40 @@ Deno.serve(async (req: Request) => {
       ]);
       if (!isGroupAdmin(userMember)) return reply({ error: "telegram_admin_required" }, 403);
       if (!isGroupAdmin(botMember)) return reply({ error: "bot_admin_required" }, 409);
+
+      if (action === "group_stats") {
+        const since = new Date(Date.now() - 7 * 86400000).toISOString();
+        const [
+          { count: observedMembers, error: membersCountError },
+          { count: activeMembers7d, error: activeCountError },
+          { count: events7d, error: eventsCountError },
+          { data: topMembers, error: topMembersError },
+          { data: recentEvents, error: recentEventsError },
+        ] = await Promise.all([
+          admin.from("flamexbot_group_members").select("telegram_user_id", { count: "exact", head: true }).eq("group_id", groupId),
+          admin.from("flamexbot_group_members").select("telegram_user_id", { count: "exact", head: true }).eq("group_id", groupId).gte("last_seen_at", since),
+          admin.from("flamexbot_group_events").select("id", { count: "exact", head: true }).eq("group_id", groupId).gte("created_at", since),
+          admin.from("flamexbot_group_members").select("telegram_user_id,username,first_name,last_name,message_count,last_seen_at")
+            .eq("group_id", groupId).order("message_count", { ascending: false }).order("last_seen_at", { ascending: false }).limit(5),
+          admin.from("flamexbot_group_events").select("event_type,created_at,details")
+            .eq("group_id", groupId).order("created_at", { ascending: false }).limit(12),
+        ]);
+        if (membersCountError) throw membersCountError;
+        if (activeCountError) throw activeCountError;
+        if (eventsCountError) throw eventsCountError;
+        if (topMembersError) throw topMembersError;
+        if (recentEventsError) throw recentEventsError;
+        const messageCount = (topMembers || []).reduce((sum: number, member: any) => sum + Number(member.message_count || 0), 0);
+        return reply({ ok: true, stats: {
+          observed_members: observedMembers || 0,
+          active_members_7d: activeMembers7d || 0,
+          events_7d: events7d || 0,
+          top_members: topMembers || [],
+          recent_events: recentEvents || [],
+          top_five_message_count: messageCount,
+          message_count_scope: "top_five_only",
+        }});
+      }
 
       if (action === "list_members") {
         const search = String(body?.search || "").trim().replace(/[%_,.()]/g, " ").slice(0, 80);
