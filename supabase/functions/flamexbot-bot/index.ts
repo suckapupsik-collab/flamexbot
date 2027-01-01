@@ -4578,11 +4578,11 @@ async function handleSuccessfulPayment(message: any) {
       const currentTitle = applied.current_title ? String(applied.current_title).replace(/[&<>"]/g, (c: string) => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;",
       }[c] as string)) : null;
-      const titleLine = currentTitle ? `\\nТекущий титул: <b>${currentTitle}</b>.` : "";
+      const titleLine = currentTitle ? `\nТекущий титул: <b>${currentTitle}</b>.` : "";
       const unlockedLine = Array.isArray(applied.unlocked_titles) && applied.unlocked_titles.length
-        ? `\\nОткрыто новых титулов: <b>${applied.unlocked_titles.length}</b>.` : "";
+        ? `\nОткрыто новых титулов: <b>${applied.unlocked_titles.length}</b>.` : "";
       await sendRichTelegramMessage(message.chat.id,
-        `⭐ <b>Спасибо за поддержку FLAMEXBOT!</b>\\nЗачислено: <b>${Number(applied.stars_amount)} ⭐</b>.\\nВсего: <b>${Number(applied.total_stars)} ⭐</b>.${titleLine}${unlockedLine}`,
+        `⭐ <b>Спасибо за поддержку FLAMEXBOT!</b>\nЗачислено: <b>${Number(applied.stars_amount)} ⭐</b>.\nВсего: <b>${Number(applied.total_stars)} ⭐</b>.${titleLine}${unlockedLine}`,
         "HTML", { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }]] });
     } else {
       console.log("Donation payment update already applied", chargeId);
