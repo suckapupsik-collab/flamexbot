@@ -25,7 +25,7 @@ const ILLUSTRATION_GLYPHS = {
   home:'✦',chats:'⌁','sticker-packs':'▣',sticker:'◇',groups:'♙',support:'✉',assistant:'✧',
   friends:'♧',directory:'◎',requests:'↗',developer:'⌘',premium:'✧',
   fire:'♨','year-recap':'✳',commands:'⌘',wheel:'◌',
-  tariffs:'◇',wallet:'◈',music:'♫',settings:'⚙',users:'◎',achievements:'✦',
+  tariffs:'◇',wallet:'◈',music:'♫',steam:'◉',settings:'⚙',users:'◎',achievements:'✦',
   'daily-rewards':'✧',history:'⌁',quotes:'❞',shop:'◆',season:'✦',
 };
 function featureIllustration(name, alt, className = 'feature-illustration') {
@@ -595,7 +595,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
 }
 const PAGE_LABELS = {
   home:'Обзор', groups:'Группы', assistant:'Личный помощник', support_center:'Техподдержка', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
-  missions:'Ежедневные задания', wallet:'Баланс', music:'Музыка', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
+  missions:'Ежедневные задания', wallet:'Баланс', music:'Музыка', steam:'Steam', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
   commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
 };
 const BADGE_META = {
@@ -725,6 +725,7 @@ function renderApp() {
     ['season_hub',featureIllustration('season','Сезон','menu-illustration'),'Сезон','Пропуск, рейтинг, события и промокоды'],
     ['wallet',featureIllustration('wallet','Баланс','menu-illustration'),'Баланс','Монеты и пополнение'],
     ['music',featureIllustration('music','Музыка','menu-illustration'),'Музыка','Поиск по названию, исполнителю и тексту'],
+    ['steam',featureIllustration('steam','Steam','menu-illustration'),'Steam','Профиль и библиотека игр'],
     ['achievements',featureIllustration('achievements','Достижения','menu-illustration'),'Достижения','Коллекция наград'],
     ['commands',featureIllustration('tools','Все команды','menu-illustration'),'Все команды','Полный список команд'],
     ['tariffs',featureIllustration('tariffs','Тарифы','menu-illustration'),'Тарифы','Подписка и дополнения'],
@@ -878,6 +879,7 @@ async function loadPage() {
     else if(state.page==='year_recap') await renderYearRecap(host);
     else if(state.page==='wallet') await renderWallet(host);
     else if(state.page==='music') await renderMusic(host);
+    else if(state.page==='steam') await renderSteam(host);
     else if(state.page==='season_hub') await renderSeasonHub(host);
     else if(state.page==='season') await renderSeasonPass(host);
     else if(state.page==='leaderboard') await renderSeasonLeaderboard(host);
@@ -4320,6 +4322,49 @@ async function renderMusic(host) {
     }finally{
       button.disabled=false;button.textContent='Найти музыку';
     }
+  });
+}
+
+
+async function renderSteam(host) {
+  host.innerHTML='<div class="loading-state">Загружаем профиль Steam…</div>';
+  const {data:account,error}=await supabase.from('flamexbot_steam_accounts')
+    .select('steam_id,persona_name,avatar_url,profile_url,visibility_state,game_count,owned_games,linked_at,last_synced_at')
+    .eq('user_id',state.session.user.id).maybeSingle();
+  const params=new URLSearchParams(window.location.search);
+  const steamStatus=params.get('steam'),steamReason=params.get('steam_reason');
+  if(steamStatus){
+    if(steamStatus==='linked')toast(steamReason==='api_key_missing'?'Steam подключён. Для загрузки библиотеки добавь STEAM_WEB_API_KEY.':'Steam успешно подключён.');
+    else toast(steamReason==='steam_auth_cancelled'?'Подключение Steam отменено.':'Не удалось подключить Steam. Попробуй ещё раз.');
+    params.delete('steam');params.delete('steam_reason');
+    const cleanUrl=window.location.pathname+(params.toString()?'?'+params.toString():'')+window.location.hash;
+    window.history.replaceState(window.history.state,'',cleanUrl);
+  }
+  if(error){
+    host.innerHTML='<div class="page-heading"><div class="eyebrow">STEAM INTEGRATION</div><h1>Steam</h1></div><section class="business-card"><p class="business-warning">Не удалось загрузить данные Steam.</p><button class="outline" id="steam-retry">Повторить</button></section>';
+    host.querySelector('#steam-retry')?.addEventListener('click',()=>renderSteam(host));
+    return;
+  }
+  const games=Array.isArray(account?.owned_games)?account.owned_games:[];
+  const avatarUrl=/^https:\/\//i.test(String(account?.avatar_url||''))?esc(account.avatar_url):'';
+  const profileUrl=/^https:\/\//i.test(String(account?.profile_url||''))?esc(account.profile_url):'';
+  const visibility=account?.visibility_state==='public'?'Открытый профиль':account?.visibility_state==='private'?'Приватный профиль':'Статус приватности неизвестен';
+  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · STEAM CONNECT</div><h1>Steam</h1><p class="muted">Подключи аккаунт через официальный Steam OpenID. FLAMEXBOT не получает и не хранит пароль Steam.</p></div>
+    <section class="business-card steam-account-card">
+      ${account?`<div class="steam-profile-head">${avatarUrl?'<img src="'+avatarUrl+'" alt="" class="steam-avatar">':'<div class="steam-avatar-fallback">◉</div>'}<div class="steam-profile-copy"><b>${esc(account.persona_name||'Steam пользователь')}</b><small>Steam ID: ${esc(account.steam_id)}</small><small>${visibility}</small>${profileUrl?'<a href="'+profileUrl+'" target="_blank" rel="noopener noreferrer">Открыть профиль Steam ↗</a>':''}</div><span class="business-status is-connected">ПОДКЛЮЧЁН</span></div>
+        <div class="steam-stats"><div><b>${Number(account.game_count||0).toLocaleString('ru-RU')}</b><small>Игр в библиотеке</small></div><div><b>${games.length.toLocaleString('ru-RU')}</b><small>Загружено в FLAMEXBOT</small></div></div>
+        ${games.length?`<div class="section-heading"><div><div class="eyebrow">STEAM LIBRARY</div><h3>Игры с наибольшим временем</h3></div><span class="payment-history-count">${games.length}</span></div><div class="steam-game-list">${games.slice(0,30).map(game=>`<div class="steam-game-row"><div><b>${esc(game.name||'Игра')}</b><small>App ID: ${Number(game.app_id)||0}</small></div><strong>${(Number(game.playtime_minutes||0)/60).toLocaleString('ru-RU',{maximumFractionDigits:1})} ч</strong></div>`).join('')}</div>`:'<div class="empty-state">Библиотека недоступна. Проверь публичность профиля Steam и наличие STEAM_WEB_API_KEY на сервере.</div>'}
+        <small class="muted">Последняя синхронизация: ${account.last_synced_at?formatMskDateTime(account.last_synced_at):'ещё не выполнялась'}.</small>`:'<div class="steam-unlinked"><div class="steam-logo-mark">◉</div><h3>Подключи Steam</h3><p class="muted">Авторизация проходит на стороне Steam. После подтверждения FLAMEXBOT получит Steam ID, публичный профиль и доступную библиотеку игр.</p><span class="business-status">НЕ ПОДКЛЮЧЁН</span></div>'}
+      <div class="steam-connect-actions"><button class="primary" id="steam-connect">${account?'Обновить подключение':'Подключить Steam'}</button></div>
+      <small class="muted">Для загрузки аватара, имени и библиотеки требуется серверный секрет STEAM_WEB_API_KEY. Ключ не передаётся в браузер.</small>
+    </section>`;
+  host.querySelector('#steam-connect')?.addEventListener('click',async event=>{
+    const button=event.currentTarget;button.disabled=true;button.textContent='Подготавливаем Steam…';
+    try{
+      const {data,error}=await supabase.functions.invoke('steam-openid-start',{body:{}});
+      if(error||data?.error||!data?.redirect_url)throw new Error(data?.error||error?.message||'Не удалось начать подключение Steam.');
+      window.location.assign(data.redirect_url);
+    }catch(error){toast(error?.message||'Ошибка подключения Steam');button.disabled=false;button.textContent=account?'Обновить подключение':'Подключить Steam';}
   });
 }
 
