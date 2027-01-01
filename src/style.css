@@ -2834,3 +2834,58 @@ span.avatar-fallback{display:inline-grid;place-items:center;aspect-ratio:1/1}
 @media(max-width:520px){.steam-connect-actions>*{flex:1 1 100%}}
 
 .steam-stats{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}
+
+
+/* About FLAMEXBOT and dedicated section artwork */
+.about-page-heading,.steam-page-heading{display:flex;align-items:center;gap:15px;margin-bottom:20px}
+.about-page-heading>img,.steam-page-heading>img{width:64px;height:64px;flex:none}
+.about-page-heading h1,.steam-page-heading h1{margin:0}
+.about-page-heading .muted,.steam-page-heading .muted{margin:5px 0 0}
+.about-project-card{display:grid;grid-template-columns:58px minmax(0,1fr);gap:14px;align-items:center;background:radial-gradient(ellipse at 92% 0%,rgba(153,104,235,.16),transparent 46%),linear-gradient(145deg,#211a30,#17151c)}
+.about-project-mark{width:54px;height:54px;display:grid;place-items:center;border:1px solid #5b4384;border-radius:17px;background:#30234a;color:#f4d45c;font-size:30px}
+.about-project-card h2{margin:2px 0 5px;font:800 21px Manrope}
+.about-project-card p,.about-channel-card>p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+.about-facts{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.about-facts>div{display:grid;gap:5px;padding:12px;border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.025)}
+.about-facts small,.about-owner-profile small,.about-owner-profile span{font-size:10px;color:var(--muted)}
+.about-facts b{font-size:12px;overflow-wrap:anywhere}
+.about-owner-profile{display:flex;align-items:center;gap:13px;flex-wrap:wrap}
+.about-owner-profile>div:not(.about-owner-avatar-fallback){display:grid;gap:4px;flex:1;min-width:120px}
+.about-owner-profile>div>b{font-size:13px}
+.about-owner-profile>div>span{color:#d8b7ff}
+.about-owner-avatar,.about-owner-avatar-fallback{width:58px;height:58px;border-radius:16px;object-fit:cover;background:#292039}
+.about-owner-avatar-fallback{display:grid;place-items:center;color:#f4d45c;font-size:24px}
+.about-owner-profile>a{font-size:11px;text-decoration:none}
+.about-channel-mark{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#29203b;color:#bfa0ff;font-size:20px}
+.about-channel-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+.about-channel-actions a{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-size:11px;padding:10px 14px}
+.about-release-list{display:grid;gap:9px}
+.about-release{border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.02);overflow:hidden}
+.about-release[open]{border-color:rgba(155,113,225,.55);background:rgba(122,81,184,.07)}
+.about-release summary{display:flex;align-items:center;gap:11px;padding:13px;cursor:pointer;list-style:none}
+.about-release summary::-webkit-details-marker{display:none}
+.about-release-version{padding:6px 8px;border-radius:8px;background:#382752;color:#f4d45c;font:800 10px Manrope;white-space:nowrap}
+.about-release-title{display:grid;gap:4px;flex:1;min-width:0}
+.about-release-title b{font-size:12px}
+.about-release-title small{font-size:10px;color:var(--muted);line-height:1.4}
+.about-release time{font-size:9px;color:var(--muted);white-space:nowrap}
+.about-release-details{padding:0 14px 14px;display:grid;gap:12px}
+.about-release-details section{display:grid;gap:6px}
+.about-release-details section>b{font-size:11px}
+.about-release-details ul{margin:0;padding-left:18px;color:var(--muted);font-size:11px;line-height:1.6}
+.about-release-details p{margin:0;color:var(--muted);font-size:11px;line-height:1.55;white-space:pre-wrap}
+.about-release-details>a,.about-admin-release>a{font-size:10px;color:#c9a8ff;text-decoration:none}
+.about-info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.about-info-grid article{padding:12px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02)}
+.about-info-grid b{font-size:11px}
+.about-info-grid p{margin:6px 0 0;color:var(--muted);font-size:10px;line-height:1.55}
+.about-release-form{display:grid;gap:10px}
+.about-release-form label{display:grid;gap:6px;font-size:11px;color:var(--muted);font-weight:700}
+.about-release-form input,.about-release-form textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:#19171e;color:var(--text);font:inherit;font-weight:400;resize:vertical}
+.about-admin-release-list{display:grid;gap:8px;margin-top:16px}
+.about-admin-release{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px;border:1px solid var(--line);border-radius:10px}
+.about-admin-release>div{display:grid;gap:4px;min-width:0}
+.about-admin-release b{font-size:11px}
+.about-admin-release small{font-size:10px;color:var(--muted)}
+.about-admin-release button{font-size:10px;white-space:nowrap}
+@media(max-width:540px){.about-info-grid{grid-template-columns:1fr}.about-release summary{align-items:flex-start;flex-wrap:wrap}.about-release time{width:100%;padding-left:0}.about-project-card{grid-template-columns:46px minmax(0,1fr)}.about-project-mark{width:44px;height:44px}.about-page-heading>img,.steam-page-heading>img{width:52px;height:52px}}
