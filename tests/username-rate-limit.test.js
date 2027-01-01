@@ -24,7 +24,7 @@ test("a single search checks at most three candidates and exposes only one",()=>
 
 test("public Bot API rate limiting becomes unavailable rather than a free username",()=>{
   assert.match(edge,/outcome\("telegram_bot_api.getChat","rate_limited"/);
-  assert.match(edge,/status:"unavailable"/);
+  assert.match(await readFile(new URL("../supabase/functions/flamexbot-username-finder/evidence-classifier.js",import.meta.url),"utf8"),/status: "unavailable"/);
   assert.match(edge,/PUBLIC_SOURCE_UNAVAILABLE/);
   assert.doesNotMatch(edge,/status:"free"|FLOOD_WAIT|MTPROTO/);
 });
