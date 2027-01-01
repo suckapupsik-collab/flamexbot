@@ -120,3 +120,17 @@ test('resolved ticket owners can submit one satisfaction rating',async()=>{
   assert.match(main,/action:'my_rate'/);
   assert.match(migration,/rating between 1 and 5/);
 });
+
+
+test('resolved support tickets are auto-closed only after seven inactive days and audited', async () => {
+  const migration = await readFile(new URL('../supabase/migrations/20270102030000_support_auto_close.sql', import.meta.url), 'utf8');
+  assert.match(migration, /where status = 'resolved'/);
+  assert.match(migration, /updated_at <= now\(\) - p_idle/);
+  assert.match(migration, /status = 'closed'/);
+  assert.match(migration, /closed_at = now\(\)/);
+  assert.match(migration, /'auto_closed'/);
+  assert.match(migration, /'flamexbot-support-auto-close'/);
+  assert.match(migration, /'17 3 \* \* \*'/);
+  assert.match(migration, /interval ''7 days''/);
+  assert.match(migration, /revoke all on function/);
+});
