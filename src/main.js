@@ -2647,7 +2647,7 @@ async function renderGroups(host) {
     const disabled=group.manageable?'':'disabled';
     return '<section class="managed-group-detail"><div class="managed-group-detail-head"><div><div class="eyebrow">GROUP CONTROL</div><h2>'+esc(group.title)+'</h2><p class="muted">'+(group.manageable?'Права администратора подтверждены через Telegram.':'Нет подтверждённых прав управления. Верни боту и аккаунту права администратора.')+'</p></div><div class="managed-group-head-actions"><span class="managed-group-status '+(group.manageable?'is-online':'is-warning')+'">'+(group.manageable?'Подключена':'Нет доступа')+'</span><button type="button" class="outline small" data-managed-group-remove="'+esc(group.id)+'">Удалить из панели</button></div></div>'+
       '<div class="managed-group-metrics"><div><b>'+(group.member_count==null?'—':Number(group.member_count).toLocaleString('ru-RU'))+'</b><small>Участники</small></div><div><b>'+Number(group.warnings_count||0)+'</b><small>Предупреждения</small></div><div><b>'+Number(group.active_restrictions||0)+'</b><small>Активные наказания</small></div></div>'+
-      '<section class="managed-group-stats"><div class="section-heading"><h3>Статистика группы</h3><button type="button" class="outline small" data-group-stats-refresh>Обновить</button></div><div id="managed-group-stats-content"><p class="muted">Загружаем статистику…</p></div></section>'+
+      '<section class="managed-group-stats"><div class="section-heading"><h3>Статистика группы</h3><div class="button-row"><button type="button" class="outline small" data-group-stats-export>Экспорт CSV</button><button type="button" class="outline small" data-group-stats-refresh>Обновить</button></div></div><div id="managed-group-stats-content"><p class="muted">Загружаем статистику…</p></div></section>'+
       '<div class="managed-group-permissions"><span>Бот: '+esc(group.bot_status)+'</span><span>'+(group.bot_permissions?.can_delete_messages?'Удаление сообщений ✓':'Удаление сообщений ✕')+'</span><span>'+(group.bot_permissions?.can_restrict_members?'Ограничения ✓':'Ограничения ✕')+'</span></div>'+
       '<form id="managed-group-settings" data-group-id="'+esc(group.id)+'"><h3>Модерация</h3>'+
       '<label class="managed-setting-row"><span><b>Автомодерация</b><small>Включить правила фильтрации</small></span><input type="checkbox" name="mod_enabled" '+(moderation.enabled?'checked':'')+' '+disabled+'></label>'+
@@ -2839,6 +2839,43 @@ async function renderGroups(host) {
       if(eventsPage){const page=host.__moderationEventPage||{};if(eventsPage.disabled)return;const nextOffset=eventsPage.dataset.groupEventsPage==='next'?page.offset+page.limit:Math.max(0,page.offset-page.limit);await loadGroupModerationEvents(page.groupId,nextOffset);return;}
       const eventsRefresh=event.target.closest('[data-group-events-refresh]');
       if(eventsRefresh){await loadGroupModerationEvents(state.selectedManagedGroupId);return;}
+      const statsExport=event.target.closest('[data-group-stats-export]');
+      if(statsExport){
+        if(!state.selectedManagedGroupId)return;
+        statsExport.disabled=true;
+        try{
+          const data=await callGroup({action:'group_export',group_id:state.selectedManagedGroupId});
+          const columns=['Раздел','Показатель','Значение','Имя','Фамилия','Username','Telegram ID','Сообщения','Первое появление','Последняя активность','Тип события','ID автора','ID участника','Дата события','Детали'];
+          const rows=[columns];
+          Object.entries(data.stats||{}).forEach(([key,value])=>{
+            if(value===null||typeof value==='object')return;
+            rows.push(['Сводка',key,String(value),'','','','','','','','','','','','']);
+          });
+          (data.members||[]).forEach(member=>rows.push([
+            'Участник','','',member.first_name||'',member.last_name||'',member.username||'',member.telegram_user_id||'',
+            member.message_count||0,member.first_seen_at||'',member.last_seen_at||'','','','','',''
+          ]));
+          (data.events||[]).forEach(item=>rows.push([
+            'Событие','','','','','','','','','',item.event_type||'',item.actor_telegram_id||'',item.target_telegram_id||'',
+            item.created_at||'',JSON.stringify(item.details||{})
+          ]));
+          const cell=value=>{
+            let text=String(value??'');
+            if(/^[=+\-@\t\r]/.test(text))text="'"+text;
+            return '"'+text.replace(/"/g,'""')+'"';
+          };
+          const csv='\ufeff'+rows.map(row=>row.map(cell).join(';')).join('\r\n');
+          const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+          const anchor=document.createElement('a');anchor.href=url;
+          anchor.download='flamexbot-group-'+state.selectedManagedGroupId+'-'+new Date().toISOString().slice(0,10)+'.csv';
+          document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+          const limits=data.limits||{};
+          toast('Экспорт готов: '+(data.members||[]).length+' участников, '+(data.events||[]).length+' событий за 90 дней.'+
+            (limits.members_truncated||limits.events_truncated?' Данные ограничены первыми 5000 строками каждого раздела.':''));
+        }catch(error){toast(error.message||'Не удалось экспортировать статистику.');}
+        finally{statsExport.disabled=false;}
+        return;
+      }
       const statsRefresh=event.target.closest('[data-group-stats-refresh]');
       if(statsRefresh){await loadGroupStats(state.selectedManagedGroupId);return;}
       const automationToggle=event.target.closest('[data-group-automation-toggle]');
