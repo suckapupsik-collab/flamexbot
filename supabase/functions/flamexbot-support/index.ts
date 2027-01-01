@@ -156,6 +156,7 @@ Deno.serve(async(req:Request)=>{
         const access=await ownedTicket(String(body?.ticket_id||""));
         if(!access.ticket)return reply({error:access.error},access.error==="invalid_ticket_id"?400:404);
         if(!["resolved","closed"].includes(String(access.ticket.status)))return reply({error:"ticket_not_resolved",message:"Оценить можно только решённое обращение."},409);
+        if(access.ticket.rating!=null)return reply({error:"ticket_already_rated",message:"Это обращение уже оценено."},409);
         const rating=Number(body?.rating),comment=String(body?.comment||"").trim().slice(0,500);
         if(!Number.isInteger(rating)||rating<1||rating>5)return reply({error:"invalid_rating"},400);
         const {error}=await admin.from("flamexbot_support_tickets").update({
