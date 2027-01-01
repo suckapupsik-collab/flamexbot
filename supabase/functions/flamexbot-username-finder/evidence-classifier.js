@@ -45,7 +45,7 @@ export function classifyUsernameEvidence(methods = []) {
   }
 
   return {
-    status: "error",
+    status: "inconclusive",
     error_code: "INSUFFICIENT_PUBLIC_EVIDENCE",
   };
 }
