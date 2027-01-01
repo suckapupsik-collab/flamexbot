@@ -84,6 +84,39 @@ Deno.serve(async(req:Request)=>{
    const {data,error}=await admin.from("flamexbot_personal_automation_events").select("id,rule_id,telegram_chat_id,telegram_user_id,message_id,trigger_type,status,reason,created_at").eq("profile_id",profileId).order("created_at",{ascending:false}).limit(100);
    if(error)throw error;return reply({ok:true,events:data||[]});
   }
+  if(action==="quick_replies_list"){
+   const {data,error}=await admin.from("flamexbot_personal_quick_replies")
+    .select("id,name,category,content,created_at,updated_at").eq("profile_id",profileId)
+    .order("category",{ascending:true}).order("name",{ascending:true}).limit(100);
+   if(error)throw error;
+   return reply({ok:true,quick_replies:data||[]});
+  }
+  if(action==="quick_reply_save"){
+   const input=body?.quick_reply&&typeof body.quick_reply==="object"?body.quick_reply:{};
+   const id=String(input.id||"");
+   const name=String(input.name||"").trim(),category=String(input.category||"Общее").trim(),content=String(input.content||"").trim();
+   if(name.length<2||name.length>80||category.length<2||category.length>40||content.length<1||content.length>2000)return reply({error:"invalid_quick_reply"},400);
+   const record={profile_id:profileId,name,category,content,updated_at:new Date().toISOString()};
+   if(id){
+    if(!/^[0-9a-f-]{36}$/i.test(id))return reply({error:"invalid_quick_reply_id"},400);
+    const {data,error}=await admin.from("flamexbot_personal_quick_replies").update(record).eq("id",id).eq("profile_id",profileId)
+     .select("id,name,category,content,created_at,updated_at").maybeSingle();
+    if(error)throw error;if(!data)return reply({error:"quick_reply_not_found"},404);
+    return reply({ok:true,quick_reply:data});
+   }
+   const {data,error}=await admin.from("flamexbot_personal_quick_replies").insert(record)
+    .select("id,name,category,content,created_at,updated_at").single();
+   if(error?.code==="23505")return reply({error:"quick_reply_name_exists",message:"Шаблон с таким названием уже существует."},409);
+   if(error)throw error;
+   return reply({ok:true,quick_reply:data});
+  }
+  if(action==="quick_reply_delete"){
+   const id=String(body?.id||"");
+   if(!/^[0-9a-f-]{36}$/i.test(id))return reply({error:"invalid_quick_reply_id"},400);
+   const {error}=await admin.from("flamexbot_personal_quick_replies").delete().eq("id",id).eq("profile_id",profileId);
+   if(error)throw error;
+   return reply({ok:true});
+  }
   if(action==="business_status"){
    const {data,error}=await admin.from("flamexbot_business_connections").select("is_enabled,rights,connected_at,updated_at").eq("profile_id",profileId).maybeSingle();
    if(error)throw error;
