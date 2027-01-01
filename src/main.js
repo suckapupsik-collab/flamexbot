@@ -2668,10 +2668,11 @@ async function renderGroups(host) {
       '<button class="primary" type="submit" '+disabled+'>Сохранить настройки</button></form>'+
       '<form id="managed-group-copy-settings" data-group-id="'+esc(group.id)+'"><h3>Копирование настроек</h3><p class="muted">Перенесёт правила модерации, приветствия, правила и автоматизации в другую подключённую группу, заменив её текущие настройки.</p><select name="target_group_id" required '+disabled+'>'+groups.filter(item=>item.id!==group.id).map(item=>'<option value="'+esc(item.id)+'">'+esc(item.title)+'</option>').join('')+'</select><button type="submit" class="outline small" '+(disabled||groups.length<2?'disabled':'')+'>Копировать в группу</button></form>'+
       '<section class="managed-group-automations"><h3>Автоматизация сообщений</h3><p class="muted">Автоответы по ключевым словам или на любое сообщение. Расписание указывается по UTC.</p><form id="managed-group-automation-form" data-group-id="'+esc(group.id)+'"><input name="name" maxlength="80" placeholder="Название правила" required '+disabled+'><select name="trigger_type" '+disabled+'><option value="keyword">По ключевым словам</option><option value="any">На любое сообщение</option></select><input name="keywords" maxlength="1200" placeholder="Ключевые слова через запятую" '+disabled+'><textarea name="reply_text" maxlength="4000" placeholder="Текст ответа. Переменные: {name}, {username}" required '+disabled+'></textarea><label class="managed-setting-row"><span><b>Ограничить время работы</b><small>Время UTC, включая переход через полночь</small></span><input type="checkbox" name="schedule_enabled" '+disabled+'></label><div class="managed-group-number-row"><label>С начала<input type="time" name="active_start" value="09:00" '+disabled+'></label><label>До<input type="time" name="active_end" value="18:00" '+disabled+'></label><label>Пауза, сек.<input type="number" name="cooldown_seconds" min="0" max="86400" value="60" '+disabled+'></label><label>Удалить ответ через, сек.<input type="number" name="delete_after_seconds" min="0" max="169200" value="0" '+disabled+'></label></div><small class="muted">0 — не удалять. Максимум 47 часов; удаляются только ответы FLAMEXBOT.</small><button class="outline small" type="submit" '+disabled+'>Добавить автоматизацию</button></form><div id="managed-group-automations-list">Загружаем правила…</div></section>'+
-      '<section class="managed-group-events"><h3>Последние события</h3>'+((group.events||[]).map(event=>'<div class="managed-group-event"><b>'+esc(({group_connected:'Группа подключена',bot_reconnected:'Бот переподключён',bot_permissions_lost:'Права бота изменились',settings_updated:'Настройки обновлены',member_punished:'Участник наказан',member_banned:'Участник заблокирован',member_muted:'Участнику выдан мут',restriction_revoked:'Наказание снято',raid_protection_triggered:'Сработала защита от рейда',member_join_batch:'Новые участники'}[event.event_type]||'Событие группы'))+'</b><small>'+esc(formatMskDateTime(event.created_at))+'</small></div>').join('')||'<p class="muted">Событий пока нет.</p>')+'</section>'+
+      '<section class="managed-group-events"><div class="section-heading"><h3>Журнал модерации</h3><button type="button" class="outline small" data-group-events-refresh>Обновить</button></div><div id="managed-group-events-list">Загружаем журнал…</div></section>'+
       '<section class="managed-group-members"><h3>Участники группы</h3><p class="muted">Поиск работает по участникам, чьи сообщения FLAMEXBOT уже видел. Telegram Bot API не предоставляет полный список всех участников.</p><form id="managed-group-member-search" data-group-id="'+esc(group.id)+'"><input name="query" placeholder="Имя, @username или Telegram ID" maxlength="80"><button class="outline small" type="submit">Найти</button></form><div id="managed-group-members-results"></div></section>'+
       '<form id="managed-group-punish" data-group-id="'+esc(group.id)+'"><h3>Выдать наказание</h3><input name="target_telegram_id" inputmode="numeric" placeholder="Telegram ID участника" required><select name="kind"><option value="mute">Мут</option><option value="ban">Бан</option></select><select name="duration_seconds"><option value="3600">1 час</option><option value="86400">24 часа</option><option value="604800">7 дней</option><option value="2592000">30 дней</option><option value="0">Навсегда (только бан)</option></select><input name="reason" maxlength="500" placeholder="Причина (необязательно)"><button class="outline small" type="submit" '+disabled+'>Применить наказание</button></form>'+
-      '<section class="managed-group-restrictions"><h3>Активные наказания</h3><div id="managed-group-restrictions-list">Загружаем…</div><h3>История предупреждений</h3><div id="managed-group-warnings-list"></div></section></section>';
+      '<form id="managed-group-warn" data-group-id="'+esc(group.id)+'"><h3>Выдать предупреждение</h3><input name="target_telegram_id" inputmode="numeric" placeholder="Telegram ID участника" required><input name="reason" maxlength="500" minlength="2" placeholder="Причина предупреждения" required><select name="expires_in_hours"><option value="24">1 день</option><option value="168" selected>7 дней</option><option value="720">30 дней</option><option value="2160">90 дней</option></select><button class="outline small" type="submit" '+disabled+'>Выдать предупреждение</button></form>'+
+      '<section class="managed-group-restrictions"><h3>Активные наказания</h3><div id="managed-group-restrictions-list">Загружаем…</div><h3>Предупреждения</h3><div id="managed-group-warnings-list"></div></section></section>';
   };
   host.innerHTML='<section class="page-heading"><div class="eyebrow">FLAMEXBOT · GROUP CONTROL</div><h1>Группы</h1><p class="muted">Подключай свои Telegram-группы и управляй настройками из одного места.</p><a class="primary managed-group-add" href="'+connectUrl+'" target="_blank" rel="noopener noreferrer">＋ Добавить группу</a></section>'+
     '<div class="managed-groups-layout"><aside class="managed-group-list"><div class="section-heading"><h3>Мои группы</h3><span>'+groups.length+'</span></div>'+(groups.map(groupCard).join('')||'<p class="muted">Подключённых групп пока нет.</p>')+'</aside><div id="managed-group-panel">'+detail(selected)+'</div></div>'+
@@ -2694,8 +2695,20 @@ async function renderGroups(host) {
       const data=await callGroup({action:'list_moderation',group_id:groupId});
       root.innerHTML=(data.restrictions||[]).map(item=>'<div class="managed-group-event"><span><b>'+esc(item.restriction_type==='ban'?'Бан':'Мут')+' · '+esc(item.telegram_user_id)+'</b><small>'+esc(item.reason||'Причина не указана')+' · '+(item.ends_at?esc(formatMskDateTime(item.ends_at)):'Без срока')+'</small></span><button type="button" class="outline small" data-group-revoke="'+Number(item.id)+'">Снять</button></div>').join('')||'<p class="muted">Активных наказаний нет.</p>';
       const warningsRoot=host.querySelector('#managed-group-warnings-list');
-      if(warningsRoot)warningsRoot.innerHTML=(data.warnings||[]).slice(0,20).map(item=>'<div class="managed-group-event"><span><b>'+esc(item.telegram_user_id)+'</b><small>'+esc(item.reason)+' · '+esc(formatMskDateTime(item.created_at))+'</small></span></div>').join('')||'<p class="muted">Предупреждений пока нет.</p>';
+      if(warningsRoot)warningsRoot.innerHTML=(data.warnings||[]).slice(0,30).map(item=>'<div class="managed-group-event"><span><b>'+esc(item.telegram_user_id)+'</b><small>'+esc(item.reason)+' · '+esc(formatMskDateTime(item.created_at))+(item.expires_at?' · до '+esc(formatMskDateTime(item.expires_at)):'')+'</small></span><button type="button" class="outline small" data-group-warning-revoke="'+Number(item.id)+'">Снять</button></div>').join('')||'<p class="muted">Предупреждений пока нет.</p>';
     }catch(error){root.textContent=error.message||'Не удалось загрузить наказания.';}
+  };
+  const loadGroupModerationEvents=async(groupId,offset=0)=>{
+    const root=host.querySelector('#managed-group-events-list');if(!root)return;
+    root.innerHTML='<p class="muted">Загружаем журнал…</p>';
+    try{
+      const data=await callGroup({action:'list_moderation_events',group_id:groupId,offset,limit:25});
+      const labels={group_connected:'Группа подключена',bot_reconnected:'Бот переподключён',bot_permissions_lost:'Права бота изменились',settings_updated:'Настройки обновлены',member_punished:'Участник наказан',member_banned:'Участник заблокирован',member_muted:'Выдан мут',member_warned:'Выдано предупреждение',warning_revoked:'Предупреждение снято',restriction_revoked:'Наказание снято',raid_protection_triggered:'Сработала защита от рейда',member_join_batch:'Новые участники'};
+      const events=data.events||[];
+      host.__moderationEventPage={groupId,offset,limit:data.limit||25,total:data.total||0,hasMore:data.has_more===true};
+      root.innerHTML=events.map(item=>'<div class="managed-group-event"><span><b>'+esc(labels[item.event_type]||'Событие группы')+'</b><small>'+esc(formatMskDateTime(item.created_at))+(item.target_telegram_id?' · ID '+esc(item.target_telegram_id):'')+(item.actor_telegram_id?' · модератор '+esc(item.actor_telegram_id):'')+(item.details?.reason?' · '+esc(item.details.reason):'')+'</small></span></div>').join('')||'<p class="muted">Записей пока нет.</p>';
+      root.insertAdjacentHTML('beforeend','<div class="managed-group-pagination"><small class="muted">Показано '+(data.total?offset+1:0)+'–'+(offset+events.length)+' из '+Number(data.total||0)+'</small><div><button type="button" class="outline small" data-group-events-page="prev" '+(offset<=0?'disabled':'')+'>Назад</button><button type="button" class="outline small" data-group-events-page="next" '+(!data.has_more?'disabled':'')+'>Далее</button></div></div>');
+    }catch(error){root.textContent=error.message||'Не удалось загрузить журнал.';}
   };
   const loadGroupStats=async groupId=>{
     const root=host.querySelector('#managed-group-stats-content');if(!root)return;
@@ -2730,8 +2743,9 @@ async function renderGroups(host) {
   host.__managedGroups=groups;
   host.__managedGroupDetail=detail;
   host.__loadGroupModeration=loadGroupModeration;
+  host.__loadGroupModerationEvents=loadGroupModerationEvents;
   host.__loadGroupStats=loadGroupStats;
-  if(selected){loadGroupModeration(selected.id);loadGroupAutomations(selected.id);loadGroupStats(selected.id);}
+  if(selected){loadGroupModeration(selected.id);loadGroupModerationEvents(selected.id);loadGroupAutomations(selected.id);loadGroupStats(selected.id);}
   if(host.dataset.groupHandlersBound!=='true'){
     host.dataset.groupHandlersBound='true';
     host.addEventListener('click',event=>{
@@ -2741,7 +2755,7 @@ async function renderGroups(host) {
       const group=(host.__managedGroups||[]).find(item=>item.id===state.selectedManagedGroupId);
       host.querySelectorAll('[data-managed-group]').forEach(item=>item.classList.toggle('selected',item===button));
       const panel=host.querySelector('#managed-group-panel');if(panel)panel.innerHTML=host.__managedGroupDetail?.(group)||'';
-      if(group){host.__loadGroupModeration?.(group.id);loadGroupAutomations(group.id);host.__loadGroupStats?.(group.id);}
+      if(group){host.__loadGroupModeration?.(group.id);host.__loadGroupModerationEvents?.(group.id);loadGroupAutomations(group.id);host.__loadGroupStats?.(group.id);}
     });
     host.addEventListener('submit',async event=>{
       const form=event.target;
@@ -2780,8 +2794,15 @@ async function renderGroups(host) {
         event.preventDefault();const fd=new FormData(form),button=form.querySelector('button[type="submit"]');button.disabled=true;
         try{
           await callGroup({action:'moderation_action',group_id:form.dataset.groupId,target_telegram_id:String(fd.get('target_telegram_id')||''),kind:String(fd.get('kind')||'mute'),duration_seconds:Number(fd.get('duration_seconds')||0),reason:String(fd.get('reason')||'')});
-          toast('Наказание применено через Telegram.');form.reset();await loadGroupModeration(form.dataset.groupId);
+          toast('Наказание применено через Telegram.');form.reset();await loadGroupModeration(form.dataset.groupId);await loadGroupModerationEvents(form.dataset.groupId);
         }catch(error){toast(error.message||'Не удалось применить наказание.');}
+        finally{button.disabled=false;}
+      }else if(form.id==='managed-group-warn'){
+        event.preventDefault();const fd=new FormData(form),button=form.querySelector('button[type="submit"]');button.disabled=true;
+        try{
+          await callGroup({action:'issue_warning',group_id:form.dataset.groupId,target_telegram_id:String(fd.get('target_telegram_id')||''),reason:String(fd.get('reason')||''),expires_in_hours:Number(fd.get('expires_in_hours')||168)});
+          toast('Предупреждение выдано.');form.reset();await loadGroupModeration(form.dataset.groupId);await loadGroupModerationEvents(form.dataset.groupId);
+        }catch(error){toast(error.message||'Не удалось выдать предупреждение.');}
         finally{button.disabled=false;}
       }
     });
@@ -2794,6 +2815,12 @@ async function renderGroups(host) {
         await loadGroupMembers(directory.groupId,directory.search,nextOffset);
         return;
       }
+      const warningRevoke=event.target.closest('[data-group-warning-revoke]');
+      if(warningRevoke){if(!confirm('Снять это предупреждение?'))return;try{await callGroup({action:'revoke_warning',group_id:state.selectedManagedGroupId,warning_id:Number(warningRevoke.dataset.groupWarningRevoke)});toast('Предупреждение снято.');await loadGroupModeration(state.selectedManagedGroupId);await loadGroupModerationEvents(state.selectedManagedGroupId);}catch(error){toast(error.message||'Не удалось снять предупреждение.');}return;}
+      const eventsPage=event.target.closest('[data-group-events-page]');
+      if(eventsPage){const page=host.__moderationEventPage||{};if(eventsPage.disabled)return;const nextOffset=eventsPage.dataset.groupEventsPage==='next'?page.offset+page.limit:Math.max(0,page.offset-page.limit);await loadGroupModerationEvents(page.groupId,nextOffset);return;}
+      const eventsRefresh=event.target.closest('[data-group-events-refresh]');
+      if(eventsRefresh){await loadGroupModerationEvents(state.selectedManagedGroupId);return;}
       const statsRefresh=event.target.closest('[data-group-stats-refresh]');
       if(statsRefresh){await loadGroupStats(state.selectedManagedGroupId);return;}
       const automationToggle=event.target.closest('[data-group-automation-toggle]');
