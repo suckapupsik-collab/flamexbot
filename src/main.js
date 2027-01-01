@@ -2666,6 +2666,7 @@ async function renderSupportCenter(host) {
   const labels = { open: 'Открыт', in_progress: 'В работе', waiting_user: 'Ожидает пользователя', resolved: 'Решён', closed: 'Закрыт' };
   let tickets = [];
   let selectedId = null;
+  let staffRows = [];
   const listRoot = host.querySelector('#support-ticket-list');
   const detailRoot = host.querySelector('#support-ticket-detail');
   const renderList = () => {
@@ -2688,7 +2689,7 @@ async function renderSupportCenter(host) {
         ).join('');
         return '<article class="support-ticket-message ' + role + '"><small>' + esc(labels[message.author_role] || ({ user: 'Пользователь', agent: 'Поддержка', owner: 'Владелец', internal: 'Внутренняя заметка' }[message.author_role] || message.author_role)) + ' · ' + esc(formatMskDateTime(message.created_at)) + '</small><p>' + esc(message.message_text || '') + '</p>' + attachments + '</article>';
       }).join('') + '</div>' +
-      '<form id="support-ticket-status-form" data-ticket-id="' + esc(ticket.id) + '"><label>Статус<select name="status">' + Object.entries(labels).map(([key, value]) => '<option value="' + key + '" ' + (ticket.status === key ? 'selected' : '') + '>' + value + '</option>').join('') + '</select></label><button class="outline small" type="submit">Обновить статус</button></form>' +
+      '<form id="support-ticket-status-form" data-ticket-id="' + esc(ticket.id) + '"><label>Статус<select name="status">' + Object.entries(labels).map(([key, value]) => '<option value="' + key + '" ' + (ticket.status === key ? 'selected' : '') + '>' + value + '</option>').join('') + '</select></label>' + (state.isAdmin ? '<label>Ответственный<select name="assignee_profile_id"><option value="">Не назначен</option>' + staffRows.map(item => '<option value="' + esc(item.profile_id) + '" ' + (ticket.assigned_to === item.profile_id ? 'selected' : '') + '>' + esc(item.profiles?.display_name || item.profiles?.username || item.profiles?.telegram_id || item.profile_id) + '</option>').join('') + '</select></label>' : '') + '<button class="outline small" type="submit">Сохранить</button></form>' +
       '<form id="support-ticket-reply-form" data-ticket-id="' + esc(ticket.id) + '"><textarea name="content" rows="3" maxlength="10000" placeholder="Ответ пользователю или внутренняя заметка…" required></textarea><label class="support-internal-toggle"><input type="checkbox" name="internal"> Внутренняя заметка</label><button class="primary" type="submit">Отправить</button></form>';
     renderList();
   };
@@ -2723,6 +2724,8 @@ async function renderSupportCenter(host) {
         } catch (error) { toast(error.message || 'Не удалось открыть вложение.'); }
         return;
       }
+      const removeStaff = event.target.closest('[data-support-staff-remove]');
+      if (removeStaff) { try { await call({ action: 'staff_remove', profile_id: removeStaff.dataset.supportStaffRemove }); toast('Сотрудник удалён.'); await loadStaff(); } catch (error) { toast(error.message || 'Не удалось удалить сотрудника.'); } return; }
       if (event.target.closest('#support-ticket-refresh')) loadList().catch(error => toast(error.message));
     });
     host.addEventListener('submit', async event => {
@@ -2740,12 +2743,15 @@ async function renderSupportCenter(host) {
       } else if (form.id === 'support-ticket-status-form') {
         event.preventDefault();
         const fd = new FormData(form);
-        try { await call({ action: 'status', ticket_id: form.dataset.ticketId, status: String(fd.get('status') || 'open') }); toast('Статус обновлён.'); await loadList(); }
-        catch (error) { toast(error.message || 'Не удалось обновить статус.'); }
+        try {
+          await call({ action: 'status', ticket_id: form.dataset.ticketId, status: String(fd.get('status') || 'open') });
+          if (state.isAdmin) await call({ action: 'assign', ticket_id: form.dataset.ticketId, assignee_profile_id: String(fd.get('assignee_profile_id') || '') || null });
+          toast('Обращение обновлено.'); await loadList();
+        } catch (error) { toast(error.message || 'Не удалось обновить обращение.'); }
       } else if (form.id === 'support-staff-add') {
         event.preventDefault();
         const fd = new FormData(form);
-        try { await call({ action: 'staff_add', profile_id: String(fd.get('profile_id') || '') }); toast('Сотрудник добавлен.'); form.reset(); }
+        try { await call({ action: 'staff_add', profile_id: String(fd.get('profile_id') || '') }); toast('Сотрудник добавлен.'); form.reset(); await loadStaff(); }
         catch (error) { toast(error.message || 'Не удалось добавить сотрудника.'); }
       }
     });
@@ -2753,7 +2759,14 @@ async function renderSupportCenter(host) {
     host.addEventListener('keydown', event => { if (event.target.id === 'support-ticket-search' && event.key === 'Enter') { event.preventDefault(); loadList().catch(error => toast(error.message)); } });
   }
   if (state.isAdmin) host.querySelector('#support-staff-panel').hidden = false;
-  try { await loadList(); } catch (error) { toast(error.message || 'Не удалось загрузить обращения.'); }
+  async function loadStaff() {
+    if (!state.isAdmin) return;
+    const data = await call({ action: 'staff_list' });
+    staffRows = data.staff || [];
+    const root = host.querySelector('#support-staff-list');
+    if (root) root.innerHTML = staffRows.map(item => '<div class="support-staff-row"><span><b>' + esc(item.profiles?.display_name || item.profiles?.username || item.profiles?.telegram_id || item.profile_id) + '</b><small>' + esc(item.role) + '</small></span><button type="button" class="outline small" data-support-staff-remove="' + esc(item.profile_id) + '">Убрать</button></div>').join('') || '<p class="muted">Дополнительных сотрудников нет.</p>';
+  }
+  try { await loadStaff(); await loadList(); } catch (error) { toast(error.message || 'Не удалось загрузить обращения.'); }
 }
 
 async function renderDailyMissions(host) {
