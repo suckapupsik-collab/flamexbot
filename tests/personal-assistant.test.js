@@ -75,3 +75,17 @@ test('personal assistant exposes connected Business chats and can add their IDs 
   assert.match(main,/data-assistant-exclude-user/);
   assert.match(main,/excluded_telegram_ids/);
 });
+
+test('personal assistant quick replies are private, categorized and editable',async()=>{
+  const migration=await readFile(new URL('../supabase/migrations/20270101280000_personal_quick_replies.sql',import.meta.url),'utf8');
+  assert.match(api,/quick_replies_list/);
+  assert.match(api,/quick_reply_save/);
+  assert.match(api,/quick_reply_delete/);
+  assert.match(api,/eq\("profile_id",profileId\)/);
+  assert.match(main,/assistant-quick-reply-form/);
+  assert.match(main,/data-quick-reply-copy/);
+  assert.match(main,/data-quick-reply-edit/);
+  assert.match(main,/data-quick-reply-delete/);
+  assert.match(migration,/profile_id = auth\.uid\(\)/);
+  assert.match(migration,/revoke insert, update, delete/);
+});
