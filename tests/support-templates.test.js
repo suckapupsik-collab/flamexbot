@@ -6,6 +6,8 @@ test('support reply templates are owner-managed and available to support agents'
   const support = await readFile(new URL('../supabase/functions/flamexbot-support/index.ts', import.meta.url), 'utf8');
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
   const migration = await readFile(new URL('../supabase/migrations/20270101203000_support_reply_templates.sql', import.meta.url), 'utf8');
+  const categoriesMigration = await readFile(new URL('../supabase/migrations/20270101204000_support_categories.sql', import.meta.url), 'utf8');
+  const bot = await readFile(new URL('../supabase/functions/flamexbot-bot/index.ts', import.meta.url), 'utf8');
   assert.match(support, /action==="template_list"/);
   assert.match(support, /action==="template_save"/);
   assert.match(support, /action==="template_delete"/);
