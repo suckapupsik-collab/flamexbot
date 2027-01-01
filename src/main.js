@@ -2877,7 +2877,7 @@ async function renderMySupport(host) {
     const attachments=message=>(message.attachments||[]).map((file,index)=>'<button type="button" class="my-support-attachment" data-my-support-attachment="'+esc(message.id)+'" data-attachment-index="'+index+'">📎 '+esc(file.file_name||(file.type==='photo'?'Скриншот':'Вложение'))+'</button>').join('');
     detailRoot.innerHTML='<header class="my-support-detail-head"><div><div class="eyebrow">ОБРАЩЕНИЕ #'+Number(ticket.ticket_number)+'</div><h2>'+esc(ticket.subject)+'</h2><p>'+esc(ticket.category)+' · создано '+esc(formatMskDateTime(ticket.created_at))+'</p></div><span class="support-status-pill">'+esc(labels[ticket.status]||ticket.status)+'</span></header>'+
       '<div class="my-support-thread">'+messages.map(message=>'<article class="my-support-message '+(['owner','agent'].includes(message.author_role)?'staff':'user')+'"><small>'+esc(({owner:'Владелец',agent:'Техподдержка',user:'Вы',system:'Система'}[message.author_role]||'Сообщение'))+' · '+esc(formatMskDateTime(message.created_at))+'</small><p>'+esc(message.message_text||'')+'</p>'+attachments(message)+'</article>').join('')+'</div>'+
-      (['closed','resolved'].includes(ticket.status)?'<div class="my-support-closed"><p>Обращение '+(ticket.status==='closed'?'закрыто':'отмечено как решённое')+'. Если проблема осталась, его можно открыть повторно.</p><button class="outline" type="button" id="my-support-reopen" data-ticket-id="'+esc(ticket.id)+'">Открыть повторно</button></div>':'<form id="my-support-reply" data-ticket-id="'+esc(ticket.id)+'"><textarea name="content" rows="3" maxlength="10000" placeholder="Напиши дополнительное сообщение по этому обращению…" required></textarea><button class="primary" type="submit">Отправить сообщение</button></form>');
+      (['closed','resolved'].includes(ticket.status)?(ticket.rating?'<div class="my-support-rating"><b>Оценка поддержки: '+Number(ticket.rating)+'/5</b>'+(ticket.rating_comment?'<p>'+esc(ticket.rating_comment)+'</p>':'')+'</div>':'<form id="my-support-rating" data-ticket-id="'+esc(ticket.id)+'"><label>Оцени решение<select name="rating"><option value="5">5 — Отлично</option><option value="4">4 — Хорошо</option><option value="3">3 — Нормально</option><option value="2">2 — Плохо</option><option value="1">1 — Очень плохо</option></select></label><textarea name="comment" rows="2" maxlength="500" placeholder="Комментарий (необязательно)"></textarea><button class="outline" type="submit">Отправить оценку</button></form>')+'<div class="my-support-closed"><p>Обращение '+(ticket.status==='closed'?'закрыто':'отмечено как решённое')+'. Если проблема осталась, его можно открыть повторно.</p><button class="outline" type="button" id="my-support-reopen" data-ticket-id="'+esc(ticket.id)+'">Открыть повторно</button></div>':'<form id="my-support-reply" data-ticket-id="'+esc(ticket.id)+'"><textarea name="content" rows="3" maxlength="10000" placeholder="Напиши дополнительное сообщение по этому обращению…" required></textarea><button class="primary" type="submit">Отправить сообщение</button></form>');
     renderList();
   };
   const loadList=async()=>{
@@ -2925,6 +2925,13 @@ async function renderMySupport(host) {
       if(reopen){reopen.disabled=true;try{await call({action:'my_reopen',ticket_id:reopen.dataset.ticketId});toast('Обращение снова открыто.');await loadList();}catch(error){toast(error.message||'Не удалось открыть обращение.');reopen.disabled=false;}return;}
     });
     host.addEventListener('submit',async event=>{
+      const ratingForm=event.target.closest('#my-support-rating');
+      if(ratingForm){
+        event.preventDefault();const button=ratingForm.querySelector('button[type="submit"]');button.disabled=true;
+        try{await call({action:'my_rate',ticket_id:ratingForm.dataset.ticketId,rating:Number(ratingForm.elements.rating.value),comment:String(ratingForm.elements.comment.value||'')});toast('Оценка отправлена.');await loadList();}
+        catch(error){toast(error.message||'Не удалось отправить оценку.');button.disabled=false;}
+        return;
+      }
       const form=event.target.closest('#my-support-reply');if(!form)return;
       event.preventDefault();
       const button=form.querySelector('button[type="submit"]');button.disabled=true;
