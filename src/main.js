@@ -4305,13 +4305,12 @@ async function renderMusic(host) {
       const safeUrl=value=>/^https:\/\//i.test(String(value||''))?esc(String(value)):'';
       results.innerHTML=tracks.map(track=>{
         const artwork=safeUrl(track.artwork_url);
-        const preview=safeUrl(track.preview_url);
         const trackUrl=safeUrl(track.track_url);
         const duration=Number(track.duration_ms)>0?Math.floor(Number(track.duration_ms)/60000)+':'+String(Math.floor(Number(track.duration_ms)%60000/1000)).padStart(2,'0'):'';
         return `<article class="music-result">
           <div class="music-artwork">${artwork?'<img src="'+artwork+'" alt="" loading="lazy">':'<span>♫</span>'}</div>
           <div class="music-track-copy"><b>${esc(track.title||'Без названия')}</b><span>${esc(track.artist||'Неизвестный исполнитель')}</span><small>${esc(track.album||'')}${duration?' · '+duration:''}</small>
-            <div class="music-track-actions">${preview?'<audio controls preload="none" src="'+preview+'" aria-label="Предпрослушивание '+esc(track.title||'трека')+'"></audio>':''}${trackUrl?'<a href="'+trackUrl+'" target="_blank" rel="noopener noreferrer">Открыть источник ↗</a>':''}</div>
+            <div class="music-track-actions">${trackUrl?'<a href="'+trackUrl+'" target="_blank" rel="noopener noreferrer">Открыть в Apple Music ↗</a>':''}</div>
           </div>
         </article>`;
       }).join('');
