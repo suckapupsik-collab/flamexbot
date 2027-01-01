@@ -41,3 +41,13 @@ test("internal navigation integrates Telegram BackButton and browser history",()
   assert.match(main,/button\.show\?\.\(\)/);
   assert.match(main,/button\.hide\?\.\(\)/);
 });
+
+test("bot start menu opens support, assistant and groups directly in the Mini App",async()=>{
+  const bot=await readFile(new URL("../supabase/functions/flamexbot-bot/index.ts",import.meta.url),"utf8");
+  assert.match(bot,/appUrlForPage\("support_center"\)/);
+  assert.match(bot,/appUrlForPage\("assistant"\)/);
+  assert.match(bot,/appUrlForPage\("groups"\)/);
+  assert.match(bot,/callback_data: "fx:support:start"/);
+  assert.match(main,/new URLSearchParams\(window\.location\.search\)\.get\('fx_page'\)/);
+  assert.match(main,/\['support_center','assistant','groups'\]\.includes\(requestedPage\)/);
+});
