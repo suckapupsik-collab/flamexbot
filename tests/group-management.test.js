@@ -104,3 +104,18 @@ test('raid protection cannot be enabled without Telegram restrict-members permis
   const manager=await readFile(new URL('../supabase/functions/flamexbot-group-manager/index.ts',import.meta.url),'utf8');
   assert.match(manager,/raidProtection\.enabled === true && !botRights\.can_restrict_members/);
 });
+
+test('group automation rules are owner-scoped, validated, scheduled and idempotent',async()=>{
+  const manager=await readFile(new URL('../supabase/functions/flamexbot-group-manager/index.ts',import.meta.url),'utf8');
+  const bot=await readFile(new URL('../supabase/functions/flamexbot-bot/index.ts',import.meta.url),'utf8');
+  const migration=await readFile(new URL('../supabase/migrations/20270101241000_group_automation_rules.sql',import.meta.url),'utf8');
+  assert.match(manager,/action === "list_automations"/);
+  assert.match(manager,/action === "save_automation"/);
+  assert.match(manager,/eq\("owner_profile_id",profileId\)/);
+  assert.match(bot,/flamexbot_group_automation_rules/);
+  assert.match(bot,/flamexbot_group_automation_events/);
+  assert.match(bot,/schedule_enabled/);
+  assert.match(bot,/claimError/);
+  assert.match(migration,/unique\(rule_id, telegram_chat_id, telegram_message_id\)/);
+  assert.match(migration,/revoke all on public\.flamexbot_group_automation_rules/);
+});
