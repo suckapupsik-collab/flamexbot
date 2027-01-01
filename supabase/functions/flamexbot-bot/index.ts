@@ -1070,22 +1070,24 @@ async function processPersonalAutoReplies(message: any, connection: any) {
       if (recentError) throw recentError;
       if (Number(recent || 0) > 0) continue;
     }
+    const { data: claim, error: claimError } = await admin.from("flamexbot_personal_automation_events").insert({
+      profile_id: connection.profile_id, rule_id: rule.id, telegram_chat_id: chatId,
+      telegram_user_id: senderId, message_id: message.message_id, trigger_type: rule.trigger_type,
+      status: "skipped", reason: "processing",
+    }).select("id").single();
+    if (claimError?.code === "23505") return;
+    if (claimError) throw claimError;
     const delay = Math.min(30, Math.max(0, Number(rule.delay_seconds) || 0));
     if (delay) await new Promise(resolve => setTimeout(resolve, delay * 1000));
     try {
       await sendBusinessReply(message.business_connection_id, message.chat.id, String(rule.reply_text || "").slice(0, 2000));
-      const { error: eventError } = await admin.from("flamexbot_personal_automation_events").insert({
-        profile_id: connection.profile_id, rule_id: rule.id, telegram_chat_id: chatId,
-        telegram_user_id: senderId, message_id: message.message_id, trigger_type: rule.trigger_type,
-        status: "sent", reason: null,
-      });
+      const { error: eventError } = await admin.from("flamexbot_personal_automation_events")
+        .update({ status: "sent", reason: null }).eq("id", claim.id);
       if (eventError) throw eventError;
     } catch (error) {
-      await admin.from("flamexbot_personal_automation_events").insert({
-        profile_id: connection.profile_id, rule_id: rule.id, telegram_chat_id: chatId,
-        telegram_user_id: senderId, message_id: message.message_id, trigger_type: rule.trigger_type,
+      await admin.from("flamexbot_personal_automation_events").update({
         status: "failed", reason: String((error as any)?.message || error).slice(0, 300),
-      });
+      }).eq("id", claim.id);
       console.warn("FLAMEXBOT_PERSONAL_AUTO_REPLY_FAILED", (error as any)?.message || error);
     }
     return;
