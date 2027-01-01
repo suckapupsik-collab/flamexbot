@@ -57,9 +57,6 @@ Deno.serve(async (req: Request) => {
       if (response.status === 429) {
         return reply({ error: "Бесплатный каталог текстов временно ограничил запросы. Попробуй немного позже." }, 429);
       }
-      if (response.status === 503) {
-        return reply({ error: "Бесплатный каталог текстов временно перегружен. Попробуй позже." }, 503);
-      }
       const fallbackUrl = "https://lyricfinder.net/?" + new URLSearchParams({ q: query });
       if (!response.ok) {
         console.warn("Free lyrics index unavailable:", response.status);
