@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [bot, main, donationInvoice, musicSearch, donationsSql, rateLimitSql, steamStart, steamCallback, steamSql, channelSql] = await Promise.all([
+const [bot, main, donationInvoice, musicSearch, donationsSql, rateLimitSql, steamStart, steamCallback, steamSql, channelSql, donationRateLimitSql, donorSql] = await Promise.all([
   read("../supabase/functions/flamexbot-bot/index.ts"),
   read("../src/main.js"),
   read("../supabase/functions/create-donation-invoice/index.ts"),
@@ -14,6 +14,8 @@ const [bot, main, donationInvoice, musicSearch, donationsSql, rateLimitSql, stea
   read("../supabase/functions/steam-openid-callback/index.ts"),
   read("../supabase/migrations/20270101210631_steam_openid_and_game_library.sql"),
   read("../supabase/migrations/20270101211107_channel_publications_and_holiday_scheduler.sql"),
+  read("../supabase/migrations/20270101211419_donation_invoice_rate_limit.sql"),
+  read("../supabase/migrations/20270101211445_public_opt_in_donor_board.sql"),
 ]);
 
 test("Telegram Stars donations are fulfilled only after a validated successful payment", () => {
@@ -41,6 +43,13 @@ test("Mini App donation UI reads the user's ledger and saves explicit public-nam
   assert.match(main, /create-donation-invoice/);
   assert.match(main, /allow_public_name:checkbox\.checked/);
   assert.match(main, /donation-public-name/);
+  assert.match(main, /get_flamexbot_public_donors/);
+  assert.match(donorSql, /allow_public_name=true/);
+  assert.match(donorSql, /show_public_profile=true/);
+  assert.match(donationRateLimitSql, /interval '10 minutes'/);
+  assert.match(donationRateLimitSql, /return v_count <= 5/);
+  assert.match(bot, /consume_flamexbot_donation_invoice_limit/);
+  assert.match(donationInvoice, /consume_flamexbot_donation_invoice_limit/);
 });
 
 test("donation invoice endpoint verifies the session and creates an XTR invoice", () => {
