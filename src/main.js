@@ -22,7 +22,7 @@ const toast = message => { const el = document.querySelector('.toast'); if (!el)
 const applyTheme = theme => { document.documentElement.dataset.theme = ['orange','blue','green','red','violet'].includes(theme) ? theme : 'orange'; };
 
 const ILLUSTRATION_GLYPHS = {
-  home:'✦',chats:'⌁','sticker-packs':'▣',sticker:'◇','username-finder':'@',
+  home:'✦',chats:'⌁','sticker-packs':'▣',sticker:'◇',
   friends:'♧',directory:'◎',requests:'↗',developer:'⌘',premium:'✧',
   fire:'♨','year-recap':'✳',commands:'⌘',wheel:'◌',
   tariffs:'◇',wallet:'◈',settings:'⚙',users:'◎',achievements:'✦',
@@ -131,8 +131,7 @@ function initializeTelegramMiniApp() {
   updateViewport();
   updateTelegramTheme();
   const startParam = String(webApp.initDataUnsafe?.start_param || '').toLowerCase();
-  if (startParam === 'usernames' || startParam === 'username' || startParam === 'search') state.page = 'usernames';
-  else if (startParam === 'quotes' || startParam === 'quote') state.page = 'commands';
+  if (startParam === 'quotes' || startParam === 'quote') state.page = 'commands';
 
   if (typeof webApp.onEvent === 'function') {
     webApp.onEvent('viewportChanged', updateViewport);
@@ -570,7 +569,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
 const PAGE_LABELS = {
   home:'Обзор', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
   missions:'Ежедневные задания', wallet:'Баланс', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
-  commands:'Все команды', usernames:'Поиск юзернеймов', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
+  commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
 };
 const BADGE_META = {
   verified:{label:'Подтверждён',icon:'✓',className:'verified'},
@@ -664,7 +663,6 @@ function renderApp() {
     ['home',featureIllustration('home','Обзор','menu-illustration'),'Обзор','Главная'],
     ['messages',featureIllustration('chats','Переписки','menu-illustration'),'Переписки','Telegram Business'],
     ['sticker_pack',featureIllustration('sticker-packs','Стикер пак','menu-illustration'),'Стикер пак','Персональные наборы'],
-    ['usernames',featureIllustration('username-finder','Поиск юзернеймов','menu-illustration'),'Поиск юзернеймов','Один подтверждённый username за поиск'],
     ['directory',featureIllustration('directory','Все пользователи','menu-illustration'),'Все пользователи','Открытые профили FLAMEXBOT'],
     ...(state.groupStickerContext?[['group_stickers',featureIllustration('sticker','Групповой пак','menu-illustration'),'Групповой пак','Совместный набор текущего чата']]:[]),
     ['friends',featureIllustration('friends','Друзья','menu-illustration'),'Друзья','Заявки и совместные огоньки'],
@@ -817,7 +815,6 @@ async function loadPage() {
     else if(state.page==='friends') await renderFriends(host);
     else if(state.page==='streaks') await renderStreaks(host);
     else if(state.page==='missions') await renderDailyMissions(host);
-    else if(state.page==='usernames') await renderUsernameFinder(host);
     else if(state.page==='directory') await renderPublicUsers(host);
     else if(state.page==='year_recap') await renderYearRecap(host);
     else if(state.page==='wallet') await renderWallet(host);
@@ -2566,166 +2563,6 @@ async function renderProfile(host) {
     const { error } = await supabase.from('profiles').update({display_name:fd.get('display_name')||'Пользователь',username:fd.get('username'),bio:fd.get('bio')||'',avatar_url:fd.get('avatar_url') || null,show_public_profile:fd.get('show_public_profile')==='on',theme:fd.get('theme')||'orange'}).eq('id',state.session.user.id);
     if (error) toast(error.message); else { state.profile = {...p,display_name:fd.get('display_name')||'Пользователь',username:fd.get('username'),bio:fd.get('bio')||'',avatar_url:fd.get('avatar_url'),show_public_profile:fd.get('show_public_profile')==='on',theme:fd.get('theme')||'orange'}; applyTheme(state.profile.theme); updateHeaderProfile(); toast('Изменения профиля сохранены'); }
   });
-}
-
-
-async function renderUsernameFinder(host) {
-  let result=null,history=[],favorites=[],saved=[],searchInFlight=false,requestSequence=0;
-  host.innerHTML='<div class="username-loading"><div class="loader-mark"><span>⌕</span></div><b>Открываем Username Finder…</b></div>';
-  const initial=await Promise.allSettled([
-    supabase.functions.invoke('flamexbot-username-finder',{body:{action:'status'}}),
-    supabase.functions.invoke('flamexbot-username-finder',{body:{action:'favorites'}}),
-    supabase.functions.invoke('flamexbot-username-finder',{body:{action:'watches'}}),
-    supabase.functions.invoke('flamexbot-username-finder',{body:{action:'history'}})
-  ]);
-  const unpack=x=>x.status==='fulfilled'?x.value:{data:null,error:x.reason};
-  const [statusResult,favoritesResult,savedResult,historyResult]=initial.map(unpack);
-  const checker=statusResult.data?.checker||{configured:false,reason:statusResult.error?.message||'Публичные источники временно недоступны.'};
-  favorites=favoritesResult.data?.favorites||[];saved=savedResult.data?.watches||[];history=historyResult.data?.history||[];
-  const favoriteNames=new Set(favorites.map(row=>row.username));
-  const savedNames=new Set(saved.map(row=>row.username));
-  const statusLabels={
-    checking:['ПРОВЕРКА','is-checking'],
-    suspected_free:['ПРЕДПОЛОЖИТЕЛЬНО СВОБОДЕН','is-suspected-free'],
-    inconclusive:['НЕ ПОДТВЕРЖДЕНО','is-unknown'],
-    occupied:['ЗАНЯТ','is-occupied'],
-    fragment:['FRAGMENT','is-fragment'],
-    unavailable:['НЕДОСТУПЕН','is-unavailable'],
-    invalid:['НЕКОРРЕКТЕН','is-invalid'],
-    error:['НЕ УДАЛОСЬ ПРОВЕРИТЬ','is-error'],
-    unknown:['НЕ ПРОВЕРЕНО','is-unknown']
-  };
-  const methodLabels={
-    'telegram_bot_api.getChat':'Telegram Bot API · getChat',
-    'telegram_public_page':'Публичная страница t.me',
-    'fragment_public_page':'Публичная страница Fragment',
-    'public_search_index':'Публичный поисковый индекс'
-  };
-  const methodStatuses={found:'найдено',not_found:'не найдено',inconclusive:'неоднозначно',listed:'есть предложение',unavailable:'недоступно',error:'ошибка',rate_limited:'лимит запросов'};
-  const renderResult=()=>{
-    const root=host.querySelector('#username-single-result');if(!root)return;
-    if(!result){root.innerHTML='<div class="username-single-empty"><span>⌕</span><b>Пока нет результата проверки</b><p>Один запуск — один username. Непроверенные варианты и длинные списки кандидатов не показываются.</p></div>';return;}
-    const [label,style]=statusLabels[result.status]||statusLabels.error;
-    const favorite=favoriteNames.has(result.username),isSaved=savedNames.has(result.username);
-    root.innerHTML=`<article class="username-result-card username-single-card">
-      <div class="username-result-top"><div class="username-name-wrap"><code>@${esc(result.username)}</code><span class="username-status ${style}">${label}</span></div><span class="username-score">${Number(result.quality_score)||0}<small> / 100</small></span></div>
-      <div class="username-meta"><span>${Number(result.length)||result.username.length} символов</span><span>${esc(result.category||'Кандидат')}</span><span>Проверен ${result.checked_at?esc(formatMskDateTime(result.checked_at)):'время неизвестно'}</span></div>
-      <div class="username-methods"><b>Результаты источников</b><div>${(result.methods||[]).map(method=>'<span>'+esc(methodLabels[method.method]||method.method)+' · '+esc(methodStatuses[method.status]||method.status)+'</span>').join('')||'<span>Источники не вернули данных</span>'}</div></div>
-      ${result.availability_guaranteed===false?'<p class="username-result-disclaimer">'+esc(result.note||'Публичные проверки не подтверждают право зарегистрировать личный username. Это не гарантия доступности.')+'</p>':''}
-      <div class="username-result-actions"><button type="button" class="outline small" data-username-copy="${esc(result.username)}">Копировать</button><button type="button" class="outline small" data-username-favorite="${esc(result.username)}" data-score="${Number(result.quality_score)||0}" data-category="${esc(result.category||'Кандидат')}">${favorite?'В избранном':'В избранное'}</button><button type="button" class="outline small" data-username-save="${esc(result.username)}">${isSaved?'В списке':'Сохранить в список'}</button><a class="username-open-link" href="https://t.me/${encodeURIComponent(result.username)}" target="_blank" rel="noopener noreferrer">Открыть Telegram ↗</a>${result.status==='fragment'&&result.fragment_url?'<a class="username-open-link" href="'+esc(result.fragment_url)+'" target="_blank" rel="noopener noreferrer">Открыть Fragment ↗</a>':''}</div>
-    </article>`;
-  };
-  const renderHistory=()=>{
-    const root=host.querySelector('#username-history-list');if(!root)return;
-    root.innerHTML=history.slice(0,12).map(row=>{
-      const [label,style]=statusLabels[row.status]||statusLabels.error;
-      return '<div class="username-history-row"><code>@'+esc(row.username)+'</code><span class="username-status '+style+'">'+label+'</span><small>'+esc(row.checked_at?formatMskDateTime(row.checked_at):formatMskDateTime(row.created_at))+'</small></div>';
-    }).join('')||'<small class="muted">Проверенные варианты появятся здесь. История не содержит непроверенных кандидатов.</small>';
-  };
-  const renderSaved=()=>{
-    const favoriteRoot=host.querySelector('#username-favorites-list'),savedRoot=host.querySelector('#username-saved-list');
-    const favoriteCount=host.querySelector('#username-favorites-count'),savedCount=host.querySelector('#username-saved-count');
-    if(favoriteCount)favoriteCount.textContent=String(favorites.length);
-    if(savedCount)savedCount.textContent=saved.length+'/10';
-    if(favoriteRoot)favoriteRoot.innerHTML=favorites.slice(0,20).map(row=>'<div class="username-saved-row"><code>@'+esc(row.username)+'</code><button type="button" data-username-favorite-remove="'+esc(row.username)+'">Убрать</button></div>').join('')||'<small class="muted">Избранное пока пусто.</small>';
-    if(savedRoot)savedRoot.innerHTML=saved.map(row=>'<div class="username-saved-row"><code>@'+esc(row.username)+'</code><button type="button" data-username-save-remove="'+esc(row.username)+'">Убрать</button></div>').join('')||'<small class="muted">Сохраняй варианты, к которым хочешь вернуться.</small>';
-  };
-  host.innerHTML=`<section class="username-finder-heading">
-      <div class="username-finder-copy"><div class="eyebrow">FLAMEXBOT · PUBLIC CHECK</div><h1>Поиск юзернеймов</h1>
-        <p>Один запуск — один username. Используем Bot API и открытые страницы Telegram/Fragment; результаты не гарантируют регистрацию личного имени.</p>
-        <div class="username-finder-status ${checker.configured?'is-ready':'is-unavailable'}"><span></span><b>${checker.configured?'Публичные проверки доступны':'Часть публичных источников недоступна'}</b></div>
-      </div><div class="username-finder-illustration">${featureIllustration('username-finder','Иллюстрация поиска юзернеймов','username-hero-art')}</div>
-    </section>
-    <section class="username-public-notice"><b>Важное ограничение</b><p>${esc(checker.reason||'Публичные источники не подтверждают право зарегистрировать личный username. Статус «Предположительно свободен» означает только отсутствие найденного публичного объекта.')}</p><small>Не используются пользовательские сессии, коды входа или дополнительные Telegram-ключи.</small></section>
-    <section class="username-finder-controls"><div class="username-filter-grid">
-      <label>Минимум символов<input id="username-min-length" type="number" min="5" max="32" value="5"></label>
-      <label>Максимум символов<input id="username-max-length" type="number" min="5" max="32" value="16"></label>
-      <label>Стиль<select id="username-style"><option value="all">Все варианты</option><option value="short">Короткие</option><option value="minimal">Минималистичные</option><option value="rare">Редкие</option><option value="readable">Читаемые</option></select></label>
-      <label class="username-filter-check"><input id="username-allow-digits" type="checkbox"> Разрешить цифры</label>
-      <label class="username-filter-check"><input id="username-allow-underscore" type="checkbox"> Разрешить подчёркивания</label>
-    </div><div class="username-finder-actions"><button type="button" class="primary" id="username-search">Найти юзернейм</button><button type="button" class="outline" id="username-next">Следующий юзернейм</button></div></section>
-    <section class="username-single-panel"><div class="username-single-head"><div><div class="eyebrow">ONE RESULT PER SEARCH</div><h2>Результат поиска</h2></div><span id="username-search-status">Ожидает запуска</span></div><div id="username-single-result"><div class="username-single-empty"><span>⌕</span><b>Нажми «Найти юзернейм»</b><p>За один запуск показывается не больше одного проверенного варианта.</p></div></div></section>
-    <section class="username-secondary-grid"><div class="username-saved-panel"><div class="section-heading"><h3>Избранное</h3><span id="username-favorites-count">0</span></div><div id="username-favorites-list"></div></div><div class="username-saved-panel"><div class="section-heading"><h3>Сохранённые</h3><span id="username-saved-count">0/10</span></div><div id="username-saved-list"></div><small class="username-monitor-note">Сохранение не запускает периодический мониторинг.</small></div></section>
-    <section class="username-history-panel"><div class="section-heading"><h3>История проверок</h3><span>${history.length}</span></div><div id="username-history-list"></div></section>`;
-  const refreshSaved=async()=>{
-    const [f,w,h]=await Promise.all([
-      supabase.functions.invoke('flamexbot-username-finder',{body:{action:'favorites'}}),
-      supabase.functions.invoke('flamexbot-username-finder',{body:{action:'watches'}}),
-      supabase.functions.invoke('flamexbot-username-finder',{body:{action:'history'}})
-    ]);
-    favorites=f.data?.favorites||favorites;saved=w.data?.watches||saved;history=h.data?.history||history;
-    favoriteNames.clear();savedNames.clear();
-    favorites.forEach(row=>favoriteNames.add(row.username));saved.forEach(row=>savedNames.add(row.username));
-    renderSaved();renderHistory();renderResult();
-  };
-  async function searchNext(){
-    if(searchInFlight)return;
-    const minLength=Number(host.querySelector('#username-min-length')?.value||5);
-    const maxLength=Number(host.querySelector('#username-max-length')?.value||16);
-    if(minLength<5||maxLength>32||maxLength<minLength){toast('Укажи длину от 5 до 32 символов.');return;}
-    const filters={min_length:minLength,max_length:maxLength,style:host.querySelector('#username-style')?.value||'all',
-      allow_digits:Boolean(host.querySelector('#username-allow-digits')?.checked),allow_underscore:Boolean(host.querySelector('#username-allow-underscore')?.checked)};
-    const button=host.querySelector('#username-search'),next=host.querySelector('#username-next'),status=host.querySelector('#username-search-status');
-    const buttonLabel=button?.textContent||'Найти юзернейм',nextLabel=next?.textContent||'Следующий юзернейм';
-    searchInFlight=true;
-    const activeRequest=++requestSequence;
-    if(button){button.disabled=true;button.textContent='Ищем…';button.setAttribute('aria-busy','true');}
-    if(next){next.disabled=true;next.textContent='Проверяем…';}
-    status.textContent='Проверяем публичные источники…';result=null;renderResult();
-    try{
-      const {data,error}=await supabase.functions.invoke('flamexbot-username-finder',{body:{action:'search',filters}});
-      if(activeRequest!==requestSequence||!host.isConnected)return;
-      if(error)throw new Error(error.message||'Сервис проверки не ответил.');
-      if(data?.result){
-        result=data.result;
-        status.textContent=result.status==='fragment'
-          ?'Подтверждён активный аукцион/листинг Fragment.'
-          :result.status==='suspected_free'
-            ?'Найден один предположительно свободный username.'
-            :result.status==='inconclusive'
-              ?'Статус не подтверждён публичными источниками.'
-              :result.status==='unavailable'
-                ?'Публичные источники временно недоступны.'
-                :'Проверка завершена.';
-      }else{
-        status.textContent='Не удалось найти предположительно свободный юзернейм. Попробуй ещё раз.';
-        toast(data?.message||'Публичных данных недостаточно для результата.');
-      }
-      await refreshSaved();
-    }catch(error){if(activeRequest===requestSequence&&host.isConnected){status.textContent='Не удалось выполнить проверку.';toast(error?.message||'Проверка не выполнена.');}}
-    finally{
-      if(activeRequest!==requestSequence)return;
-      searchInFlight=false;
-      if(button){button.disabled=false;button.textContent=buttonLabel;button.removeAttribute('aria-busy');}
-      if(next){next.disabled=false;next.textContent=nextLabel;}
-    }
-  }
-  const controller=new AbortController();
-  host.__fxUsernameController?.abort?.();
-  host.__fxUsernameController=controller;
-  host.addEventListener('click',async event=>{
-    const button=event.target.closest('button');if(!button||!host.contains(button))return;
-    if(button.dataset.usernameCopy){const value='@'+button.dataset.usernameCopy;try{await navigator.clipboard.writeText(value);toast('Скопировано '+value);}catch{window.prompt('Скопируй username',value);}return;}
-    if(button.dataset.usernameFavorite){
-      const username=button.dataset.usernameFavorite,card=result||{};
-      const action=favoriteNames.has(username)?'favorite_remove':'favorite_add';
-      const {data,error}=await supabase.functions.invoke('flamexbot-username-finder',{body:{action,username,quality_score:Number(button.dataset.score||card.quality_score||0),category:button.dataset.category||card.category||'candidate'}});
-      if(error||data?.error){toast(data?.error||error?.message||'Не удалось изменить избранное.');return;}
-      await refreshSaved();return;
-    }
-    if(button.dataset.usernameSave||button.dataset.usernameSaveRemove){
-      const username=button.dataset.usernameSave||button.dataset.usernameSaveRemove,isSaved=savedNames.has(username);
-      const {data,error}=await supabase.functions.invoke('flamexbot-username-finder',{body:{action:isSaved?'watch_remove':'watch_add',username}});
-      if(error||data?.error){toast(data?.error||error?.message||'Не удалось изменить список.');return;}
-      toast(isSaved?'Удалено из списка.':'Имя сохранено в список.');await refreshSaved();return;
-    }
-    if(button.dataset.usernameFavoriteRemove){
-      const {error}=await supabase.functions.invoke('flamexbot-username-finder',{body:{action:'favorite_remove',username:button.dataset.usernameFavoriteRemove}});
-      if(error){toast(error.message||'Не удалось удалить имя.');return;}await refreshSaved();return;
-    }
-    if(button.id==='username-search'||button.id==='username-next')await searchNext();
-  },{signal:controller.signal});
-  renderResult();renderSaved();renderHistory();
 }
 
 
