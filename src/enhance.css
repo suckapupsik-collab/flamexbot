@@ -417,3 +417,6 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 .my-support-closed{padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025)}
 .my-support-closed p{font-size:12px;color:var(--muted);line-height:1.5}
 @media(max-width:760px){.my-support-layout{grid-template-columns:1fr}.my-support-list{max-height:32vh}.my-support-toolbar{display:grid;grid-template-columns:1fr 1fr}.my-support-toolbar input{grid-column:1/-1}.my-support-toolbar button{width:100%}.my-support-detail-head{flex-wrap:wrap}.my-support-message{max-width:100%}}
+
+.managed-group-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:540px){.managed-group-head-actions{width:100%;justify-content:space-between}}
