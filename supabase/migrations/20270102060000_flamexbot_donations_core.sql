@@ -59,11 +59,12 @@ drop policy if exists "Users view own donation titles" on public.flamexbot_user_
 create policy "Users view own donation titles" on public.flamexbot_user_donation_titles
   for select to authenticated using (user_id = (select auth.uid()) and is_flamexbot_user_active());
 drop policy if exists "Users manage own donation privacy" on public.flamexbot_donation_preferences;
-create policy "Users manage own donation privacy" on public.flamexbot_donation_preferences
+create policy "Users read own donation privacy" on public.flamexbot_donation_preferences
   for select to authenticated using (user_id = (select auth.uid()) and is_flamexbot_user_active());
-drop policy if exists "Users update own donation privacy" on public.flamexbot_donation_preferences;
+create policy "Users insert own donation privacy" on public.flamexbot_donation_preferences
+  for insert to authenticated with check (user_id = (select auth.uid()) and is_flamexbot_user_active());
 create policy "Users update own donation privacy" on public.flamexbot_donation_preferences
-  for all to authenticated using (user_id = (select auth.uid()) and is_flamexbot_user_active())
+  for update to authenticated using (user_id = (select auth.uid()) and is_flamexbot_user_active())
   with check (user_id = (select auth.uid()) and is_flamexbot_user_active());
 create policy "Donation title catalog is readable" on public.flamexbot_donation_titles
   for select to authenticated using (true);
