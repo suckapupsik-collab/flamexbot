@@ -2694,9 +2694,9 @@ html,body,#app{
 /* Social directory, protected titles and resilient menu illustrations */
 .profile-title{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid rgba(181,138,255,.28);border-radius:999px;background:rgba(125,84,190,.12);color:#cdb4ff;font-size:9px;font-weight:800;letter-spacing:.5px;line-height:1.2;vertical-align:middle}
 .profile-title i{font-style:normal;font-size:12px}.profile-title.compact{width:21px;height:21px;justify-content:center;padding:0}.profile-title.compact span{display:none}
-.title-developer{border-color:rgba(255,208,109,.42);background:rgba(255,193,78,.12);color:#ffd36d}
-.title-developer-friend{border-color:rgba(185,142,255,.42);background:rgba(152,101,236,.15);color:#c8a9ff}
-.title-premium{border-color:rgba(255,207,125,.42);background:rgba(255,183,75,.12);color:#ffcf7d}
+.title-developer{border-color:rgba(255,83,83,.52);background:linear-gradient(110deg,rgba(255,42,55,.2),rgba(22,12,18,.92),rgba(255,62,62,.18));background-size:220% 100%;color:#ff9b9b;box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 0 13px rgba(255,46,61,.12);animation:title-developer-flow 7s ease-in-out infinite}
+.title-developer-friend{border-color:rgba(111,157,255,.5);background:linear-gradient(110deg,rgba(63,116,255,.2),rgba(129,76,230,.2),rgba(67,211,255,.18));background-size:220% 100%;color:#b9d5ff;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 13px rgba(105,119,255,.12);animation:title-friend-flow 8s ease-in-out infinite}
+.title-premium{border-color:rgba(255,207,125,.52);background:linear-gradient(110deg,rgba(255,179,55,.18),rgba(255,232,153,.22),rgba(173,104,24,.2));background-size:220% 100%;color:#ffe0a0;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 0 13px rgba(255,193,76,.13);animation:title-premium-flow 6.5s ease-in-out infinite}
 .verified-mark{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:3px;border-radius:50%;background:#378ee9;color:#fff;font-size:10px;font-weight:900;vertical-align:middle}
 .profile-privacy-toggle{display:flex!important;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
 .profile-privacy-toggle input{width:18px!important;height:18px;margin:0!important;accent-color:#a78bfa}
