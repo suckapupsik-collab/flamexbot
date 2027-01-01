@@ -4409,8 +4409,15 @@ async function renderAbout(host) {
     event.preventDefault();const form=event.currentTarget;const data=new FormData(form);const button=form.querySelector('button[type="submit"]');button.disabled=true;
     const items=name=>String(data.get(name)||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).slice(0,20);
     try{
-      const {error}=await supabase.rpc('admin_create_flamexbot_release',{p_version:String(data.get('version')||'').trim(),p_title:String(data.get('title')||'').trim(),p_summary:String(data.get('summary')||'').trim(),p_new_features:items('new_features'),p_fixes:items('fixes'),p_improvements:items('improvements'),p_security_changes:items('security_changes'),p_design_changes:items('design_changes'),p_release_notes:String(data.get('release_notes')||'').trim(),p_auto_publish:false});
-      if(error)throw error;toast('Черновик релиза сохранён.');await renderAbout(host);
+      const {data:releaseId,error}=await supabase.rpc('admin_create_flamexbot_release',{p_version:String(data.get('version')||'').trim(),p_title:String(data.get('title')||'').trim(),p_summary:String(data.get('summary')||'').trim(),p_new_features:items('new_features'),p_fixes:items('fixes'),p_improvements:items('improvements'),p_security_changes:items('security_changes'),p_design_changes:items('design_changes'),p_release_notes:String(data.get('release_notes')||'').trim(),p_auto_publish:true});
+      if(error)throw error;
+      const {data:publication,error:publicationError}=await supabase.functions.invoke('flamexbot-release-publish',{body:{release_id:releaseId}});
+      if(publicationError||publication?.error){
+        toast('Обновление сохранено. Не удалось опубликовать его в Telegram — можно повторить публикацию ниже.');
+      }else{
+        toast('Обновление опубликовано в Telegram-канале.');
+      }
+      await renderAbout(host);
     }catch(error){toast(error?.message||'Не удалось сохранить релиз.');}finally{button.disabled=false;}
   });
   host.querySelectorAll('[data-release-publish]').forEach(button=>button.addEventListener('click',async()=>{
