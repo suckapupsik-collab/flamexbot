@@ -69,10 +69,11 @@ create policy "Users update own donation privacy" on public.flamexbot_donation_p
 create policy "Donation title catalog is readable" on public.flamexbot_donation_titles
   for select to authenticated using (true);
 
-revoke insert, update, delete on public.flamexbot_donations from anon, authenticated;
-revoke insert, update, delete on public.flamexbot_user_donation_titles from anon, authenticated;
-revoke insert, update, delete on public.flamexbot_donation_titles from anon, authenticated;
+revoke all on public.flamexbot_donations from anon, authenticated;
+revoke all on public.flamexbot_user_donation_titles from anon, authenticated;
+revoke all on public.flamexbot_donation_titles from anon, authenticated;
 grant select on public.flamexbot_donations, public.flamexbot_user_donation_titles, public.flamexbot_donation_titles to authenticated;
+revoke all on public.flamexbot_donation_preferences from anon, authenticated;
 grant select, insert, update on public.flamexbot_donation_preferences to authenticated;
 
 create or replace function public.apply_flamexbot_donation(
