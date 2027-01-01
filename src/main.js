@@ -4398,8 +4398,12 @@ async function renderMusic(host) {
       const {data,error}=await supabase.functions.invoke('music-search',{body:{query,mode}});
       if(error||data?.error)throw new Error(data?.error||error?.message||'Музыкальный поиск недоступен');
       const tracks=Array.isArray(data?.results)?data.results:[];
-      status.textContent=tracks.length?'Найдено: '+tracks.length+' · Источник: '+String(data.source||'музыкальный каталог')+(data.note?' · '+data.note:''):'Ничего не найдено. Для поиска по тексту каталог использует уже проиндексированные песни — попробуй другую строку.';
       const safeUrl=value=>/^https:\/\//i.test(String(value||''))?esc(String(value)):'';
+      status.textContent=data?.unavailable?String(data.message||'Бесплатный индекс временно недоступен.'):(tracks.length?'Найдено: '+tracks.length+' · Источник: '+String(data.source||'музыкальный каталог')+(data.note?' · '+data.note:''):'Ничего не найдено. Попробуй другую строку или открой расширенный поиск.');
+      if(!tracks.length&&mode==='lyrics'&&data?.fallback_url){
+        results.innerHTML='<a class="music-free-fallback" href="'+safeUrl(data.fallback_url)+'" target="_blank" rel="noopener noreferrer">Открыть бесплатный поиск по тексту ↗</a>';
+        return;
+      }
       results.innerHTML=tracks.map(track=>{
         const artwork=safeUrl(track.artwork_url);
         const trackUrl=safeUrl(track.track_url);
