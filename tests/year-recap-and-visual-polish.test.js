@@ -73,3 +73,17 @@ test("overview-only entrance animation does not run on every Mini App screen",as
   assert.match(home,/@media\(max-width:360px\)/);
   assert.match(home,/#page-content\.is-home-page \.stats-grid/);
 });
+
+test("page entrance animation is applied once at the container, not to every child",()=>{
+  assert.doesNotMatch(enhance,/\.page-content\.page-enter>\*/);
+  assert.match(styles,/\.page-view\.page-enter/);
+  assert.match(enhance,/Child-level page animations are intentionally omitted/);
+});
+
+test("PIN dialogs reuse the shared bottom-sheet primitives",async()=>{
+  const pin=await readFile(new URL("../src/pin-enhance.css",import.meta.url),"utf8");
+  assert.doesNotMatch(pin,/^\.fx-sheet-backdrop\{/m);
+  assert.doesNotMatch(pin,/^\.fx-sheet\{/m);
+  assert.match(enhance,/^\.fx-sheet-backdrop\{/m);
+  assert.match(pin,/Bottom-sheet primitives are shared from enhance\.css/);
+});
