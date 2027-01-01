@@ -25,7 +25,7 @@ const ILLUSTRATION_GLYPHS = {
   home:'✦',chats:'⌁','sticker-packs':'▣',sticker:'◇',groups:'♙',support:'✉',assistant:'✧',
   friends:'♧',directory:'◎',requests:'↗',developer:'⌘',premium:'✧',
   fire:'♨','year-recap':'✳',commands:'⌘',wheel:'◌',
-  tariffs:'◇',wallet:'◈',settings:'⚙',users:'◎',achievements:'✦',
+  tariffs:'◇',wallet:'◈',music:'♫',steam:'◉',settings:'⚙',users:'◎',achievements:'✦',
   'daily-rewards':'✧',history:'⌁',quotes:'❞',shop:'◆',season:'✦',
 };
 function featureIllustration(name, alt, className = 'feature-illustration') {
@@ -595,8 +595,8 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
 }
 const PAGE_LABELS = {
   home:'Обзор', groups:'Группы', assistant:'Личный помощник', support_center:'Техподдержка', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
-  missions:'Ежедневные задания', wallet:'Баланс', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
-  commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
+  missions:'Ежедневные задания', wallet:'Баланс', music:'Музыка', steam:'Steam', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
+  commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи', channel_admin:'Публикации канала'
 };
 const BADGE_META = {
   verified:{label:'Подтверждён',icon:'✓',className:'verified'},
@@ -724,6 +724,8 @@ function renderApp() {
     ['missions',featureIllustration('daily-rewards','Ежедневные задания','menu-illustration'),'Ежедневные задания','Новые задания каждый день'],
     ['season_hub',featureIllustration('season','Сезон','menu-illustration'),'Сезон','Пропуск, рейтинг, события и промокоды'],
     ['wallet',featureIllustration('wallet','Баланс','menu-illustration'),'Баланс','Монеты и пополнение'],
+    ['music',featureIllustration('music','Музыка','menu-illustration'),'Музыка','Поиск по названию, исполнителю и тексту'],
+    ['steam',featureIllustration('steam','Steam','menu-illustration'),'Steam','Профиль и библиотека игр'],
     ['achievements',featureIllustration('achievements','Достижения','menu-illustration'),'Достижения','Коллекция наград'],
     ['commands',featureIllustration('tools','Все команды','menu-illustration'),'Все команды','Полный список команд'],
     ['tariffs',featureIllustration('tariffs','Тарифы','menu-illustration'),'Тарифы','Подписка и дополнения'],
@@ -876,6 +878,8 @@ async function loadPage() {
     else if(state.page==='directory') await renderPublicUsers(host);
     else if(state.page==='year_recap') await renderYearRecap(host);
     else if(state.page==='wallet') await renderWallet(host);
+    else if(state.page==='music') await renderMusic(host);
+    else if(state.page==='steam') await renderSteam(host);
     else if(state.page==='season_hub') await renderSeasonHub(host);
     else if(state.page==='season') await renderSeasonPass(host);
     else if(state.page==='leaderboard') await renderSeasonLeaderboard(host);
@@ -883,6 +887,7 @@ async function loadPage() {
     else if(state.page==='promos') await renderSeasonPromos(host);
     else if(state.page==='wheel_admin'&&isFounderProfile()) await renderWheelAdmin(host);
     else if(state.page==='payments_admin'&&isFounderProfile()) await renderPaymentJournal(host);
+    else if(state.page==='channel_admin'&&isFounderProfile()) await renderChannelAdmin(host);
     else if(state.page==='promo_admin'&&isFounderProfile()) await renderSeasonPromoAdmin(host);
     else if(state.page==='season_events_admin'&&isFounderProfile()) await renderSeasonEventsAdmin(host);
     else if(state.page==='season_admin'&&isFounderProfile()) await renderSeasonAdmin(host);
@@ -1714,7 +1719,7 @@ async function renderAdmin(host) {
       <button class="admin-module" data-admin-filter="banned"><span class="admin-module-icon moderation">🛡</span><b>Модерация</b><small>Блокировка аккаунтов и снятие ограничений</small><i>Управлять →</i></button>
       <button class="admin-module" data-go="wallet"><span class="admin-module-icon premium">🪙</span><b>Управление балансом</b><small>Начисление и списание монет, история операций</small><i>Открыть →</i></button>
       <button class="admin-module" data-go="banners"><span class="admin-module-icon verify">🖼️</span><b>Баннеры бота</b><small>Изображения для /start и инструкции</small><i>Настроить →</i></button>
-      <button class="admin-module" data-go="wheel_admin"><span class="admin-module-icon premium">🎡</span><b>Колесо фортуны</b><small>Статистика прокруток, монеты, награды и история выигрышей</small><i>Управлять →</i></button><button class="admin-module" data-go="payments_admin"><span class="admin-module-icon premium">💳</span><b>Журнал платежей</b><small>Premium, защита команд, колесо, Stars и возвраты в одном месте</small><i>Открыть →</i></button>${isFounderProfile()?'<button class="admin-module" data-go="promo_admin"><span class="admin-module-icon premium">🎟️</span><b>Промокоды сезона</b><small>Создание кодов, XP и лимиты активаций</small><i>Управлять →</i></button><button class="admin-module" data-go="season_admin"><span class="admin-module-icon premium">🎟️</span><b>Редактор сезонов</b><small>Название, даты, стоимость Pro Pass и 60 наград</small><i>Настроить →</i></button><button class="admin-module" data-go="season_events_admin"><span class="admin-module-icon verify">🎯</span><b>Сезонные события</b><small>Создание испытаний, сроки и награды XP</small><i>Управлять →</i></button>':''}
+      <button class="admin-module" data-go="wheel_admin"><span class="admin-module-icon premium">🎡</span><b>Колесо фортуны</b><small>Статистика прокруток, монеты, награды и история выигрышей</small><i>Управлять →</i></button><button class="admin-module" data-go="payments_admin"><span class="admin-module-icon premium">💳</span><b>Журнал платежей</b><small>Premium, защита команд, колесо, Stars и возвраты в одном месте</small><i>Открыть →</i></button>${isFounderProfile()?'<button class="admin-module" data-go="channel_admin"><span class="admin-module-icon verify">📣</span><b>Публикации канала</b><small>Посты, праздничные шаблоны и расписание</small><i>Управлять →</i></button><button class="admin-module" data-go="promo_admin"><span class="admin-module-icon premium">🎟️</span><b>Промокоды сезона</b><small>Создание кодов, XP и лимиты активаций</small><i>Управлять →</i></button><button class="admin-module" data-go="season_admin"><span class="admin-module-icon premium">🎟️</span><b>Редактор сезонов</b><small>Название, даты, стоимость Pro Pass и 60 наград</small><i>Настроить →</i></button><button class="admin-module" data-go="season_events_admin"><span class="admin-module-icon verify">🎯</span><b>Сезонные события</b><small>Создание испытаний, сроки и награды XP</small><i>Управлять →</i></button>':''}
     </div>
     <section class="admin-security-card"><div><span>🧬</span><div><b>Защита владельца активна</b><small>Аккаунт владельца защищён от блокировки, снятия Premium, синей галочки и значков ролей. Значки администратора и разработчика не выдают доступ к панели.</small></div></div><span class="business-status is-connected">SECURE</span></section>
     <section class="admin-owner-settings">
@@ -1754,6 +1759,99 @@ async function renderAdmin(host) {
     navigateTo('users');
   }));
 }
+
+async function renderChannelAdmin(host) {
+  const {data:owner,error:ownerError}=await supabase.rpc('flamexbot_is_current_user_owner');
+  if(ownerError||owner!==true||!isFounderProfile(state.profile)){
+    host.innerHTML='<div class="page-heading"><div class="eyebrow">OWNER ONLY</div><h1>Нет доступа</h1><p class="muted">Публикациями официального канала управляет только владелец FLAMEXBOT.</p></div>';
+    return;
+  }
+  const {data:posts,error}=await supabase.rpc('admin_list_flamexbot_channel_publications');
+  const templates=[
+    {name:'Новый год',text:'🎆 С Новым годом!\n\nКоманда FLAMEXBOT поздравляет вас с праздником. Спасибо, что остаетесь с нами. В новом году — больше полезных функций, улучшений и новых возможностей!\n\nС теплом, FLAMEXBOT ✦'},
+    {name:'23 февраля',text:'С праздником!\n\nЖелаем уверенности, сил и успехов во всех начинаниях. Спасибо, что вы с FLAMEXBOT! ✦'},
+    {name:'8 марта',text:'🌷 С 8 Марта!\n\nПусть каждый день приносит радость, вдохновение и новые поводы для улыбки. Команда FLAMEXBOT поздравляет вас с праздником!'},
+    {name:'9 мая',text:'Сегодня мы вспоминаем подвиг и мужество людей, подаривших нам мир. Сохраняем память и благодарность. С Днём Победы!'},
+    {name:'День знаний',text:'📚 С Днём знаний!\n\nЖелаем интересных открытий, настойчивости и отличных результатов в новом учебном году!'},
+    {name:'Хэллоуин',text:'🎃 С Хэллоуином!\n\nПусть этот вечер будет атмосферным, весёлым и полным приятных сюрпризов. FLAMEXBOT на связи!'}
+  ];
+  const statusLabels={queued:'В очереди',scheduled:'Запланирован',publishing:'Публикуется',published:'Опубликован',failed:'Ошибка',cancelled:'Отменён'};
+  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · CHANNEL CONTROL</div><h1>Публикации канала 📣</h1><p class="muted">Создание и расписание публикаций в официальном канале @flamexbot1. Перед отправкой сервер проверяет права бота.</p></div>
+    <section class="business-card channel-composer">
+      <div class="section-heading"><div><div class="eyebrow">NEW PUBLICATION</div><h3>Подготовить пост</h3></div><span class="business-status">OWNER ONLY</span></div>
+      <div class="channel-template-list"><span class="muted">Праздничные шаблоны:</span>${templates.map((item,index)=>`<button type="button" class="channel-template" data-template="${index}">${esc(item.name)}</button>`).join('')}</div>
+      <form id="channel-post-form">
+        <label>Тип публикации<select name="post_type"><option value="manual">Обычная публикация</option><option value="holiday">Праздничная публикация</option></select></label>
+        <label>Текст сообщения<textarea name="message_text" maxlength="4096" rows="8" placeholder="Напиши текст поста…" required></textarea></label>
+        <div class="channel-char-count" id="channel-char-count">0 / 4096</div>
+        <label>Дата и время публикации (МСК)<input type="datetime-local" name="scheduled_at"><small>Оставь пустым, чтобы отправить при ближайшем запуске планировщика (до 1 минуты).</small></label>
+        <button class="primary" type="submit">Сохранить публикацию</button>
+      </form>
+      <p class="muted">Канал фиксирован: @flamexbot1. Бот должен быть администратором с правом «Публикация сообщений». Текст отправляется как обычный Telegram-текст без HTML-разметки.</p>
+    </section>
+    <section class="business-card channel-history-card">
+      <div class="section-heading"><div><div class="eyebrow">PUBLICATION QUEUE</div><h3>Расписание и история</h3></div><button type="button" class="outline" id="channel-refresh">Обновить</button></div>
+      ${error?'<p class="business-warning">Не удалось загрузить публикации: '+esc(error.message)+'</p>':''}
+      <div class="channel-publication-list">${(posts||[]).map(post=>`<article class="channel-publication-row">
+        <div class="channel-publication-top"><span class="channel-post-kind">${post.post_type==='holiday'?'ПРАЗДНИК':'ПОСТ'}</span><span class="channel-post-status status-${esc(post.status)}">${esc(statusLabels[post.status]||post.status)}</span></div>
+        <p>${esc(post.message_text||'')}</p>
+        <small>${post.status==='published'?'Опубликован: '+formatMskDateTime(post.published_at):'Запланирован: '+formatMskDateTime(post.scheduled_at)} · ${esc(post.channel_username||'@flamexbot1')}</small>
+        ${post.last_error?'<div class="channel-post-error">'+esc(post.last_error)+'</div>':''}
+        ${post.telegram_message_id?'<small>Telegram message ID: '+Number(post.telegram_message_id)+'</small>':''}
+        ${['queued','scheduled','failed'].includes(post.status)?'<div class="channel-post-actions">'+(post.status==='failed'?'<button type="button" class="outline" data-channel-retry="'+post.id+'">Повторить после проверки канала</button>':'')+'<button type="button" class="text-button" data-channel-cancel="'+post.id+'">Отменить</button></div>':''}
+      </article>`).join('')||'<div class="empty-state">Публикаций пока нет. Создай первый пост или выбери праздничный шаблон.</div>'}</div>
+    </section>`;
+  const form=host.querySelector('#channel-post-form');
+  const messageInput=form?.querySelector('[name="message_text"]');
+  const counter=host.querySelector('#channel-char-count');
+  messageInput?.addEventListener('input',()=>{counter.textContent=String(messageInput.value.length)+' / 4096';});
+  host.querySelectorAll('[data-template]').forEach(button=>button.addEventListener('click',()=>{
+    const template=templates[Number(button.dataset.template)];if(!template||!form)return;
+    form.querySelector('[name="post_type"]').value='holiday';
+    messageInput.value=template.text;messageInput.dispatchEvent(new Event('input'));
+    messageInput.focus();
+  }));
+  form?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const message=String(messageInput.value||'').trim();
+    if(!message||message.length>4096){toast('Текст должен содержать от 1 до 4096 символов.');return;}
+    const rawSchedule=String(new FormData(form).get('scheduled_at')||'').trim();
+    let scheduledAt=new Date().toISOString();
+    if(rawSchedule){
+      const parsed=new Date(rawSchedule+':00+03:00');
+      if(!Number.isFinite(parsed.getTime())||parsed.getTime()<Date.now()-60000||parsed.getTime()>Date.now()+365*86400000){toast('Проверь дату и время публикации.');return;}
+      scheduledAt=parsed.toISOString();
+    }
+    const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent='Сохраняем…';
+    try{
+      const {error:saveError}=await supabase.rpc('admin_create_flamexbot_channel_publication',{
+        p_post_type:String(new FormData(form).get('post_type')||'manual'),
+        p_message_text:message,
+        p_scheduled_at:scheduledAt
+      });
+      if(saveError)throw saveError;
+      toast(rawSchedule?'Публикация добавлена в расписание.':'Публикация поставлена в очередь.');
+      await renderChannelAdmin(host);
+    }catch(error){toast(error?.message||'Не удалось сохранить публикацию.');}
+    finally{button.disabled=false;button.textContent='Сохранить публикацию';}
+  });
+  host.querySelector('#channel-refresh')?.addEventListener('click',()=>renderChannelAdmin(host));
+  host.querySelectorAll('[data-channel-cancel]').forEach(button=>button.addEventListener('click',async()=>{
+    if(!confirm('Отменить эту публикацию?'))return;
+    button.disabled=true;
+    const {data,error:cancelError}=await supabase.rpc('admin_cancel_flamexbot_channel_publication',{p_id:button.dataset.channelCancel});
+    if(cancelError||data!==true){toast(cancelError?.message||'Публикацию уже нельзя отменить.');button.disabled=false;return;}
+    toast('Публикация отменена.');await renderChannelAdmin(host);
+  }));
+  host.querySelectorAll('[data-channel-retry]').forEach(button=>button.addEventListener('click',async()=>{
+    if(!confirm('Проверил канал и права бота? Повторная отправка может создать дубликат, если Telegram принял предыдущий запрос. Продолжить?'))return;
+    button.disabled=true;
+    const {data,error:retryError}=await supabase.rpc('admin_retry_flamexbot_channel_publication',{p_id:button.dataset.channelRetry});
+    if(retryError||data!==true){toast(retryError?.message||'Не удалось повторить публикацию.');button.disabled=false;return;}
+    toast('Публикация возвращена в очередь.');await renderChannelAdmin(host);
+  }));
+}
+
 
 async function renderPaymentJournal(host){
  const load=async()=>{
@@ -4183,14 +4281,42 @@ async function renderGroupStickerStudio(host) {
 
 async function renderWallet(host) {
   const uid=state.session.user.id;
-  const [walletResult,txResult]=await Promise.all([
+  const [walletResult,txResult,donationSummaryResult,donationHistoryResult,donationPrefsResult,donorBoardResult]=await Promise.all([
     supabase.from('flamexbot_wallets').select('balance').eq('user_id',uid).maybeSingle(),
-    supabase.from('flamexbot_wallet_transactions').select('id,amount,reason,source,created_at').eq('user_id',uid).order('created_at',{ascending:false}).limit(25)
+    supabase.from('flamexbot_wallet_transactions').select('id,amount,reason,source,created_at').eq('user_id',uid).order('created_at',{ascending:false}).limit(25),
+    supabase.rpc('get_flamexbot_donation_summary'),
+    supabase.from('flamexbot_donations').select('id,stars_amount,paid_at').eq('status','paid').order('paid_at',{ascending:false}).limit(10),
+    supabase.from('flamexbot_donation_preferences').select('allow_public_name').eq('user_id',uid).maybeSingle(),
+    supabase.rpc('get_flamexbot_public_donors')
   ]);
   const balance=Number(walletResult.data?.balance||0);
+  const donationSummary=donationSummaryResult.data||{total_stars:0,current_title:null,titles:[]};
+  const totalDonated=Math.max(0,Number(donationSummary.total_stars)||0);
+  const donationTitles=Array.isArray(donationSummary.titles)?donationSummary.titles:[];
+  const nextTitle=donationTitles.find(item=>!item.unlocked);
+  const titleProgress=nextTitle?Math.min(100,Math.round(totalDonated/Math.max(1,Number(nextTitle.threshold_stars))*100)):100;
+  const donationRows=donationHistoryResult.data||[];
+  const donorRows=donorBoardResult.data||[];
+  const donationErrors=[donationSummaryResult.error,donationHistoryResult.error,donationPrefsResult.error].filter(Boolean);
   host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT WALLET</div><h1>Баланс 🪙</h1><p class="muted">Твои монеты, пополнения и покупки внутри FLAMEXBOT.</p></div>
     <section class="business-card wallet-balance-card"><small>ТЕКУЩИЙ БАЛАНС</small><strong>${balance.toLocaleString('ru-RU')} <span>монет</span></strong><p>1 Telegram Star = 2 монеты</p></section>
     <section class="business-card"><div class="eyebrow">ПОПОЛНЕНИЕ ЧЕРЕЗ TELEGRAM STARS</div><h3>Выбери количество звёзд</h3><form id="wallet-topup-form" class="wallet-topup-form"><label>Звёзды<input name="stars" type="number" min="5" max="5000" step="1" value="50" required></label><div class="wallet-conversion" id="wallet-conversion">Ты получишь 100 монет</div><button class="primary" type="submit">Создать счёт в Telegram ⭐</button></form><small class="muted">Оплата проводится через официальный счёт Telegram Stars. После подтверждения монеты автоматически поступят на баланс.</small></section>
+    <section class="business-card donation-support-card">
+      <div class="eyebrow">ПОДДЕРЖКА ПРОЕКТА</div><h3>Поддержать FLAMEXBOT ⭐</h3>
+      <p class="muted">Добровольное пожертвование помогает развивать проект. За накопленную поддержку открываются постоянные титулы.</p>
+      <div class="donation-total"><strong>${totalDonated.toLocaleString('ru-RU')} ⭐</strong><span>Всего поддержано</span></div>
+      <div class="donation-current-title">${donationSummary.current_title?'<span class="donation-title-mark">✦</span><b>'+esc(donationSummary.current_title)+'</b>':'<span class="muted">Титул пока не открыт</span>'}</div>
+      <div class="donation-title-list">${donationTitles.map(item=>{const threshold=Math.max(1,Number(item.threshold_stars)||1);const unlocked=item.unlocked===true;const progress=Math.min(100,Math.round(totalDonated/threshold*100));return `<div class="donation-title-row ${unlocked?'is-unlocked':''}"><span class="donation-title-icon">${unlocked?'✦':'◇'}</span><div class="donation-title-copy"><b>${esc(item.title)}</b><small>${threshold.toLocaleString('ru-RU')} ⭐ ${unlocked?'· получен':'· '+Math.min(totalDonated,threshold).toLocaleString('ru-RU')+'/'+threshold.toLocaleString('ru-RU')}</small><span class="donation-progress"><i style="width:${progress}%"></i></span></div><strong>${unlocked?'✓':threshold.toLocaleString('ru-RU')+' ⭐'}</strong></div>`}).join('')}</div>
+      <form id="donation-form" class="wallet-topup-form donation-form"><label>Сумма пожертвования в ⭐<input name="stars" type="number" min="1" max="10000" step="1" value="10" required></label><button class="primary" type="submit">Поддержать через Telegram Stars</button></form>
+      <label class="donation-privacy-setting"><input type="checkbox" id="donation-public-name" ${donationPrefsResult.data?.allow_public_name===true?'checked':''}><span><b>Разрешить показывать моё имя в публичном списке поддержавших</b><small>По умолчанию имя скрыто. Настройку можно изменить в любой момент.</small></span></label>
+      <small class="muted">Пожертвование добровольное и не является покупкой подписки или игрового преимущества.</small>
+      ${donationHistoryResult.error?'<p class="business-warning">Не удалось загрузить историю пожертвований.</p>':''}
+${donationRows.length?'<div class="section-heading"><div><div class="eyebrow">ИСТОРИЯ ПОДДЕРЖКИ</div><h4>Последние пожертвования</h4></div></div><div class="payment-history-list">'+donationRows.map(item=>`<div class="payment-history-row"><div><b>Поддержка FLAMEXBOT</b><small>${formatMskDateTime(item.paid_at)}</small></div><strong class="wallet-credit">+${Number(item.stars_amount).toLocaleString('ru-RU')} ⭐</strong></div>`).join('')+'</div>':''}
+      <div class="section-heading"><div><div class="eyebrow">PUBLIC THANKS</div><h4>Список поддержавших</h4></div></div>
+      <div class="donation-donor-list">${donorRows.map(row=>`<div class="donation-donor-row">${avatar(row.avatar_url,row.display_name,'avatar-sm')}<b>${esc(row.display_name)}</b><strong>${Number(row.total_stars||0).toLocaleString('ru-RU')} ⭐</strong></div>`).join('')||'<div class="empty-state">Пока никто не включил публичное отображение имени.</div>'}</div>
+      ${donorBoardResult.error?'<p class="business-warning">Не удалось загрузить публичный список поддержавших.</p>':''}
+      ${donationErrors.length?'<p class="business-warning">Часть данных о поддержке временно недоступна.</p>':''}
+    </section>
     ${state.isAdmin?`<section class="business-card"><div class="eyebrow">УПРАВЛЕНИЕ БАЛАНСОМ</div><h3>Начислить или списать монеты</h3><form id="admin-wallet-form" class="wallet-topup-form"><label>Telegram ID пользователя<input name="telegram_id" inputmode="numeric" placeholder="Например, 123456789" required></label><label>Количество монет<input name="amount" type="number" step="1" min="-1000000" max="1000000" required placeholder="Например, 500 или -100"></label><label>Причина<input name="reason" maxlength="240" placeholder="Бонус от владельца"></label><button class="primary" type="submit">Применить изменение</button></form></section>`:''}
     <section class="business-card"><div class="section-heading"><div><div class="eyebrow">ИСТОРИЯ ОПЕРАЦИЙ</div><h3>Последние движения</h3></div><span class="payment-history-count">${(txResult.data||[]).length}</span></div><div class="payment-history-list">${(txResult.data||[]).map(tx=>`<div class="payment-history-row"><div><b>${esc(tx.reason||'Операция')}</b><small>${formatMskDateTime(tx.created_at)} · ${esc(tx.source||'')}</small></div><strong class="${tx.amount>=0?'wallet-credit':'wallet-debit'}">${tx.amount>0?'+':''}${Number(tx.amount).toLocaleString('ru-RU')} 🪙</strong></div>`).join('')||'<div class="empty-state">Операций пока нет.</div>'}</div></section>
     ${walletResult.error||txResult.error?'<p class="business-warning">Не удалось загрузить баланс или историю.</p>':''}`;
@@ -4209,6 +4335,28 @@ async function renderWallet(host) {
     }catch(error){toast(error?.message||'Ошибка пополнения');}
     finally{button.disabled=false;button.textContent='Создать счёт в Telegram ⭐';}
   });
+  host.querySelector('#donation-form')?.addEventListener('submit',async event=>{
+    event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]');
+    const stars=Math.floor(Number(new FormData(form).get('stars')));
+    if(!Number.isSafeInteger(stars)||stars<1||stars>10000){toast('Укажи сумму от 1 до 10 000 ⭐.');return;}
+    button.disabled=true;button.textContent='Создаём счёт…';
+    try{
+      const {data,error}=await supabase.functions.invoke('create-donation-invoice',{body:{stars}});
+      if(error||data?.error)throw new Error(data?.error||error?.message||'Не удалось создать счёт');
+      const webApp=window.Telegram?.WebApp;
+      if(webApp?.openInvoice)webApp.openInvoice(data.invoice_url,status=>{if(status==='paid'){toast('Спасибо за поддержку! Обновляем титулы…');setTimeout(()=>renderWallet(host),1200);}else if(status==='failed')toast('Оплата не прошла.');});
+      else if(webApp?.openLink)webApp.openLink(data.invoice_url);else window.location.href=data.invoice_url;
+    }catch(error){toast(error?.message||'Не удалось создать счёт пожертвования');}
+    finally{button.disabled=false;button.textContent='Поддержать через Telegram Stars';}
+  });
+  host.querySelector('#donation-public-name')?.addEventListener('change',async event=>{
+    const checkbox=event.currentTarget;checkbox.disabled=true;
+    try{
+      const {error}=await supabase.from('flamexbot_donation_preferences').upsert({user_id:uid,allow_public_name:checkbox.checked,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+      if(error)throw error;toast(checkbox.checked?'Публичное отображение имени разрешено.':'Публичное отображение имени отключено.');
+    }catch(error){checkbox.checked=!checkbox.checked;toast(error?.message||'Не удалось сохранить настройку приватности.');}
+    finally{checkbox.disabled=false;}
+  });
   host.querySelector('#admin-wallet-form')?.addEventListener('submit',async event=>{
     event.preventDefault();const fd=new FormData(event.currentTarget);const telegramId=String(fd.get('telegram_id')||'').trim();const amount=Number(fd.get('amount'));const reason=String(fd.get('reason')||'Изменение баланса владельцем').trim();
     if(!/^[0-9]{5,20}$/.test(telegramId)||!Number.isSafeInteger(amount)||amount===0){toast('Проверь Telegram ID и количество монет.');return;}
@@ -4221,6 +4369,101 @@ async function renderWallet(host) {
       if(error)throw error;toast('Баланс изменён. Новый баланс: '+data+' монет.');await renderWallet(host);
     }catch(error){toast(error?.message||'Не удалось изменить баланс');}
     finally{button.disabled=false;}
+  });
+}
+
+async function renderMusic(host) {
+  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · MUSIC DISCOVERY</div><h1>Музыка ♫</h1><p class="muted">Ищи треки по названию или исполнителю. Поиск по фрагменту текста доступен после подключения Musixmatch.</p></div>
+    <section class="business-card music-search-card">
+      <form id="music-search-form" class="music-search-form">
+        <label>Что ищем<input name="query" type="search" minlength="2" maxlength="120" placeholder="Название песни, исполнитель или строка из текста" autocomplete="off" required></label>
+        <label>Тип поиска<select name="mode"><option value="title">Название и альбом</option><option value="artist">Исполнитель</option><option value="lyrics">Фрагмент текста песни</option></select></label>
+        <button class="primary" type="submit">Найти музыку</button>
+      </form>
+      <div class="music-search-status" id="music-search-status" aria-live="polite">Введи запрос, чтобы найти музыку.</div>
+      <div class="music-results" id="music-results"></div>
+    </section>`;
+  const form=host.querySelector('#music-search-form');
+  const status=host.querySelector('#music-search-status');
+  const results=host.querySelector('#music-results');
+  form?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const query=String(new FormData(form).get('query')||'').trim();
+    const mode=String(new FormData(form).get('mode')||'title');
+    if(query.length<2){toast('Введи минимум два символа.');return;}
+    const button=form.querySelector('button[type="submit"]');
+    button.disabled=true;button.textContent='Ищем…';
+    status.textContent='Ищем подходящие треки…';results.innerHTML='';
+    try{
+      const {data,error}=await supabase.functions.invoke('music-search',{body:{query,mode}});
+      if(error||data?.error)throw new Error(data?.error||error?.message||'Музыкальный поиск недоступен');
+      if(data?.needs_api_key){
+        status.textContent=data.message||'Поиск по тексту пока не настроен.';
+        return;
+      }
+      const tracks=Array.isArray(data?.results)?data.results:[];
+      status.textContent=tracks.length?'Найдено: '+tracks.length+' · Источник: '+String(data.source||'музыкальный каталог'):'Ничего не найдено. Попробуй другое написание или запрос.';
+      const safeUrl=value=>/^https:\/\//i.test(String(value||''))?esc(String(value)):'';
+      results.innerHTML=tracks.map(track=>{
+        const artwork=safeUrl(track.artwork_url);
+        const trackUrl=safeUrl(track.track_url);
+        const duration=Number(track.duration_ms)>0?Math.floor(Number(track.duration_ms)/60000)+':'+String(Math.floor(Number(track.duration_ms)%60000/1000)).padStart(2,'0'):'';
+        return `<article class="music-result">
+          <div class="music-artwork">${artwork?'<img src="'+artwork+'" alt="" loading="lazy">':'<span>♫</span>'}</div>
+          <div class="music-track-copy"><b>${esc(track.title||'Без названия')}</b><span>${esc(track.artist||'Неизвестный исполнитель')}</span><small>${esc(track.album||'')}${duration?' · '+duration:''}</small>
+            <div class="music-track-actions">${trackUrl?'<a href="'+trackUrl+'" target="_blank" rel="noopener noreferrer">Открыть в Apple Music ↗</a>':''}</div>
+          </div>
+        </article>`;
+      }).join('');
+    }catch(error){
+      status.textContent=error?.message||'Не удалось выполнить поиск.';
+      toast('Ошибка музыкального поиска');
+    }finally{
+      button.disabled=false;button.textContent='Найти музыку';
+    }
+  });
+}
+
+
+async function renderSteam(host) {
+  host.innerHTML='<div class="loading-state">Загружаем профиль Steam…</div>';
+  const {data:account,error}=await supabase.from('flamexbot_steam_accounts')
+    .select('steam_id,persona_name,avatar_url,profile_url,visibility_state,game_count,owned_games,linked_at,last_synced_at')
+    .eq('user_id',state.session.user.id).maybeSingle();
+  const params=new URLSearchParams(window.location.search);
+  const steamStatus=params.get('steam'),steamReason=params.get('steam_reason');
+  if(steamStatus){
+    if(steamStatus==='linked')toast(steamReason==='api_key_missing'?'Steam подключён. Для загрузки библиотеки добавь STEAM_WEB_API_KEY.':'Steam успешно подключён.');
+    else toast(steamReason==='steam_auth_cancelled'?'Подключение Steam отменено.':'Не удалось подключить Steam. Попробуй ещё раз.');
+    params.delete('steam');params.delete('steam_reason');
+    const cleanUrl=window.location.pathname+(params.toString()?'?'+params.toString():'')+window.location.hash;
+    window.history.replaceState(window.history.state,'',cleanUrl);
+  }
+  if(error){
+    host.innerHTML='<div class="page-heading"><div class="eyebrow">STEAM INTEGRATION</div><h1>Steam</h1></div><section class="business-card"><p class="business-warning">Не удалось загрузить данные Steam.</p><button class="outline" id="steam-retry">Повторить</button></section>';
+    host.querySelector('#steam-retry')?.addEventListener('click',()=>renderSteam(host));
+    return;
+  }
+  const games=Array.isArray(account?.owned_games)?account.owned_games:[];
+  const avatarUrl=/^https:\/\//i.test(String(account?.avatar_url||''))?esc(account.avatar_url):'';
+  const profileUrl=/^https:\/\//i.test(String(account?.profile_url||''))?esc(account.profile_url):'';
+  const visibility=account?.visibility_state==='public'?'Открытый профиль':account?.visibility_state==='private'?'Приватный профиль':'Статус приватности неизвестен';
+  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · STEAM CONNECT</div><h1>Steam</h1><p class="muted">Подключи аккаунт через официальный Steam OpenID. FLAMEXBOT не получает и не хранит пароль Steam.</p></div>
+    <section class="business-card steam-account-card">
+      ${account?`<div class="steam-profile-head">${avatarUrl?'<img src="'+avatarUrl+'" alt="" class="steam-avatar">':'<div class="steam-avatar-fallback">◉</div>'}<div class="steam-profile-copy"><b>${esc(account.persona_name||'Steam пользователь')}</b><small>Steam ID: ${esc(account.steam_id)}</small><small>${visibility}</small>${profileUrl?'<a href="'+profileUrl+'" target="_blank" rel="noopener noreferrer">Открыть профиль Steam ↗</a>':''}</div><span class="business-status is-connected">ПОДКЛЮЧЁН</span></div>
+        <div class="steam-stats"><div><b>${Number(account.game_count||0).toLocaleString('ru-RU')}</b><small>Игр в библиотеке</small></div><div><b>${games.length.toLocaleString('ru-RU')}</b><small>Загружено в FLAMEXBOT</small></div></div>
+        ${games.length?`<div class="section-heading"><div><div class="eyebrow">STEAM LIBRARY</div><h3>Игры с наибольшим временем</h3></div><span class="payment-history-count">${games.length}</span></div><div class="steam-game-list">${games.slice(0,30).map(game=>`<div class="steam-game-row"><div><b>${esc(game.name||'Игра')}</b><small>App ID: ${Number(game.app_id)||0}</small></div><strong>${(Number(game.playtime_minutes||0)/60).toLocaleString('ru-RU',{maximumFractionDigits:1})} ч</strong></div>`).join('')}</div>`:'<div class="empty-state">Библиотека недоступна. Проверь публичность профиля Steam и наличие STEAM_WEB_API_KEY на сервере.</div>'}
+        <small class="muted">Последняя синхронизация: ${account.last_synced_at?formatMskDateTime(account.last_synced_at):'ещё не выполнялась'}.</small>`:'<div class="steam-unlinked"><div class="steam-logo-mark">◉</div><h3>Подключи Steam</h3><p class="muted">Авторизация проходит на стороне Steam. После подтверждения FLAMEXBOT получит Steam ID, публичный профиль и доступную библиотеку игр.</p><span class="business-status">НЕ ПОДКЛЮЧЁН</span></div>'}
+      <div class="steam-connect-actions"><button class="primary" id="steam-connect">${account?'Обновить подключение':'Подключить Steam'}</button></div>
+      <small class="muted">Для загрузки аватара, имени и библиотеки требуется серверный секрет STEAM_WEB_API_KEY. Ключ не передаётся в браузер.</small>
+    </section>`;
+  host.querySelector('#steam-connect')?.addEventListener('click',async event=>{
+    const button=event.currentTarget;button.disabled=true;button.textContent='Подготавливаем Steam…';
+    try{
+      const {data,error}=await supabase.functions.invoke('steam-openid-start',{body:{}});
+      if(error||data?.error||!data?.redirect_url)throw new Error(data?.error||error?.message||'Не удалось начать подключение Steam.');
+      window.location.assign(data.redirect_url);
+    }catch(error){toast(error?.message||'Ошибка подключения Steam');button.disabled=false;button.textContent=account?'Обновить подключение':'Подключить Steam';}
   });
 }
 

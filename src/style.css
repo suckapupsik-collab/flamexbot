@@ -2701,3 +2701,117 @@ span.avatar-fallback{display:inline-grid;place-items:center;aspect-ratio:1/1}
 #support-template-form{display:grid;grid-template-columns:1fr;gap:10px;margin-top:14px}
 #support-template-form[hidden]{display:none}
 @media(max-width:640px){.support-template-row{align-items:flex-start;flex-direction:column}.support-template-actions{width:100%}}
+
+
+/* Voluntary Stars support and earned supporter titles */
+.donation-support-card{background:radial-gradient(ellipse at 92% 0%,rgba(255,132,65,.09),transparent 42%),linear-gradient(145deg,#1b1b1b,#151515);border-color:#40305f}
+.donation-total{display:flex;align-items:baseline;gap:12px;padding:17px 0 8px}
+.donation-total strong{font:800 34px Manrope,sans-serif;color:#f4d45c;letter-spacing:-1px}
+.donation-total span{font-size:11px;color:#888}
+.donation-current-title{display:flex;align-items:center;gap:9px;min-height:36px;margin:3px 0 14px;color:#f4d45c;font-size:13px}
+.donation-title-mark{font-size:20px}
+.donation-title-list{display:grid;gap:9px;margin:15px 0 20px}
+.donation-title-row{display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid #303030;border-radius:11px;background:#191919;min-width:0}
+.donation-title-row.is-unlocked{border-color:#6b4934;background:linear-gradient(110deg,#241d35,#1a1928)}
+.donation-title-icon{width:29px;height:29px;display:grid;place-items:center;flex:none;border-radius:9px;background:#27221f;color:#a99acb;font-size:17px}
+.donation-title-row.is-unlocked .donation-title-icon{background:#352653;color:#f4d45c}
+.donation-title-copy{display:grid;gap:4px;flex:1;min-width:0}
+.donation-title-copy b{font-size:12px;color:#eee}
+.donation-title-copy small{font-size:10px;color:#888}
+.donation-title-row>strong{font-size:10px;color:#9a918a;white-space:nowrap}
+.donation-title-row.is-unlocked>strong{color:#9fe0ae}
+.donation-progress{height:3px;background:#303030;border-radius:5px;overflow:hidden}
+.donation-progress i{display:block;height:100%;background:linear-gradient(90deg,#8c63ff,#f4d45c);border-radius:5px}
+.donation-form{margin:18px 0 12px}
+.donation-privacy-setting{display:flex;align-items:flex-start;gap:10px;padding:13px 0;border-top:1px solid #302d2a;border-bottom:1px solid #302d2a;margin:15px 0;color:#ddd;cursor:pointer}
+.donation-privacy-setting input{width:17px;height:17px;flex:none;margin:2px 0 0;accent-color:#8c63ff}
+.donation-privacy-setting span{display:grid;gap:5px}
+.donation-privacy-setting b{font-size:11px;line-height:1.45}
+.donation-privacy-setting small{font-size:10px;line-height:1.5;color:#888;font-weight:400}
+@media(max-width:540px){.donation-total strong{font-size:30px}.donation-title-row{padding:10px}.donation-title-row>strong{font-size:9px}}
+
+
+/* Music discovery */
+.music-search-card{background:radial-gradient(ellipse at 92% 0%,rgba(255,132,65,.07),transparent 44%),linear-gradient(145deg,#1b1b1b,#151515)}
+.music-search-form{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(180px,.8fr) auto;gap:12px;align-items:end}
+.music-search-form label{display:grid;gap:7px;color:#bcbcbc;font-size:11px;font-weight:700}
+.music-search-form input,.music-search-form select{width:100%;min-width:0;padding:13px 14px;border:1px solid #343434;border-radius:10px;background:#1b1b1b;color:#f5f5f5;outline:none}
+.music-search-form input:focus,.music-search-form select:focus{border-color:#8c63ff}
+.music-search-form button{white-space:nowrap;min-height:44px}
+.music-search-status{padding:14px 0;color:#929292;font-size:11px;line-height:1.6}
+.music-results{display:grid;gap:10px}
+.music-result{display:flex;align-items:center;gap:14px;padding:12px;border:1px solid #303030;border-radius:12px;background:#191919;min-width:0}
+.music-artwork{width:66px;height:66px;display:grid;place-items:center;flex:none;overflow:hidden;border-radius:9px;background:linear-gradient(135deg,#30264a,#1c1b2a);color:#f4d45c;font-size:27px}
+.music-artwork img{width:100%;height:100%;object-fit:cover}
+.music-track-copy{display:grid;gap:4px;min-width:0;flex:1}
+.music-track-copy>b{font-size:13px;color:#f3f3f3;overflow-wrap:anywhere}
+.music-track-copy>span{font-size:11px;color:#c3a28e}
+.music-track-copy>small{font-size:10px;color:#777;overflow-wrap:anywhere}
+.music-track-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px}
+.music-track-actions audio{width:min(100%,260px);height:34px}
+.music-track-actions a{font-size:10px;color:#f4d45c;text-decoration:none}
+.music-track-actions a:hover{text-decoration:underline}
+@media(max-width:700px){.music-search-form{grid-template-columns:1fr}.music-search-form button{width:100%;justify-content:center}.music-result{align-items:flex-start}.music-artwork{width:54px;height:54px}.music-track-actions audio{width:min(100%,220px)}}
+
+
+/* Steam account and game library */
+.steam-account-card{background:radial-gradient(ellipse at 90% 0%,rgba(95,154,205,.12),transparent 42%),linear-gradient(145deg,#1b1b1b,#151515)}
+.steam-profile-head{display:flex;align-items:center;gap:14px;min-width:0}
+.steam-avatar,.steam-avatar-fallback{width:64px;height:64px;flex:none;border-radius:13px;object-fit:cover;background:#202a33}
+.steam-avatar-fallback{display:grid;place-items:center;color:#8dbce3;font-size:27px}
+.steam-profile-copy{display:grid;gap:5px;min-width:0;flex:1}
+.steam-profile-copy>b{font:800 16px Manrope,sans-serif;overflow-wrap:anywhere}
+.steam-profile-copy>small{font-size:10px;color:#8c9298;overflow-wrap:anywhere}
+.steam-profile-copy>a{font-size:10px;color:#c2a8ff;text-decoration:none}
+.steam-profile-copy>a:hover{text-decoration:underline}
+.steam-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:20px 0}
+.steam-stats>div{display:grid;gap:5px;padding:14px;border:1px solid #3c3153;border-radius:11px;background:#241e37}
+.steam-stats b{font:800 23px Manrope;color:#f4f0ff}
+.steam-stats small{font-size:10px;color:#b6a9d8}
+.steam-game-list{display:grid;gap:7px;margin:12px 0 16px}
+.steam-game-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border:1px solid #30363c;border-radius:9px;background:#191e23}
+.steam-game-row>div{display:grid;gap:4px;min-width:0}
+.steam-game-row b{font-size:11px;overflow-wrap:anywhere}
+.steam-game-row small{font-size:9px;color:#76818b}
+.steam-game-row>strong{font-size:11px;color:#f4d45c;white-space:nowrap}
+.steam-unlinked{text-align:center;padding:18px 5px 22px}
+.steam-logo-mark{width:62px;height:62px;margin:0 auto 15px;display:grid;place-items:center;border:1px solid #45345f;border-radius:19px;background:#241e37;color:#f4d45c;font-size:30px}
+.steam-unlinked h3{font:800 20px Manrope;margin:0}
+.steam-unlinked .muted{max-width:470px;margin:9px auto 15px;font-size:12px}
+.steam-connect-actions{margin:18px 0 12px}
+.steam-connect-actions .primary{width:100%;justify-content:center}
+@media(max-width:540px){.steam-profile-head{align-items:flex-start;flex-wrap:wrap}.steam-profile-head .business-status{margin-left:78px}.steam-avatar,.steam-avatar-fallback{width:56px;height:56px}.steam-stats b{font-size:20px}}
+
+
+/* Owner-only channel publishing */
+.channel-composer,.channel-history-card{background:radial-gradient(ellipse at 92% 0%,rgba(255,132,65,.07),transparent 42%),linear-gradient(145deg,#1b1b1b,#151515)}
+.channel-template-list{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:14px 0 18px}
+.channel-template{border:1px solid #40305f;border-radius:20px;padding:7px 11px;background:#211a33;color:#d1bdff;font-size:10px;cursor:pointer}
+.channel-template:hover{border-color:#8c63ff;color:#f4d45c}
+#channel-post-form{display:grid;gap:13px}
+#channel-post-form label{display:grid;gap:7px;color:#bcbcbc;font-size:11px;font-weight:700}
+#channel-post-form input,#channel-post-form select,#channel-post-form textarea{width:100%;min-width:0;padding:12px 13px;border:1px solid #343434;border-radius:10px;background:#191919;color:#f5f5f5;outline:none;font:inherit;font-weight:400}
+#channel-post-form textarea{resize:vertical;min-height:150px;line-height:1.55}
+#channel-post-form input:focus,#channel-post-form select:focus,#channel-post-form textarea:focus{border-color:#8c63ff}
+#channel-post-form label small{font-size:10px;color:#858585;font-weight:400}
+.channel-char-count{text-align:right;font-size:10px;color:#777;margin-top:-8px}
+.channel-publication-list{display:grid;gap:10px}
+.channel-publication-row{padding:14px;border:1px solid #303030;border-radius:12px;background:#191919;min-width:0}
+.channel-publication-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.channel-post-kind{font-size:9px;letter-spacing:.08em;color:#9b8a7e;font-weight:800}
+.channel-post-status{font-size:9px;padding:5px 8px;border-radius:20px;background:#292929;color:#aaa;white-space:nowrap}
+.channel-post-status.status-published{background:#1b3024;color:#9bd5a9}
+.channel-post-status.status-failed{background:#351f1e;color:#e8a39c}
+.channel-post-status.status-scheduled,.channel-post-status.status-queued{background:#30271e;color:#e2bb83}
+.channel-publication-row>p{font-size:12px;line-height:1.55;color:#e3e3e3;white-space:pre-wrap;overflow-wrap:anywhere;margin:11px 0}
+.channel-publication-row>small{display:block;color:#777;font-size:9px;margin-top:6px}
+.channel-post-error{margin-top:9px;padding:9px;border-radius:8px;background:#321f1d;color:#e9a69d;font-size:10px;overflow-wrap:anywhere}
+.channel-post-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.channel-post-actions .text-button{font-size:10px}
+@media(max-width:540px){.channel-template-list{gap:6px}.channel-template{padding:7px 9px}.channel-publication-top{align-items:flex-start}}
+
+
+.donation-donor-list{display:grid;gap:8px;margin:10px 0 16px}
+.donation-donor-row{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid #342b4c;border-radius:10px;background:rgba(35,29,53,.72);min-width:0}
+.donation-donor-row>b{flex:1;min-width:0;font-size:11px;overflow-wrap:anywhere}
+.donation-donor-row>strong{font-size:10px;color:#f4d45c;white-space:nowrap}
