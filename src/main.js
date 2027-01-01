@@ -2644,7 +2644,7 @@ async function renderGroups(host) {
     const goodbye=settings.goodbye||{};
     const raid=settings.raid_protection||{};
     const disabled=group.manageable?'':'disabled';
-    return '<section class="managed-group-detail"><div class="managed-group-detail-head"><div><div class="eyebrow">GROUP CONTROL</div><h2>'+esc(group.title)+'</h2><p class="muted">'+(group.manageable?'Права администратора подтверждены через Telegram.':'Нет подтверждённых прав управления. Верни боту и аккаунту права администратора.')+'</p></div><span class="managed-group-status '+(group.manageable?'is-online':'is-warning')+'">'+(group.manageable?'Подключена':'Нет доступа')+'</span></div>'+
+    return '<section class="managed-group-detail"><div class="managed-group-detail-head"><div><div class="eyebrow">GROUP CONTROL</div><h2>'+esc(group.title)+'</h2><p class="muted">'+(group.manageable?'Права администратора подтверждены через Telegram.':'Нет подтверждённых прав управления. Верни боту и аккаунту права администратора.')+'</p></div><div class="managed-group-head-actions"><span class="managed-group-status '+(group.manageable?'is-online':'is-warning')+'">'+(group.manageable?'Подключена':'Нет доступа')+'</span><button type="button" class="outline small" data-managed-group-remove="'+esc(group.id)+'">Удалить из панели</button></div></div>'+
       '<div class="managed-group-metrics"><div><b>'+(group.member_count==null?'—':Number(group.member_count).toLocaleString('ru-RU'))+'</b><small>Участники</small></div><div><b>'+Number(group.warnings_count||0)+'</b><small>Предупреждения</small></div><div><b>'+Number(group.active_restrictions||0)+'</b><small>Активные наказания</small></div></div>'+
       '<section class="managed-group-stats"><div class="section-heading"><h3>Статистика группы</h3><button type="button" class="outline small" data-group-stats-refresh>Обновить</button></div><div id="managed-group-stats-content"><p class="muted">Загружаем статистику…</p></div></section>'+
       '<div class="managed-group-permissions"><span>Бот: '+esc(group.bot_status)+'</span><span>'+(group.bot_permissions?.can_delete_messages?'Удаление сообщений ✓':'Удаление сообщений ✕')+'</span><span>'+(group.bot_permissions?.can_restrict_members?'Ограничения ✓':'Ограничения ✕')+'</span></div>'+
@@ -2749,6 +2749,16 @@ async function renderGroups(host) {
   if(host.dataset.groupHandlersBound!=='true'){
     host.dataset.groupHandlersBound='true';
     host.addEventListener('click',event=>{
+      const removeGroup=event.target.closest('[data-managed-group-remove]');
+      if(removeGroup){
+        if(!confirm('Убрать эту группу из панели управления? Бот останется в самой Telegram-группе.'))return;
+        removeGroup.disabled=true;
+        try{
+          await callGroup({action:'remove_group',group_id:removeGroup.dataset.managedGroupRemove});
+          state.selectedManagedGroupId=null;toast('Группа удалена из панели.');await renderGroups(host);
+        }catch(error){toast(error.message||'Не удалось удалить группу.');removeGroup.disabled=false;}
+        return;
+      }
       const addGroup=event.target.closest('[data-managed-group-add]');
       if(addGroup){
         const webApp=window.Telegram?.WebApp;
