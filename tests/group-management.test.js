@@ -83,3 +83,15 @@ test('group moderation supports per-group bad words and warning thresholds',asyn
   assert.match(main,/warnings_before_mute/);
   assert.match(main,/warning_expiry_hours/);
 });
+
+test('raid protection counts join batches once and applies temporary Telegram restrictions',async()=>{
+  const bot=await readFile(new URL('../supabase/functions/flamexbot-bot/index.ts',import.meta.url),'utf8');
+  const manager=await readFile(new URL('../supabase/functions/flamexbot-group-manager/index.ts',import.meta.url),'utf8');
+  const migration=await readFile(new URL('../supabase/migrations/20270101235000_group_raid_protection.sql',import.meta.url),'utf8');
+  assert.match(bot,/record_flamexbot_group_join_batch/);
+  assert.match(bot,/raid_protection_triggered/);
+  assert.match(bot,/Автоматическая защита от рейда/);
+  assert.match(manager,/raidProtection/);
+  assert.match(main,/name="raid_enabled"/);
+  assert.match(migration,/record_flamexbot_group_join_batch/);
+});
