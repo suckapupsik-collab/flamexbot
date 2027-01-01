@@ -74,6 +74,7 @@ test('customer ticket API is profile-scoped and never returns internal notes',()
   assert.match(support,/action==="my_detail"/);
   assert.match(support,/action==="my_reply"/);
   assert.match(support,/action==="my_reopen"/);
+  assert.match(support,/action==="my_download_attachment"/);
   assert.match(support,/eq\("profile_id",userId\)/);
   assert.match(support,/eq\("is_internal",false\)/);
   assert.match(support,/author_role:"user"/);
@@ -84,5 +85,6 @@ test('customer support Mini App provides history, reply and reopen actions',()=>
   assert.match(main,/my-support-filter/);
   assert.match(main,/my-support-reply/);
   assert.match(main,/my-support-reopen/);
+  assert.match(main,/data-my-support-attachment/);
   assert.match(main,/openTelegramLink/);
 });
