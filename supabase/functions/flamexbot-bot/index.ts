@@ -5974,6 +5974,109 @@ Deno.serve(async (req: Request) => {
       }));
     }
 
+    // Publish only owner-approved scheduled channel posts. A stale "publishing" row is
+    // marked failed for manual inspection; it is never auto-retried because Telegram may
+    // have accepted a sendMessage request whose response was lost.
+    const publicationNow = new Date();
+    const stalePublicationClaim = new Date(publicationNow.getTime() - 5 * 60_000).toISOString();
+    const { error: stalePublicationError } = await admin.from("flamexbot_channel_publications")
+      .update({
+        status: "failed",
+        last_error: "Worker stopped during delivery. Check the channel before retrying.",
+        claim_token: null,
+        updated_at: publicationNow.toISOString(),
+      })
+      .eq("status", "publishing")
+      .lte("claimed_at", stalePublicationClaim);
+    if (stalePublicationError) console.error("CHANNEL_PUBLICATION_STALE_CLAIM_FAILED", stalePublicationError.message);
+
+    const { data: duePublications, error: publicationQueryError } = await admin.from("flamexbot_channel_publications")
+      .select("id,channel_username,message_text,attempts")
+      .in("status", ["queued", "scheduled"])
+      .lte("scheduled_at", publicationNow.toISOString())
+      .order("scheduled_at", { ascending: true })
+      .limit(5);
+    if (publicationQueryError) console.error("CHANNEL_PUBLICATION_QUERY_FAILED", publicationQueryError.message);
+
+    let channelPostsPublished = 0;
+    let channelPostsFailed = 0;
+    for (const post of duePublications ?? []) {
+      const claimToken = crypto.randomUUID();
+      const claimTime = new Date().toISOString();
+      const { data: claimedPost, error: claimPostError } = await admin.from("flamexbot_channel_publications")
+        .update({ status: "publishing", claim_token: claimToken, claimed_at: claimTime, updated_at: claimTime })
+        .eq("id", post.id)
+        .in("status", ["queued", "scheduled"])
+        .select("id")
+        .maybeSingle();
+      if (claimPostError || !claimedPost) continue;
+
+      let telegramAccepted = false;
+      try {
+        const botIdentity = await telegram("getMe", {});
+        const membership = await telegram("getChatMember", {
+          chat_id: post.channel_username,
+          user_id: botIdentity.id,
+        });
+        const canPublish = membership?.status === "creator"
+          || (membership?.status === "administrator" && membership?.can_post_messages === true);
+        if (!canPublish) {
+          throw new Error("Бот должен быть администратором канала с правом публикации сообщений.");
+        }
+
+        const sentMessage = await telegram("sendMessage", {
+          chat_id: post.channel_username,
+          text: String(post.message_text ?? "").slice(0, 4096),
+          disable_web_page_preview: true,
+        });
+        telegramAccepted = true;
+        const { error: publishSaveError } = await admin.from("flamexbot_channel_publications")
+          .update({
+            status: "published",
+            published_at: new Date().toISOString(),
+            telegram_message_id: Number(sentMessage?.message_id) || null,
+            last_error: null,
+            claim_token: null,
+            claimed_at: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", post.id)
+          .eq("claim_token", claimToken);
+        if (publishSaveError) {
+          console.error("CHANNEL_PUBLICATION_STATUS_SAVE_FAILED", JSON.stringify({
+            publication_id: post.id,
+            telegram_message_id: sentMessage?.message_id ?? null,
+            error: publishSaveError.message,
+          }));
+          continue;
+        }
+        channelPostsPublished++;
+      } catch (publicationError) {
+        const reason = String((publicationError as any)?.message ?? publicationError ?? "Unknown channel publication error").slice(0, 500);
+        if (telegramAccepted) {
+          console.error("CHANNEL_PUBLICATION_DELIVERED_BUT_UNCONFIRMED", JSON.stringify({
+            publication_id: post.id,
+            error: reason,
+          }));
+          continue;
+        }
+        const { error: publicationFailSaveError } = await admin.from("flamexbot_channel_publications")
+          .update({
+            status: "failed",
+            attempts: Number(post.attempts || 0) + 1,
+            last_error: reason,
+            claim_token: null,
+            claimed_at: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", post.id)
+          .eq("claim_token", claimToken);
+        if (publicationFailSaveError) console.error("CHANNEL_PUBLICATION_FAIL_SAVE_FAILED", publicationFailSaveError.message);
+        channelPostsFailed++;
+        console.warn("CHANNEL_PUBLICATION_FAILED", JSON.stringify({ publication_id: post.id, error: reason }));
+      }
+    }
+
     return new Response(JSON.stringify({
       ok: true,
       updated,
@@ -5983,6 +6086,8 @@ Deno.serve(async (req: Request) => {
       group_messages_deleted: cleanupDeleted,
       group_messages_retried: cleanupRetried,
       group_messages_failed: cleanupFailed,
+      channel_posts_published: channelPostsPublished,
+      channel_posts_failed: channelPostsFailed,
     }), { status: 200, headers: { "content-type": "application/json" } });
   }
   const webhookHeader = req.headers.get("x-telegram-bot-api-secret-token") ?? "";
