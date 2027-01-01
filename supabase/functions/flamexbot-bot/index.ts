@@ -911,9 +911,9 @@ async function handleSupportIntakeMessage(message: any) {
     }
     const { error: messageError } = await admin.from("flamexbot_support_messages").insert({
       ticket_id: ticket.id, author_profile_id: ticket.profile_id, author_telegram_id: telegramUserId,
-      author_role: "user", message_text: text, attachments: [],
+      author_role: "user", message_text: text, attachments: [], telegram_message_id: Number(message.message_id),
     });
-    if (messageError) throw messageError;
+    if (messageError && messageError.code !== "23505") throw messageError;
     await admin.from("flamexbot_support_tickets").update({ status: "open", updated_at: new Date().toISOString() }).eq("id", ticket.id);
     await admin.from("flamexbot_support_intake_sessions").delete().eq("telegram_user_id", telegramUserId);
     await sendRichTelegramMessage(message.chat.id, "Ответ добавлен в обращение #" + ticket.ticket_number + ". Сотрудник поддержки получит уведомление.");
@@ -998,25 +998,34 @@ async function handleSupportCallback(callback: any) {
       return true;
     }
     const user = callback.from;
-    const { data: ticket, error: ticketError } = await admin.from("flamexbot_support_tickets").insert({
-      profile_id: session.profile_id, telegram_user_id: telegramUserId,
+    let ticket: any = null;
+    let createdNow = false;
+    const { data: insertedTicket, error: ticketError } = await admin.from("flamexbot_support_tickets").insert({
+      profile_id: session.profile_id, telegram_user_id: telegramUserId, intake_submission_id: session.submission_id,
       telegram_username: user.username || null,
       display_name: [user.first_name, user.last_name].filter(Boolean).join(" ") || "Пользователь",
       category: SUPPORT_CATEGORIES[session.category] || "Другое",
       subject: session.subject, description: session.description, status: "open",
     }).select("id,ticket_number").single();
-    if (ticketError) throw ticketError;
+    if (ticketError?.code === "23505") {
+      const { data: existingTicket, error: existingTicketError } = await admin.from("flamexbot_support_tickets")
+        .select("id,ticket_number").eq("intake_submission_id", session.submission_id).single();
+      if (existingTicketError) throw existingTicketError;
+      ticket = existingTicket;
+    } else if (ticketError) throw ticketError;
+    else { ticket = insertedTicket; createdNow = true; }
     const { error: messageError } = await admin.from("flamexbot_support_messages").insert({
-      ticket_id: ticket.id, author_profile_id: session.profile_id, author_telegram_id: telegramUserId,
+      ticket_id: ticket.id, intake_submission_id: session.submission_id,
+      author_profile_id: session.profile_id, author_telegram_id: telegramUserId,
       author_role: "user", message_text: session.description, attachments: session.attachments || [],
     });
-    if (messageError) throw messageError;
-    await admin.from("flamexbot_support_intake_sessions").delete().eq("telegram_user_id", telegramUserId);
-    await admin.from("flamexbot_support_audit").insert({ ticket_id: ticket.id, action: "ticket_created", details: { category: session.category } });
+    if (messageError && messageError.code !== "23505") throw messageError;
+    if (createdNow) await admin.from("flamexbot_support_audit").insert({ ticket_id: ticket.id, action: "ticket_created", details: { category: session.category } });
     await sendRichTelegramMessage(chatId, "Обращение #" + ticket.ticket_number + " принято. Ответ поддержки придёт сюда в Telegram.", "HTML", {
       inline_keyboard: [[{ text: "Ответить в обращении", callback_data: "fx:support:reply:" + ticket.id }]],
     });
-    await notifySupportStaff("Новое обращение #" + ticket.ticket_number + "\n" + String(session.subject || "").slice(0, 150));
+    if (createdNow) await notifySupportStaff("Новое обращение #" + ticket.ticket_number + "\n" + String(session.subject || "").slice(0, 150));
+    await admin.from("flamexbot_support_intake_sessions").delete().eq("telegram_user_id", telegramUserId);
     return true;
   }
   if (data.startsWith("fx:support:reply:")) {
