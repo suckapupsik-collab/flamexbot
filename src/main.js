@@ -4199,7 +4199,6 @@ async function startNotificationRealtime(session) {
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:`user_id=eq.${uid}`},async payload=>{
       const n=payload.new||{};
       if(!n.id||n.read_at)return;
-      if(state.isAdmin&&n.type==='support_message')toast((n.title||'Новое сообщение в техподдержку')+(n.body?' · '+n.body:''));
       else if(n.type==='season_event_new')toast('🎯 '+(n.title||'Новое сезонное событие'));
       else if(n.type==='season_event_reminder')toast('⏳ '+(n.title||'Событие скоро закончится')+(n.body?' · '+n.body:''));
       else if(n.type==='season_event_final')toast('📊 '+(n.title||'Итоги сезонного события')+(n.body?' · '+n.body:''));
