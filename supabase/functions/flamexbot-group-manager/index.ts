@@ -218,7 +218,11 @@ Deno.serve(async (req: Request) => {
           (scheduleEnabled && (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end)))) {
           return reply({ error: "invalid_automation_rule" }, 400);
         }
-        const record = { group_id: groupId, name, trigger_type: triggerType, keywords, reply_text: replyText,
+        const record = { group_id: groupId, rule_type: "keyword_reply",
+          config: { trigger_type: triggerType, keywords, reply_text: replyText, schedule_enabled: scheduleEnabled,
+            active_start: scheduleEnabled ? start : null, active_end: scheduleEnabled ? end : null,
+            cooldown_seconds: cooldown, priority },
+          name, trigger_type: triggerType, keywords, reply_text: replyText,
           schedule_enabled: scheduleEnabled, active_start: scheduleEnabled ? start : null, active_end: scheduleEnabled ? end : null,
           cooldown_seconds: cooldown, priority, enabled: input.enabled !== false, updated_at: new Date().toISOString() };
         const id = String(input.id || "");
