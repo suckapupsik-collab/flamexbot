@@ -4373,7 +4373,7 @@ ${donationRows.length?'<div class="section-heading"><div><div class="eyebrow">И
 }
 
 async function renderMusic(host) {
-  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · MUSIC DISCOVERY</div><h1>Музыка ♫</h1><p class="muted">Ищи треки по названию или исполнителю. Поиск по фрагменту текста доступен после подключения Musixmatch.</p></div>
+  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · MUSIC DISCOVERY</div><h1>Музыка ♫</h1><p class="muted">Ищи треки по названию, исполнителю или строке из текста. Поиск по тексту работает через бесплатный индекс без API-ключа.</p></div>
     <section class="business-card music-search-card">
       <form id="music-search-form" class="music-search-form">
         <label>Что ищем<input name="query" type="search" minlength="2" maxlength="120" placeholder="Название песни, исполнитель или строка из текста" autocomplete="off" required></label>
@@ -4397,12 +4397,8 @@ async function renderMusic(host) {
     try{
       const {data,error}=await supabase.functions.invoke('music-search',{body:{query,mode}});
       if(error||data?.error)throw new Error(data?.error||error?.message||'Музыкальный поиск недоступен');
-      if(data?.needs_api_key){
-        status.textContent=data.message||'Поиск по тексту пока не настроен.';
-        return;
-      }
-      const tracks=Array.isArray(data?.results)?data.results:[];
-      status.textContent=tracks.length?'Найдено: '+tracks.length+' · Источник: '+String(data.source||'музыкальный каталог'):'Ничего не найдено. Попробуй другое написание или запрос.';
+            const tracks=Array.isArray(data?.results)?data.results:[];
+      status.textContent=tracks.length?'Найдено: '+tracks.length+' · Источник: '+String(data.source||'музыкальный каталог')+(data.note?' · '+data.note:''):'Ничего не найдено. Для поиска по тексту каталог использует уже проиндексированные песни — попробуй другую строку.';
       const safeUrl=value=>/^https:\/\//i.test(String(value||''))?esc(String(value)):'';
       results.innerHTML=tracks.map(track=>{
         const artwork=safeUrl(track.artwork_url);
@@ -4411,7 +4407,7 @@ async function renderMusic(host) {
         return `<article class="music-result">
           <div class="music-artwork">${artwork?'<img src="'+artwork+'" alt="" loading="lazy">':'<span>♫</span>'}</div>
           <div class="music-track-copy"><b>${esc(track.title||'Без названия')}</b><span>${esc(track.artist||'Неизвестный исполнитель')}</span><small>${esc(track.album||'')}${duration?' · '+duration:''}</small>
-            <div class="music-track-actions">${trackUrl?'<a href="'+trackUrl+'" target="_blank" rel="noopener noreferrer">Открыть в Apple Music ↗</a>':''}</div>
+            <div class="music-track-actions">${trackUrl?'<a href="'+trackUrl+'" target="_blank" rel="noopener noreferrer">Найти трек ↗</a>':''}</div>
           </div>
         </article>`;
       }).join('');
