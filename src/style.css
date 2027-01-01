@@ -2781,3 +2781,31 @@ span.avatar-fallback{display:inline-grid;place-items:center;aspect-ratio:1/1}
 .steam-connect-actions{margin:18px 0 12px}
 .steam-connect-actions .primary{width:100%;justify-content:center}
 @media(max-width:540px){.steam-profile-head{align-items:flex-start;flex-wrap:wrap}.steam-profile-head .business-status{margin-left:78px}.steam-avatar,.steam-avatar-fallback{width:56px;height:56px}.steam-stats b{font-size:20px}}
+
+
+/* Owner-only channel publishing */
+.channel-composer,.channel-history-card{background:radial-gradient(ellipse at 92% 0%,rgba(255,132,65,.07),transparent 42%),linear-gradient(145deg,#1b1b1b,#151515)}
+.channel-template-list{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:14px 0 18px}
+.channel-template{border:1px solid #3a302a;border-radius:20px;padding:7px 11px;background:#211c19;color:#d9b39a;font-size:10px;cursor:pointer}
+.channel-template:hover{border-color:#b56d45;color:#ffd0ad}
+#channel-post-form{display:grid;gap:13px}
+#channel-post-form label{display:grid;gap:7px;color:#bcbcbc;font-size:11px;font-weight:700}
+#channel-post-form input,#channel-post-form select,#channel-post-form textarea{width:100%;min-width:0;padding:12px 13px;border:1px solid #343434;border-radius:10px;background:#191919;color:#f5f5f5;outline:none;font:inherit;font-weight:400}
+#channel-post-form textarea{resize:vertical;min-height:150px;line-height:1.55}
+#channel-post-form input:focus,#channel-post-form select:focus,#channel-post-form textarea:focus{border-color:#d86d3e}
+#channel-post-form label small{font-size:10px;color:#858585;font-weight:400}
+.channel-char-count{text-align:right;font-size:10px;color:#777;margin-top:-8px}
+.channel-publication-list{display:grid;gap:10px}
+.channel-publication-row{padding:14px;border:1px solid #303030;border-radius:12px;background:#191919;min-width:0}
+.channel-publication-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.channel-post-kind{font-size:9px;letter-spacing:.08em;color:#9b8a7e;font-weight:800}
+.channel-post-status{font-size:9px;padding:5px 8px;border-radius:20px;background:#292929;color:#aaa;white-space:nowrap}
+.channel-post-status.status-published{background:#1b3024;color:#9bd5a9}
+.channel-post-status.status-failed{background:#351f1e;color:#e8a39c}
+.channel-post-status.status-scheduled,.channel-post-status.status-queued{background:#30271e;color:#e2bb83}
+.channel-publication-row>p{font-size:12px;line-height:1.55;color:#e3e3e3;white-space:pre-wrap;overflow-wrap:anywhere;margin:11px 0}
+.channel-publication-row>small{display:block;color:#777;font-size:9px;margin-top:6px}
+.channel-post-error{margin-top:9px;padding:9px;border-radius:8px;background:#321f1d;color:#e9a69d;font-size:10px;overflow-wrap:anywhere}
+.channel-post-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.channel-post-actions .text-button{font-size:10px}
+@media(max-width:540px){.channel-template-list{gap:6px}.channel-template{padding:7px 9px}.channel-publication-top{align-items:flex-start}}
