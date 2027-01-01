@@ -21,7 +21,9 @@ The lyric-line endpoint is `https://music.gru0.dev/api/lyrics/find`. It searches
 Get the Steam key from the official page:
 https://steamcommunity.com/dev/apikey
 
-Add it as `STEAM_WEB_API_KEY` in Supabase → Edge Functions → Secrets. The key stays server-side and is never sent to the Mini App. Steam OpenID account linking itself does not require the key; profile metadata and owned-game library sync do.
+Add it as `STEAM_WEB_API_KEY` in Supabase → Edge Functions → Secrets. The key stays server-side and is never sent to the Mini App. Steam OpenID account linking itself does not require the key; profile metadata, owned-game library, playtime, achievements and per-game stats do.
+
+The Steam section supports manual library/statistics sync and unlinking. It checks the public profile state before reading the library; private or friends-only profiles are shown as private and their stale game data is cleared rather than presented as current. Achievements and per-game stats are requested for up to five most-played games, because availability varies by game. Users can reconnect through Steam OpenID without sharing their password or Steam Guard code.
 
 ## Edge Function deployment settings
 
