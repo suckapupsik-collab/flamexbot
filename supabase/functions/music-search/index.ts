@@ -75,46 +75,6 @@ async function searchLrclib(query: string) {
   }).filter((track: any) => track.title && track.artist);
 }
 
-async function searchMusicBrainz(query: string, mode: string) {
-  const safeQuery = query.replaceAll('"', " ").replaceAll("\\", " ").trim();
-  const luceneQuery = mode === "artist"
-    ? 'artistname:"' + safeQuery + '"'
-    : 'recording:"' + safeQuery + '"';
-  const url = "https://musicbrainz.org/ws/2/recording?" + new URLSearchParams({
-    query: luceneQuery, fmt: "json", limit: "12",
-  });
-  const response = await fetch(url, {
-    ...timeout,
-    headers: {
-      Accept: "application/json",
-      "User-Agent": "FLAMEXBOT/3.0.1 (https://flamexbot.pages.dev)",
-    },
-  });
-  if (!response.ok) throw new Error("MusicBrainz returned " + response.status);
-  const data = await response.json();
-  const recordings = Array.isArray(data?.recordings) ? data.recordings : [];
-  return recordings.map((recording: any) => {
-    const credits = Array.isArray(recording["artist-credit"]) ? recording["artist-credit"] : [];
-    const artist = credits.map((credit: any) => typeof credit === "string"
-      ? credit
-      : String(credit?.name ?? credit?.artist?.name ?? "")).join("").trim();
-    const title = safeText(recording.title, "Без названия");
-    const id = String(recording.id ?? "");
-    const release = Array.isArray(recording.releases) ? recording.releases[0] : null;
-    return {
-      id: "musicbrainz-" + id,
-      title,
-      artist: artist || "Неизвестный исполнитель",
-      album: safeText(release?.title),
-      artwork_url: "",
-      track_url: id ? "https://musicbrainz.org/recording/" + encodeURIComponent(id) : "",
-      preview_url: "",
-      duration_ms: Math.max(0, Number(recording.length) || 0),
-      source: "MusicBrainz · резерв",
-    };
-  }).filter((track: any) => track.id !== "musicbrainz-");
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
@@ -154,6 +114,7 @@ Deno.serve(async (req: Request) => {
     const catalogFallbacks = [
       { label: "Deezer", url: "https://www.deezer.com/search/" + encodeURIComponent(query) },
       { label: "SoundCloud", url: "https://soundcloud.com/search/sounds?" + new URLSearchParams({ q: query }) },
+      { label: "MusicBrainz", url: "https://musicbrainz.org/search?" + new URLSearchParams({ query, type: "recording" }) },
     ];
 
     if (mode === "lyrics") {
@@ -276,17 +237,6 @@ Deno.serve(async (req: Request) => {
       });
     } catch (error) {
       console.warn("LRCLIB fallback unavailable:", error?.message ?? error);
-    }
-
-    try {
-      const results = await searchMusicBrainz(query, mode);
-      if (results.length) return reply({
-        results,
-        source: "MusicBrainz · резерв",
-        note: "Показаны музыкальные записи из открытого каталога MusicBrainz.",
-      });
-    } catch (error) {
-      console.warn("MusicBrainz fallback unavailable:", error?.message ?? error);
     }
 
     return reply({
