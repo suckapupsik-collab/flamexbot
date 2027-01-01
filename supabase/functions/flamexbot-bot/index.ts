@@ -911,15 +911,26 @@ const SUPPORT_CATEGORIES: Record<string, string> = {
   bug: "Ошибка или неисправность",
   other: "Другое",
 };
-function supportDraftSummary(session: any) {
-  const category = SUPPORT_CATEGORIES[String(session?.category || "")] || "Другое";
+async function getSupportCategories() {
+  if (!admin) return Object.entries(SUPPORT_CATEGORIES).map(([slug,title])=>({slug,title}));
+  const {data,error}=await admin.from("flamexbot_support_categories").select("slug,title")
+    .eq("is_active",true).order("sort_order",{ascending:true}).order("title",{ascending:true}).limit(20);
+  if(error) {
+    console.warn("SUPPORT_CATEGORIES_LOAD_FAILED",error.message);
+    return Object.entries(SUPPORT_CATEGORIES).map(([slug,title])=>({slug,title}));
+  }
+  return data?.length ? data : Object.entries(SUPPORT_CATEGORIES).map(([slug,title])=>({slug,title}));
+}
+function supportDraftSummary(session: any, categories: Array<{slug:string;title:string}>) {
+  const category = categories.find(item=>item.slug===String(session?.category||""))?.title || "Другое";
   const safe = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return "<b>Проверь обращение</b>\n\n<b>Категория:</b> " + safe(category) +
     "\n<b>Тема:</b> " + safe(session?.subject) + "\n\n<b>Описание:</b>\n" + safe(session?.description) +
     "\n\n<b>Вложения:</b> " + (Array.isArray(session?.attachments) && session.attachments.length ? "1 файл" : "нет");
 }
 async function sendSupportDraft(chatId: number, session: any) {
-  await sendRichTelegramMessage(chatId, supportDraftSummary(session), "HTML", {
+  const categories=await getSupportCategories();
+  await sendRichTelegramMessage(chatId, supportDraftSummary(session,categories), "HTML", {
     inline_keyboard: [
       [{ text: "Отправить обращение", callback_data: "fx:support:confirm" }],
       [{ text: "Отменить", callback_data: "fx:support:cancel" }],
@@ -1056,14 +1067,10 @@ async function handleSupportCallback(callback: any) {
       expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(), updated_at: new Date().toISOString(),
     }, { onConflict: "telegram_user_id" });
     if (sessionError) throw sessionError;
-    await sendRichTelegramMessage(chatId, "<b>Техническая поддержка</b>\nВыбери категорию обращения:", "HTML", {
+    const categories=await getSupportCategories();
+    await sendRichTelegramMessage(chatId, "<b>Техническая поддержка</b>\\nВыбери категорию обращения:", "HTML", {
       inline_keyboard: [
-        [{ text: "Аккаунт и профиль", callback_data: "fx:support:category:account" }],
-        [{ text: "Telegram Business", callback_data: "fx:support:category:business" }],
-        [{ text: "Группы", callback_data: "fx:support:category:groups" }],
-        [{ text: "Оплата и подписка", callback_data: "fx:support:category:payments" }],
-        [{ text: "Ошибка или неисправность", callback_data: "fx:support:category:bug" }],
-        [{ text: "Другое", callback_data: "fx:support:category:other" }],
+        ...categories.map(category=>[{text:category.title,callback_data:"fx:support:category:"+category.slug}]),
         [{ text: "Отменить", callback_data: "fx:support:cancel" }],
       ],
     });
@@ -1071,7 +1078,8 @@ async function handleSupportCallback(callback: any) {
   }
   if (data.startsWith("fx:support:category:")) {
     const category = data.slice("fx:support:category:".length);
-    if (!SUPPORT_CATEGORIES[category]) return true;
+    const categories=await getSupportCategories();
+    if (!categories.some(item=>item.slug===category)) return true;
     const { data: session, error } = await admin.from("flamexbot_support_intake_sessions").select("step")
       .eq("telegram_user_id", telegramUserId).maybeSingle();
     if (error) throw error;
