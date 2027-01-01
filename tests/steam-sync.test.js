@@ -22,6 +22,11 @@ test("Steam sync authenticates the FLAMEXBOT user and only syncs their own linke
   assert.match(sync, /visibility !== "public"/);
   assert.match(sync, /library_unavailable/);
   assert.match(sync, /games\.slice\(0, 5\)/);
+  assert.match(sync, /GetSteamLevel\/v1/);
+  assert.match(sync, /GetRecentlyPlayedGames\/v1/);
+  assert.match(sync, /recent_games: recentGames/);
+  assert.match(main, /Уровень Steam/);
+  assert.match(main, /RECENTLY PLAYED/);
   assert.match(callback, /libraryUnavailable/);
   assert.match(main, /libraryUnavailable/);
 });
