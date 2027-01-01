@@ -22,7 +22,7 @@ const toast = message => { const el = document.querySelector('.toast'); if (!el)
 const applyTheme = theme => { document.documentElement.dataset.theme = ['orange','blue','green','red','violet'].includes(theme) ? theme : 'orange'; };
 
 const ILLUSTRATION_GLYPHS = {
-  home:'✦',chats:'⌁','sticker-packs':'▣',sticker:'◇',groups:'♙',
+  home:'✦',chats:'⌁','sticker-packs':'▣',sticker:'◇',groups:'♙',support:'✉',
   friends:'♧',directory:'◎',requests:'↗',developer:'⌘',premium:'✧',
   fire:'♨','year-recap':'✳',commands:'⌘',wheel:'◌',
   tariffs:'◇',wallet:'◈',settings:'⚙',users:'◎',achievements:'✦',
@@ -2729,7 +2729,7 @@ async function renderSupportCenter(host) {
       const form = event.target;
       if (form.id === 'support-ticket-reply-form') {
         event.preventDefault();
-        const button = form.querySelector('button[type="submit]');
+        const button = form.querySelector('button[type="submit"]');
         button.disabled = true;
         const fd = new FormData(form);
         try {
