@@ -181,6 +181,54 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    if (action === "copy_settings") {
+      const sourceId = String(body?.source_group_id || "");
+      const targetId = String(body?.target_group_id || "");
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (!uuid.test(sourceId) || !uuid.test(targetId) || sourceId === targetId) return reply({ error: "invalid_group_pair" }, 400);
+      const { data: groups, error: groupsError } = await admin.from("flamexbot_managed_groups")
+        .select("id,telegram_chat_id").eq("owner_profile_id", profileId).in("id", [sourceId, targetId]);
+      if (groupsError) throw groupsError;
+      const source = (groups || []).find((item: any) => item.id === sourceId);
+      const target = (groups || []).find((item: any) => item.id === targetId);
+      if (!source || !target) return reply({ error: "group_not_found" }, 404);
+      const bot = await telegram("getMe", {});
+      const checks = await Promise.all([source, target].map(async (item: any) => {
+        const [userMember, botMember] = await Promise.all([
+          telegram("getChatMember", { chat_id: Number(item.telegram_chat_id), user_id: Number(profile.telegram_id) }),
+          telegram("getChatMember", { chat_id: Number(item.telegram_chat_id), user_id: Number(bot.id) }),
+        ]);
+        return isGroupAdmin(userMember) && isGroupAdmin(botMember);
+      }));
+      if (!checks.every(Boolean)) return reply({ error: "both_groups_admin_required" }, 403);
+      const { data: settings, error: settingsError } = await admin.from("flamexbot_group_settings").select("*").eq("group_id", sourceId).maybeSingle();
+      if (settingsError) throw settingsError;
+      if (settings) {
+        const { error } = await admin.from("flamexbot_group_settings").upsert({
+          group_id: targetId, moderation: settings.moderation, welcome: settings.welcome,
+          goodbye: settings.goodbye, rules_text: settings.rules_text, raid_protection: settings.raid_protection,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "group_id" });
+        if (error) throw error;
+      }
+      const { data: rules, error: rulesError } = await admin.from("flamexbot_group_automation_rules")
+        .select("name,rule_type,config,enabled,trigger_type,keywords,reply_text,schedule_enabled,active_start,active_end,cooldown_seconds,priority")
+        .eq("group_id", sourceId);
+      if (rulesError) throw rulesError;
+      const { error: clearError } = await admin.from("flamexbot_group_automation_rules").delete().eq("group_id", targetId);
+      if (clearError) throw clearError;
+      if (rules?.length) {
+        const clones = rules.map((rule: any) => ({ ...rule, group_id: targetId }));
+        const { error } = await admin.from("flamexbot_group_automation_rules").insert(clones);
+        if (error) throw error;
+      }
+      await admin.from("flamexbot_group_events").insert({
+        group_id: targetId, event_type: "settings_copied", actor_telegram_id: String(profile.telegram_id),
+        details: { source_group_id: sourceId, copied_automations: rules?.length || 0 },
+      });
+      return reply({ ok: true, copied_automations: rules?.length || 0 });
+    }
+
     if (["list_automations","save_automation","delete_automation","toggle_automation"].includes(action)) {
       const groupId = String(body?.group_id || "");
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId)) return reply({ error: "invalid_group_id" }, 400);
