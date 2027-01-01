@@ -88,3 +88,25 @@ test('customer support Mini App provides history, reply and reopen actions',()=>
   assert.match(main,/data-my-support-attachment/);
   assert.match(main,/openTelegramLink/);
 });
+
+test('support roles separate support administrators from assigned agents and owner-only staff changes',async()=>{
+  const migration=await readFile(new URL('../supabase/migrations/20270101270000_support_roles_and_priorities.sql',import.meta.url),'utf8');
+  assert.match(support,/canManageSupport=isOwner/);
+  assert.match(support,/const isAgent= !canManageSupport && isStaff/);
+  assert.match(support,/if\(!isOwner\)return reply\(\{error:"owner_required"\},403\)/);
+  assert.match(support,/role=String\(body\?\.role\|\|"agent"\)/);
+  assert.match(support,/support_admin/);
+  assert.match(migration,/role in \('owner','support_admin','agent'\)/);
+  assert.match(main,/isSupportAdmin/);
+  assert.match(main,/value="support_admin"/);
+});
+test('ticket priority is staff-managed and available to customers as read-only metadata',async()=>{
+  const migration=await readFile(new URL('../supabase/migrations/20270101270000_support_roles_and_priorities.sql',import.meta.url),'utf8');
+  assert.match(support,/action==="set_priority"/);
+  assert.match(support,/\["normal","high","critical"\]/);
+  assert.match(support,/priority_changed/);
+  assert.match(support,/priority,created_at,updated_at,closed_at/);
+  assert.match(main,/data\.get\('priority'\)/);
+  assert.match(main,/my-support-filter/);
+  assert.match(migration,/priority in \('normal','high','critical'\)/);
+});
