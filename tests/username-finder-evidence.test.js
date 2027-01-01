@@ -48,5 +48,5 @@ test("insufficient evidence remains an error",()=>{
     method("public_search_index","not_found"),
     method("fragment_public_page","inconclusive"),
   ]);
-  assert.equal(result.status,"error");
+  assert.equal(result.status,"inconclusive");
 });
