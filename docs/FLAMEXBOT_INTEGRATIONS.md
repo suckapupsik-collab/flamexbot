@@ -9,7 +9,6 @@ No external API key is required for music search.
 | Service | Purpose | Authentication |
 |---|---|---|
 | Apple iTunes Search API | Search by track title or artist; album artwork and store links | No API key |
-| LRCLIB | Free community lyrics database for track lyrics | No API key |
 | music-utils public API | Search by a remembered lyric line against its already-indexed lyrics catalog | No API key |
 
 The lyric-line endpoint is `https://music.gru0.dev/api/lyrics/find`. It searches the provider's existing index and does not initiate upstream lookups for the lyric query. Coverage is not exhaustive; songs not yet indexed may not appear. FLAMEXBOT does not use a paid lyrics API or require a music API secret.
