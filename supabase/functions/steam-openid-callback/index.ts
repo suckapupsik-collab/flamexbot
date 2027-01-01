@@ -112,6 +112,8 @@ Deno.serve(async (req: Request) => {
           .filter((game: any) => game.app_id > 0)
           .sort((a: any, b: any) => b.playtime_minutes - a.playtime_minutes)
           .slice(0, 1000);
+      } else {
+        libraryUnavailable = true;
       }
     }
 
