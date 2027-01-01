@@ -119,3 +119,12 @@ test("public profile directory uses an invoker view over a safe RLS-filtered mir
   assert.match(publicProfilesSql, /sync_flamexbot_public_profile/);
   assert.doesNotMatch(publicProfilesSql, /telegram_id,.*ban_reason/s);
 });
+
+test("Music search includes free LRCLIB and MusicBrainz fallbacks", async () => {
+  const source = await read("../supabase/functions/music-search/index.ts");
+  assert.match(source, /searchLrclib/);
+  assert.match(source, /https:\/\/lrclib\.net\/api\/search/);
+  assert.match(source, /searchMusicBrainz/);
+  assert.match(source, /https:\/\/musicbrainz\.org\/ws\/2\/recording/);
+  assert.match(source, /FLAMEXBOT\/3\.0\.1/);
+});
