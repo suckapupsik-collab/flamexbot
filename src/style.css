@@ -2607,7 +2607,7 @@ html,body,#app{
 .daily-task-art{width:42px;height:42px;object-fit:contain;display:block}
 
 /* Fast, restrained motion shared by Mini App feature cards and controls. */
-:where(button,.home-feature-card,.sticker-studio-card,.group-sticker-card,.username-result-card,.username-saved-panel,.admin-user-card){
+:where(button,.home-feature-card,.sticker-studio-card,.group-sticker-card,.admin-user-card){
  transition:transform .16s ease,filter .16s ease,border-color .16s ease,background-color .16s ease,box-shadow .16s ease;
 }
 :where(button,.home-feature-card,.sticker-studio-card,.group-sticker-card):active{
