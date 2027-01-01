@@ -110,3 +110,11 @@ test("Telegram occupancy is retained when Fragment has no confirmed auction",()=
   assert.match(evidence,/fragment\?\.status === "listed"/);
   assert.match(evidence,/status: "occupied"/);
 });
+
+
+test("inconclusive public checks are persisted as a separate non-free state",()=>{
+  assert.match(edge,/fallbackResult/);
+  assert.match(edge,/result_status:checked\.status/);
+  assert.match(edge,/availability_guaranteed:false/);
+  assert.match(edge,/проверь его вручную в Telegram/);
+});
