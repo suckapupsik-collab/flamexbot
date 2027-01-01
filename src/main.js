@@ -2606,6 +2606,7 @@ async function renderGroups(host) {
     const disabled=group.manageable?'':'disabled';
     return '<section class="managed-group-detail"><div class="managed-group-detail-head"><div><div class="eyebrow">GROUP CONTROL</div><h2>'+esc(group.title)+'</h2><p class="muted">'+(group.manageable?'Права администратора подтверждены через Telegram.':'Нет подтверждённых прав управления. Верни боту и аккаунту права администратора.')+'</p></div><span class="managed-group-status '+(group.manageable?'is-online':'is-warning')+'">'+(group.manageable?'Подключена':'Нет доступа')+'</span></div>'+
       '<div class="managed-group-metrics"><div><b>'+(group.member_count==null?'—':Number(group.member_count).toLocaleString('ru-RU'))+'</b><small>Участники</small></div><div><b>'+Number(group.warnings_count||0)+'</b><small>Предупреждения</small></div><div><b>'+Number(group.active_restrictions||0)+'</b><small>Активные наказания</small></div></div>'+
+      '<section class="managed-group-stats"><div class="section-heading"><h3>Статистика группы</h3><button type="button" class="outline small" data-group-stats-refresh>Обновить</button></div><div id="managed-group-stats-content"><p class="muted">Загружаем статистику…</p></div></section>'+
       '<div class="managed-group-permissions"><span>Бот: '+esc(group.bot_status)+'</span><span>'+(group.bot_permissions?.can_delete_messages?'Удаление сообщений ✓':'Удаление сообщений ✕')+'</span><span>'+(group.bot_permissions?.can_restrict_members?'Ограничения ✓':'Ограничения ✕')+'</span></div>'+
       '<form id="managed-group-settings" data-group-id="'+esc(group.id)+'"><h3>Модерация</h3>'+
       '<label class="managed-setting-row"><span><b>Автомодерация</b><small>Включить правила фильтрации</small></span><input type="checkbox" name="mod_enabled" '+(moderation.enabled?'checked':'')+' '+disabled+'></label>'+
@@ -2656,10 +2657,21 @@ async function renderGroups(host) {
       if(warningsRoot)warningsRoot.innerHTML=(data.warnings||[]).slice(0,20).map(item=>'<div class="managed-group-event"><span><b>'+esc(item.telegram_user_id)+'</b><small>'+esc(item.reason)+' · '+esc(formatMskDateTime(item.created_at))+'</small></span></div>').join('')||'<p class="muted">Предупреждений пока нет.</p>';
     }catch(error){root.textContent=error.message||'Не удалось загрузить наказания.';}
   };
+  const loadGroupStats=async groupId=>{
+    const root=host.querySelector('#managed-group-stats-content');if(!root)return;
+    root.innerHTML='<p class="muted">Обновляем статистику…</p>';
+    try{
+      const data=await callGroup({action:'group_stats',group_id:groupId});
+      const stats=data.stats||{};
+      root.innerHTML='<div class="managed-group-metrics"><div><b>'+Number(stats.observed_members||0).toLocaleString('ru-RU')+'</b><small>Замечено участников</small></div><div><b>'+Number(stats.active_members_7d||0).toLocaleString('ru-RU')+'</b><small>Активны за 7 дней</small></div><div><b>'+Number(stats.events_7d||0).toLocaleString('ru-RU')+'</b><small>События за 7 дней</small></div></div>'+
+        '<h4>Самые активные участники</h4>'+((stats.top_members||[]).map((member,index)=>'<div class="managed-group-event"><span><b>'+String(index+1)+'. '+esc([member.first_name,member.last_name].filter(Boolean).join(' ')||member.username||member.telegram_user_id)+'</b><small>'+(member.username?'@'+esc(member.username)+' · ':'')+Number(member.message_count||0).toLocaleString('ru-RU')+' сообщений</small></span><small>'+esc(formatMskDateTime(member.last_seen_at))+'</small></div>').join('')||'<p class="muted">Пока недостаточно данных об активности.</p>');
+    }catch(error){root.textContent=error.message||'Не удалось загрузить статистику.';}
+  };
   host.__managedGroups=groups;
   host.__managedGroupDetail=detail;
   host.__loadGroupModeration=loadGroupModeration;
-  if(selected){loadGroupModeration(selected.id);loadGroupAutomations(selected.id);}
+  host.__loadGroupStats=loadGroupStats;
+  if(selected){loadGroupModeration(selected.id);loadGroupAutomations(selected.id);loadGroupStats(selected.id);}
   if(host.dataset.groupHandlersBound!=='true'){
     host.dataset.groupHandlersBound='true';
     host.addEventListener('click',event=>{
@@ -2669,7 +2681,7 @@ async function renderGroups(host) {
       const group=(host.__managedGroups||[]).find(item=>item.id===state.selectedManagedGroupId);
       host.querySelectorAll('[data-managed-group]').forEach(item=>item.classList.toggle('selected',item===button));
       const panel=host.querySelector('#managed-group-panel');if(panel)panel.innerHTML=host.__managedGroupDetail?.(group)||'';
-      if(group){host.__loadGroupModeration?.(group.id);loadGroupAutomations(group.id);}
+      if(group){host.__loadGroupModeration?.(group.id);loadGroupAutomations(group.id);host.__loadGroupStats?.(group.id);}
     });
     host.addEventListener('submit',async event=>{
       const form=event.target;
@@ -2718,6 +2730,8 @@ async function renderGroups(host) {
       }
     });
     host.addEventListener('click',async event=>{
+      const statsRefresh=event.target.closest('[data-group-stats-refresh]');
+      if(statsRefresh){await loadGroupStats(state.selectedManagedGroupId);return;}
       const automationToggle=event.target.closest('[data-group-automation-toggle]');
       if(automationToggle){try{await callGroup({action:'toggle_automation',group_id:state.selectedManagedGroupId,id:automationToggle.dataset.groupAutomationToggle,enabled:automationToggle.checked});await loadGroupAutomations(state.selectedManagedGroupId);}catch(error){automationToggle.checked=!automationToggle.checked;toast(error.message||'Не удалось изменить правило.');}return;}
       const automationDelete=event.target.closest('[data-group-automation-delete]');
