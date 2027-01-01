@@ -682,31 +682,49 @@ async function handleManagedGroupMessage(message: any) {
   if (joinedMembers.length && settings?.raid_protection?.enabled === true) {
     const threshold = Math.max(2, Number(settings.raid_protection.join_threshold) || 8);
     const windowSeconds = Math.min(120, Math.max(5, Number(settings.raid_protection.window_seconds) || 20));
+    const joinedAt = new Date().toISOString();
+    const { error: raidMembersError } = await admin.from("flamexbot_group_raid_members").upsert(
+      joinedMembers.map((member: any) => ({ group_id: group.id, telegram_user_id: String(member.id), joined_at: joinedAt })),
+      { onConflict: "group_id,telegram_user_id" },
+    );
+    if (raidMembersError) throw raidMembersError;
     const { data: joinCount, error: raidError } = await admin.rpc("record_flamexbot_group_join_batch", {
       p_group_id: group.id, p_message_id: Number(message.message_id), p_join_count: joinedMembers.length, p_window_seconds: windowSeconds,
     });
     if (raidError) throw raidError;
     if (Number(joinCount || 0) >= threshold) {
       if (group.bot_permissions?.can_restrict_members === true) {
-        const until = Math.floor(Date.now() / 1000) + 600;
+        const now = new Date();
+        const until = Math.floor(now.getTime() / 1000) + 600;
+        const untilIso = new Date(until * 1000).toISOString();
+        const windowStart = new Date(now.getTime() - windowSeconds * 1000).toISOString();
         const permissions = { can_send_messages: false, can_send_audios: false, can_send_documents: false, can_send_photos: false,
           can_send_videos: false, can_send_video_notes: false, can_send_voice_notes: false, can_send_polls: false,
           can_send_other_messages: false, can_add_web_page_previews: false };
-        for (const member of joinedMembers) {
+        const { data: raidMembers, error: raidMembersQueryError } = await admin.from("flamexbot_group_raid_members")
+          .select("telegram_user_id").eq("group_id", group.id).gte("joined_at", windowStart)
+          .or("restricted_until.is.null,restricted_until.lt." + now.toISOString()).limit(100);
+        if (raidMembersQueryError) throw raidMembersQueryError;
+        let restrictedCount = 0;
+        for (const member of raidMembers || []) {
           try {
-            await telegram("restrictChatMember", { chat_id: Number(chatId), user_id: Number(member.id), permissions, until_date: until, use_independent_chat_permissions: true });
+            await telegram("restrictChatMember", { chat_id: Number(chatId), user_id: Number(member.telegram_user_id), permissions, until_date: until, use_independent_chat_permissions: true });
+            const { error: markError } = await admin.from("flamexbot_group_raid_members")
+              .update({ restricted_until: untilIso }).eq("group_id", group.id).eq("telegram_user_id", member.telegram_user_id);
+            if (markError) throw markError;
             await admin.from("flamexbot_group_restrictions").insert({
-              group_id: group.id, telegram_user_id: String(member.id), restriction_type: "mute",
+              group_id: group.id, telegram_user_id: String(member.telegram_user_id), restriction_type: "mute",
               reason: "Автоматическая защита от рейда", actor_telegram_id: "FLAMEXBOT",
-              ends_at: new Date(until * 1000).toISOString(), telegram_applied: true,
+              ends_at: untilIso, telegram_applied: true,
             });
+            restrictedCount++;
           } catch (error) {
-            console.warn("GROUP_RAID_RESTRICTION_FAILED", JSON.stringify({ chat_id: chatId, user_id: String(member.id), error: (error as any)?.message || error }));
+            console.warn("GROUP_RAID_RESTRICTION_FAILED", JSON.stringify({ chat_id: chatId, user_id: String(member.telegram_user_id), error: (error as any)?.message || error }));
           }
         }
-        await admin.from("flamexbot_group_events").update({ event_type: "raid_protection_triggered", details: { join_count: Number(joinCount), threshold, window_seconds: windowSeconds } })
+        await admin.from("flamexbot_group_events").update({ event_type: "raid_protection_triggered", details: { join_count: Number(joinCount), restricted_count: restrictedCount, threshold, window_seconds: windowSeconds } })
           .eq("group_id", group.id).eq("telegram_message_id", Number(message.message_id));
-        await telegram("sendMessage", { chat_id: Number(chatId), text: "⚠️ Обнаружен резкий приток новых участников. Временное ограничение отправки сообщений включено для новых участников на 10 минут." }).catch(() => null);
+        await telegram("sendMessage", { chat_id: Number(chatId), text: "⚠️ Обнаружен резкий приток новых участников. Временное ограничение отправки сообщений включено для новых участников за последние " + windowSeconds + " секунд на 10 минут." }).catch(() => null);
       } else {
         await telegram("sendMessage", { chat_id: Number(chatId), text: "⚠️ Обнаружен резкий приток новых участников, но у FLAMEXBOT нет права ограничивать участников." }).catch(() => null);
       }
