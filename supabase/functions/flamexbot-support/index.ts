@@ -101,6 +101,10 @@ Deno.serve(async(req:Request)=>{
       const {error}=await ticketQuery().update({status,updated_at:now,closed_at:status==="closed"?now:null}).eq("id",ticketId);
       if(error)throw error;
       await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:userId,action:"status_changed",details:{status}});
+      if(access.ticket.status!==status){
+        const labels:Record<string,string>={open:"Открыто",in_progress:"В работе",waiting_user:"Ожидает вашего ответа",resolved:"Решено",closed:"Закрыто"};
+        await telegram("sendMessage",{chat_id:Number(access.ticket.telegram_user_id),text:"Статус обращения #"+access.ticket.ticket_number+" изменён: "+labels[status]+"."}).catch((notifyError:any)=>console.warn("SUPPORT_STATUS_NOTIFY_FAILED",notifyError?.message||notifyError));
+      }
       return reply({ok:true,status});
     }
     if(action==="assign"){
