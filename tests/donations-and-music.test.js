@@ -27,7 +27,7 @@ test("Telegram Stars donations are fulfilled only after a validated successful p
 
 test("supporter title thresholds and privacy defaults are fixed server-side", () => {
   for (const threshold of [10, 100, 500, 1000, 1500]) {
-    assert.match(donationsSql, new RegExp(`\\\\b${threshold}\\\\b`));
+    assert.match(donationsSql, new RegExp(`\\b${threshold}\\b`));
   }
   assert.match(donationsSql, /allow_public_name boolean not null default false/);
   assert.match(donationsSql, /revoke insert, update, delete on public\.flamexbot_donations from anon, authenticated/);
