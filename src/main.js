@@ -2813,7 +2813,7 @@ async function renderSupportCenter(host) {
         const item=(host.__supportTemplates||[]).find(row=>row.id===templateUse.dataset.supportTemplateUse);
         const textarea=host.querySelector('#support-ticket-reply-form textarea[name="content"]');
         const ticket=tickets.find(row=>row.id===selectedId);
-        if(item&&textarea){textarea.value=String(item.content||'').replace(/\\{name\\}/g,ticket?.display_name||'').replace(/\\{ticket_number\\}/g,String(ticket?.ticket_number||''));textarea.focus();}
+        if(item&&textarea){textarea.value=String(item.content||'').replace(/\{name\}/g,ticket?.display_name||'').replace(/\{ticket_number\}/g,String(ticket?.ticket_number||''));textarea.focus();}
         return;
       }
       const templateEdit=event.target.closest('[data-support-template-edit]');
