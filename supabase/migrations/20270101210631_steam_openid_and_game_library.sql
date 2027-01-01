@@ -20,7 +20,7 @@ create table if not exists public.flamexbot_steam_accounts (
 alter table public.flamexbot_steam_link_sessions enable row level security;
 alter table public.flamexbot_steam_accounts enable row level security;
 revoke all on public.flamexbot_steam_link_sessions from public, anon, authenticated;
-revoke insert, update, delete on public.flamexbot_steam_accounts from anon, authenticated;
+revoke all on public.flamexbot_steam_accounts from anon, authenticated;
 grant select on public.flamexbot_steam_accounts to authenticated;
 drop policy if exists "Users view own Steam account" on public.flamexbot_steam_accounts;
 create policy "Users view own Steam account" on public.flamexbot_steam_accounts
