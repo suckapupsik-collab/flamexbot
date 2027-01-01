@@ -152,6 +152,22 @@ Deno.serve(async(req:Request)=>{
         }));
         return reply({ok:true,status:"open"});
       }
+      if(action==="my_rate"){
+        const access=await ownedTicket(String(body?.ticket_id||""));
+        if(!access.ticket)return reply({error:access.error},access.error==="invalid_ticket_id"?400:404);
+        if(!["resolved","closed"].includes(String(access.ticket.status)))return reply({error:"ticket_not_resolved",message:"Оценить можно только решённое обращение."},409);
+        const rating=Number(body?.rating),comment=String(body?.comment||"").trim().slice(0,500);
+        if(!Number.isInteger(rating)||rating<1||rating>5)return reply({error:"invalid_rating"},400);
+        const {error}=await admin.from("flamexbot_support_tickets").update({
+          rating,rating_comment:comment||null,updated_at:new Date().toISOString(),
+        }).eq("id",access.ticket.id).eq("profile_id",userId);
+        if(error)throw error;
+        await admin.from("flamexbot_support_audit").insert({
+          ticket_id:access.ticket.id,actor_profile_id:null,action:"user_rated",
+          details:{profile_id:userId,rating},
+        });
+        return reply({ok:true,rating});
+      }
       return reply({error:"unknown_customer_action"},400);
     }
     if(!isOwner&&!isStaff)return reply({error:"forbidden"},403);
