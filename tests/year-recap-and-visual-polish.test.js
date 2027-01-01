@@ -84,7 +84,7 @@ test("retired Username Finder is absent from Mini App and the endpoint is disabl
   const main=await readFile(new URL("../src/main.js",import.meta.url),"utf8");
   const css=await readFile(new URL("../src/style.css",import.meta.url),"utf8");
   const migration=await readFile(new URL("../supabase/migrations/20270101180000_remove_username_finder.sql",import.meta.url),"utf8");
-  assert.doesNotMatch(main,/username-finder|renderUsernameFinder|Поиск юзернеймов/);
+  assert.doesNotMatch(main,/username-finder|renderUsernameFinder|Поиск юзернеймов|data-go=[\"']usernames[\"']/);
   assert.doesNotMatch(main,/functions\.invoke\(['"]flamexbot-username-finder/);
   assert.doesNotMatch(css,/username-finder|username-result-card/);
   assert.match(edge,/status:\s*410/);
