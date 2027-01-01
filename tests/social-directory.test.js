@@ -42,5 +42,6 @@ test("year recap is user-scoped, uses Moscow time and marks incomplete coverage"
   assert.match(migration,/'commands_used',null/);
   assert.match(main,/async function renderYearRecap\(host\)/);
   assert.match(main,/get_flamexbot_2026_recap/);
-  assert.match(main,/Не собиралось/);
+  assert.doesNotMatch(main,/Использовано команд|Создано личных стикеров|Создано цитат/);
+  assert.doesNotMatch(main,/data\\.commands_used|data\\.personal_stickers_created|data\\.quotes_created/);
 });
