@@ -211,8 +211,9 @@ Deno.serve(async(request:Request)=>{
     checked_at:checked.checked_at,methods:checked.methods||[],confirmed:false,
    });
    if(checkWriteError)console.warn("USERNAME_CHECK_AUDIT_WRITE_FAILED",checkWriteError.code||"DB_ERROR");
+   const watchStatus=checked.status==="inconclusive"?"unknown":checked.status;
    const {error:watchError}=await supabaseAdmin.from("flamexbot_username_watches").update({
-    status:checked.status,last_checked_at:checked.checked_at,last_error_code:checked.error_code||null,updated_at:checked.checked_at,
+    status:watchStatus,last_checked_at:checked.checked_at,last_error_code:checked.error_code||null,updated_at:checked.checked_at,
    }).eq("user_id",userId).eq("username",candidate.username);
    if(watchError)console.warn("USERNAME_WATCH_REFRESH_FAILED",watchError.code||"DB_ERROR");
 
