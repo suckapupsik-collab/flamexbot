@@ -2617,6 +2617,8 @@ async function renderGroups(host) {
       '<label class="managed-group-text">Текст приветствия<textarea name="welcome_text" maxlength="1000" '+disabled+'>'+esc(welcome.text||'')+'</textarea></label>'+
       '<label class="managed-setting-row"><span><b>Сообщение при выходе</b><small>Отправлять сообщение при выходе участника</small></span><input type="checkbox" name="goodbye_enabled" '+(goodbye.enabled?'checked':'')+' '+disabled+'></label>'+
       '<label class="managed-group-text">Текст при выходе<textarea name="goodbye_text" maxlength="1000" '+disabled+'>'+esc(goodbye.text||'')+'</textarea></label>'+
+      '<label class="managed-group-text">Запрещённые слова<textarea name="bad_words" maxlength="3000" placeholder="По одному слову на строку" '+disabled+'>'+esc((moderation.bad_words||[]).join('\n'))+'</textarea></label>'+
+      '<div class="managed-group-number-row"><label>Предупреждений до мута<input type="number" name="warnings_before_mute" min="1" max="20" value="'+Number(moderation.warnings_before_mute||3)+'" '+disabled+'></label><label>До бана<input type="number" name="warnings_before_ban" min="1" max="30" value="'+Number(moderation.warnings_before_ban||4)+'" '+disabled+'></label><label>Срок предупреждения, ч<input type="number" name="warning_expiry_hours" min="1" max="8760" value="'+Number(moderation.warning_expiry_hours||168)+'" '+disabled+'></label></div>'+
       '<label class="managed-group-text">Правила группы<textarea name="rules_text" maxlength="4000" '+disabled+'>'+esc(settings.rules_text||'')+'</textarea></label>'+
       '<button class="primary" type="submit" '+disabled+'>Сохранить настройки</button></form>'+
       '<section class="managed-group-events"><h3>Последние события</h3>'+((group.events||[]).map(event=>'<div class="managed-group-event"><b>'+esc(({group_connected:'Группа подключена',bot_reconnected:'Бот переподключён',bot_permissions_lost:'Права бота изменились',settings_updated:'Настройки обновлены'}[event.event_type]||event.event_type))+'</b><small>'+esc(formatMskDateTime(event.created_at))+'</small></div>').join('')||'<p class="muted">Событий пока нет.</p>')+'</section>'+
@@ -2661,7 +2663,7 @@ async function renderGroups(host) {
         const button=form.querySelector('button[type="submit"]');if(button){button.disabled=true;button.textContent='Сохраняем…';}
         const fd=new FormData(form);
         const settings={
-          moderation:{enabled:fd.has('mod_enabled'),links:fd.has('links'),invites:fd.has('invites'),anti_flood:fd.has('anti_flood'),forwards:fd.has('forwards')},
+          moderation:{enabled:fd.has('mod_enabled'),links:fd.has('links'),invites:fd.has('invites'),anti_flood:fd.has('anti_flood'),forwards:fd.has('forwards'),bad_words:String(fd.get('bad_words')||'').split('\n').map(x=>x.trim()).filter(Boolean),warnings_before_mute:Number(fd.get('warnings_before_mute')||3),warnings_before_ban:Number(fd.get('warnings_before_ban')||4),warning_expiry_hours:Number(fd.get('warning_expiry_hours')||168)},
           welcome:{enabled:fd.has('welcome_enabled'),text:String(fd.get('welcome_text')||'')},
           goodbye:{enabled:fd.has('goodbye_enabled'),text:String(fd.get('goodbye_text')||'')},
           rules_text:String(fd.get('rules_text')||'')
