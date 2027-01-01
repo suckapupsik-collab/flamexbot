@@ -22,7 +22,7 @@ const toast = message => { const el = document.querySelector('.toast'); if (!el)
 const applyTheme = theme => { document.documentElement.dataset.theme = ['orange','blue','green','red','violet'].includes(theme) ? theme : 'orange'; };
 
 const ILLUSTRATION_GLYPHS = {
-  home:'✦',chats:'⌁','sticker-packs':'▣',sticker:'◇',groups:'♙',support:'✉',
+  home:'✦',chats:'⌁','sticker-packs':'▣',sticker:'◇',groups:'♙',support:'✉',assistant:'✧',
   friends:'♧',directory:'◎',requests:'↗',developer:'⌘',premium:'✧',
   fire:'♨','year-recap':'✳',commands:'⌘',wheel:'◌',
   tariffs:'◇',wallet:'◈',settings:'⚙',users:'◎',achievements:'✦',
@@ -578,7 +578,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
   }
 }
 const PAGE_LABELS = {
-  home:'Обзор', groups:'Группы', support_center:'Техподдержка', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
+  home:'Обзор', groups:'Группы', assistant:'Личный помощник', support_center:'Техподдержка', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
   missions:'Ежедневные задания', wallet:'Баланс', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
   commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
 };
@@ -674,6 +674,7 @@ function renderApp() {
     ['home',featureIllustration('home','Обзор','menu-illustration'),'Обзор','Главная'],
     ['messages',featureIllustration('chats','Переписки','menu-illustration'),'Переписки','Telegram Business'],
     ['groups',featureIllustration('groups','Группы','menu-illustration'),'Группы','Управление Telegram-группами'],
+    ['assistant',featureIllustration('assistant','Личный помощник','menu-illustration'),'Личный помощник','Автоответы и подарки Telegram'],
     ['sticker_pack',featureIllustration('sticker-packs','Стикер пак','menu-illustration'),'Стикер пак','Персональные наборы'],
     ['directory',featureIllustration('directory','Все пользователи','menu-illustration'),'Все пользователи','Открытые профили FLAMEXBOT'],
     ...(state.groupStickerContext?[['group_stickers',featureIllustration('sticker','Групповой пак','menu-illustration'),'Групповой пак','Совместный набор текущего чата']]:[]),
@@ -824,6 +825,7 @@ async function loadPage() {
     } else if(state.page==='tariffs') await renderTariffs(host);
     else if(state.page==='messages') await renderBusinessMessages(host);
     else if(state.page==='groups') await renderGroups(host);
+    else if(state.page==='assistant') await renderPersonalAssistant(host);
     else if(state.page==='support_center'&&(state.isAdmin||state.isSupportStaff)) await renderSupportCenter(host);
     else if(state.page==='sticker_pack') await renderStickerPack(host);
     else if(state.page==='group_stickers') await renderGroupStickerStudio(host);
@@ -2767,6 +2769,78 @@ async function renderSupportCenter(host) {
     if (root) root.innerHTML = staffRows.map(item => '<div class="support-staff-row"><span><b>' + esc(item.profiles?.display_name || item.profiles?.username || item.profiles?.telegram_id || item.profile_id) + '</b><small>' + esc(item.role) + '</small></span><button type="button" class="outline small" data-support-staff-remove="' + esc(item.profile_id) + '">Убрать</button></div>').join('') || '<p class="muted">Дополнительных сотрудников нет.</p>';
   }
   try { await loadStaff(); await loadList(); } catch (error) { toast(error.message || 'Не удалось загрузить обращения.'); }
+}
+
+async function renderPersonalAssistant(host) {
+  host.innerHTML='<div class="empty-state">Загружаем личного помощника…</div>';
+  const call=async body=>{
+    const {data,error}=await supabase.functions.invoke('flamexbot-personal-assistant',{body});
+    if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'Ошибка личного помощника');
+    return data;
+  };
+  let rules=[],availableGifts=[],userGifts=[],history=[],editingRule=null,businessStatus=null;
+  const giftCard=(gift,owned=false)=>{
+    const details=gift.gift||gift;
+    const sticker=details.sticker||gift.sticker||{};
+    const title=details.title||details.name||details.emoji||sticker.emoji||'Подарок Telegram';
+    const emoji=details.emoji||sticker.emoji||'🎁';
+    const price=details.star_count??details.price??null;
+    const quantity=details.total_count??null;
+    const remaining=details.remaining_count??null;
+    const unique=gift.unique_gift||details.unique_gift||null;
+    return '<article class="assistant-gift-card"><span class="assistant-gift-emoji">'+esc(emoji)+'</span><div><b>'+esc(title)+'</b><small>'+(price==null?'Стоимость не указана':Number(price).toLocaleString('ru-RU')+' ⭐')+(quantity==null?'':' · Тираж '+Number(quantity))+(remaining==null?'':' · Осталось '+Number(remaining))+'</small>'+(unique?'<small>Уникальный подарок'+(unique.name?' · '+esc(unique.name):'')+'</small>':'')+'</div></article>';
+  };
+  const renderRules=()=>{
+    const root=host.querySelector('#assistant-rules');if(!root)return;
+    root.innerHTML=rules.map(rule=>'<article class="assistant-rule-card"><div><b>'+esc(rule.name)+'</b><small>'+(rule.trigger_type==='any'?'Любое входящее сообщение':'Ключевые слова: '+esc((rule.keywords||[]).join(', ')))+' · '+(rule.schedule_enabled?'По расписанию':'Всегда')+'</small><p>'+esc(rule.reply_text)+'</p></div><div class="assistant-rule-actions"><label><input type="checkbox" data-assistant-toggle="'+esc(rule.id)+'" '+(rule.enabled?'checked':'')+'> Вкл.</label><button type="button" class="outline small" data-assistant-edit="'+esc(rule.id)+'">Изменить</button><button type="button" class="outline small" data-assistant-delete="'+esc(rule.id)+'">Удалить</button></div></article>').join('')||'<p class="muted">Правил пока нет. Создай первое правило автоответа.</p>';
+  };
+  const renderGifts=()=>{
+    const available=host.querySelector('#assistant-available-gifts'),owned=host.querySelector('#assistant-user-gifts');
+    if(available)available.innerHTML=availableGifts.map(gift=>giftCard(gift)).join('')||'<p class="muted">Telegram не вернул доступные подарки.</p>';
+    if(owned)owned.innerHTML=userGifts.map(gift=>giftCard(gift,true)).join('')||'<p class="muted">Полученные подарки не найдены или Telegram не предоставил данные.</p>';
+  };
+  const load=async()=>{
+    const [rulesData,statusData,historyData]=await Promise.all([call({action:'list_rules'}),call({action:'business_status'}),call({action:'history'})]);
+    rules=rulesData.rules||[];businessStatus=statusData;history=historyData.events||[];
+    const status=host.querySelector('#assistant-business-status');
+    if(status)status.innerHTML=statusData.connected&&statusData.can_reply?'<span class="assistant-status-ok">Telegram Business подключён · ответы разрешены</span>':'<span class="assistant-status-warning">Для автоответов подключи Telegram Business и разреши FLAMEXBOT отправлять ответы.</span>';
+    const form=host.querySelector('#assistant-rule-form');
+    if(form)form.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.name!=='cancel')el.disabled=!(statusData.connected&&statusData.can_reply);});
+    renderRules();
+    const historyRoot=host.querySelector('#assistant-history');
+    if(historyRoot)historyRoot.innerHTML=history.slice(0,20).map(item=>'<div class="assistant-history-row"><b>'+esc(item.status==='sent'?'Ответ отправлен':item.status==='failed'?'Ошибка отправки':'Пропущено')+'</b><small>'+esc(item.reason||item.trigger_type)+' · '+esc(formatMskDateTime(item.created_at))+'</small></div>').join('')||'<p class="muted">История автоматизаций пока пуста.</p>';
+  };
+  const resetForm=()=>{editingRule=null;host.querySelector('#assistant-rule-form')?.reset();host.querySelector('#assistant-rule-id').value='';host.querySelector('#assistant-rule-submit').textContent='Создать правило';};
+  host.innerHTML='<section class="page-heading"><div class="eyebrow">FLAMEXBOT · PERSONAL TOOLS</div><h1>Личный помощник</h1><p class="muted">Автоматизация личных Telegram Business-чатов и просмотр доступных подарков.</p></section>'+
+    '<section class="assistant-connection-panel" id="assistant-business-status">Проверяем Telegram Business…</section>'+
+    '<div class="assistant-layout"><section class="assistant-panel"><div class="section-heading"><h3>Автоответы</h3><span>Персональные правила</span></div><form id="assistant-rule-form"><input type="hidden" name="id" id="assistant-rule-id"><label>Название правила<input name="name" maxlength="80" placeholder="Например, Ночной режим" required></label><label>Условие<select name="trigger_type"><option value="keyword">По ключевым словам</option><option value="any">Любое входящее сообщение</option></select></label><label>Ключевые слова<input name="keywords" maxlength="500" placeholder="привет, здравствуйте, помощь"></label><label>Текст ответа<textarea name="reply_text" rows="3" maxlength="2000" placeholder="Текст автоматического ответа" required></textarea></label><label class="assistant-schedule-toggle"><input type="checkbox" name="schedule_enabled"> Ограничить время работы</label><div class="assistant-time-row"><label>С<input type="time" name="active_start" value="22:00"></label><label>До<input type="time" name="active_end" value="08:00"></label></div><div class="assistant-time-row"><label>Задержка, сек.<input type="number" name="delay_seconds" min="0" max="30" value="0"></label><label>Пауза, сек.<input type="number" name="cooldown_seconds" min="0" max="86400" value="3600"></label><label>Ответов на чат<input type="number" name="max_replies_per_chat" min="1" max="20" value="1"></label></div><label>Исключения Telegram ID<input name="excluded_telegram_ids" maxlength="2000" placeholder="ID через запятую"></label><div class="assistant-form-actions"><button class="primary" id="assistant-rule-submit" type="submit">Создать правило</button><button class="outline small" type="button" name="cancel" id="assistant-rule-cancel">Сбросить</button></div></form><div id="assistant-rules"></div></section>'+
+    '<section class="assistant-panel assistant-gifts-panel"><div class="section-heading"><h3>Подарки Telegram</h3><span>Данные из Bot API</span></div><div class="assistant-gift-actions"><button class="outline small" id="assistant-load-available" type="button">Доступные подарки</button><button class="outline small" id="assistant-load-owned" type="button">Мои подарки</button></div><div class="assistant-gift-section"><h4>Доступные для отправки ботом</h4><div id="assistant-available-gifts"><p class="muted">Нажми «Доступные подарки», чтобы загрузить список.</p></div></div><div class="assistant-gift-section"><h4>Подарки твоего Telegram-аккаунта</h4><div id="assistant-user-gifts"><p class="muted">Нажми «Мои подарки», чтобы проверить доступность данных.</p></div></div></section></div>'+
+    '<section class="assistant-panel assistant-history-panel"><div class="section-heading"><h3>История автоответов</h3></div><div id="assistant-history"></div></section>';
+  if(host.dataset.assistantHandlersBound!=='true'){
+    host.dataset.assistantHandlersBound='true';
+    host.addEventListener('submit',async event=>{
+      if(event.target.id!=='assistant-rule-form')return;
+      event.preventDefault();const form=event.target,fd=new FormData(form),button=host.querySelector('#assistant-rule-submit');
+      button.disabled=true;button.textContent='Сохраняем…';
+      try{
+        const data=await call({action:'save_rule',rule:{id:String(fd.get('id')||'')||null,name:String(fd.get('name')||''),trigger_type:String(fd.get('trigger_type')||'keyword'),keywords:String(fd.get('keywords')||'').split(',').map(x=>x.trim()).filter(Boolean),reply_text:String(fd.get('reply_text')||''),schedule_enabled:fd.has('schedule_enabled'),active_start:String(fd.get('active_start')||''),active_end:String(fd.get('active_end')||''),delay_seconds:Number(fd.get('delay_seconds')||0),cooldown_seconds:Number(fd.get('cooldown_seconds')||3600),max_replies_per_chat:Number(fd.get('max_replies_per_chat')||1),excluded_telegram_ids:String(fd.get('excluded_telegram_ids')||'').split(',').map(x=>x.trim()).filter(Boolean)}});
+        toast('Правило сохранено.');resetForm();await load();
+      }catch(error){toast(error.message||'Не удалось сохранить правило.');}
+      finally{button.disabled=false;button.textContent=editingRule?'Сохранить правило':'Создать правило';}
+    });
+    host.addEventListener('click',async event=>{
+      const edit=event.target.closest('[data-assistant-edit]');
+      if(edit){const rule=rules.find(item=>item.id===edit.dataset.assistantEdit);if(!rule)return;editingRule=rule;const form=host.querySelector('#assistant-rule-form');for(const [key,value] of Object.entries({id:rule.id,name:rule.name,trigger_type:rule.trigger_type,keywords:(rule.keywords||[]).join(', '),reply_text:rule.reply_text,schedule_enabled:rule.schedule_enabled,active_start:String(rule.active_start||'').slice(0,5),active_end:String(rule.active_end||'').slice(0,5),delay_seconds:rule.delay_seconds,cooldown_seconds:rule.cooldown_seconds,max_replies_per_chat:rule.max_replies_per_chat,excluded_telegram_ids:(rule.excluded_telegram_ids||[]).join(', ')})){const field=form.elements.namedItem(key);if(field){if(field.type==='checkbox')field.checked=Boolean(value);else field.value=value??'';}}host.querySelector('#assistant-rule-submit').textContent='Сохранить правило';return;}
+      const remove=event.target.closest('[data-assistant-delete]');
+      if(remove){if(!confirm('Удалить это правило автоответа?'))return;try{await call({action:'delete_rule',id:remove.dataset.assistantDelete});toast('Правило удалено.');await load();}catch(error){toast(error.message||'Не удалось удалить правило.');}return;}
+      const toggle=event.target.closest('[data-assistant-toggle]');
+      if(toggle){try{await call({action:'toggle_rule',id:toggle.dataset.assistantToggle,enabled:toggle.checked});await load();}catch(error){toggle.checked=!toggle.checked;toast(error.message||'Не удалось изменить правило.');}return;}
+      if(event.target.closest('#assistant-rule-cancel'))resetForm();
+      if(event.target.closest('#assistant-load-available')){const root=host.querySelector('#assistant-available-gifts');root.innerHTML='<p class="muted">Загружаем список…</p>';try{const data=await call({action:'gifts_available'});availableGifts=data.gifts||[];renderGifts();}catch(error){root.textContent=error.message||'Telegram не предоставил список подарков.';}}
+      if(event.target.closest('#assistant-load-owned')){const root=host.querySelector('#assistant-user-gifts');root.innerHTML='<p class="muted">Проверяем данные Telegram…</p>';try{const data=await call({action:'gifts_user'});userGifts=data.gifts||[];renderGifts();if(!data.available)root.innerHTML='<p class="muted">'+esc(data.message||'Telegram не предоставил данные о подарках этого аккаунта.')+'</p>';}catch(error){root.textContent=error.message||'Не удалось получить подарки.';}}
+    });
+  }
+  try{await load();}catch(error){toast(error.message||'Не удалось загрузить личного помощника.');}
 }
 
 async function renderDailyMissions(host) {
