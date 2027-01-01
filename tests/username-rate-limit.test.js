@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const edge=await readFile(new URL("../supabase/functions/flamexbot-username-finder/index.ts",import.meta.url),"utf8");
 const migration=await readFile(new URL("../supabase/migrations/20261231104000_flamexbot_username_single_result_checker.sql",import.meta.url),"utf8");
+const evidence=await readFile(new URL("../supabase/functions/flamexbot-username-finder/evidence-classifier.js",import.meta.url),"utf8");
 
 test("per-user rate limiting is enforced before each public candidate check",()=>{
   assert.match(edge,/claim_flamexbot_username_check_slot/);
@@ -24,7 +25,7 @@ test("a single search checks at most five candidates and exposes only one",()=>{
 
 test("public Bot API rate limiting becomes unavailable rather than a free username",()=>{
   assert.match(edge,/outcome\("telegram_bot_api.getChat","rate_limited"/);
-  assert.match(await readFile(new URL("../supabase/functions/flamexbot-username-finder/evidence-classifier.js",import.meta.url),"utf8"),/status: "unavailable"/);
+  assert.match(evidence,/status: "unavailable"/);
   assert.match(edge,/PUBLIC_SOURCE_UNAVAILABLE/);
   assert.doesNotMatch(edge,/status:"free"|FLOOD_WAIT|MTPROTO/);
 });
