@@ -2782,7 +2782,7 @@ async function renderSupportCenter(host) {
   const renderList = () => {
     listRoot.innerHTML = tickets.map(ticket =>
       '<button type="button" class="support-ticket-choice ' + (ticket.id === selectedId ? 'selected' : '') + '" data-support-ticket="' + esc(ticket.id) + '">' +
-      '<span><b>#' + Number(ticket.ticket_number) + ' · ' + esc(ticket.subject) + '</b><small>' + esc(ticket.display_name || ticket.telegram_username || ticket.telegram_user_id) + ' · ' + esc(ticket.category) + '</small></span>' +
+      '<span><b>#' + Number(ticket.ticket_number) + ' · ' + esc(ticket.subject) + '</b><small>' + esc(ticket.display_name || ticket.telegram_username || ticket.telegram_user_id) + ' · ' + esc((host.__supportCategories||[]).find(item=>item.slug===ticket.category)?.title||ticket.category) + '</small></span>' +
       '<i class="support-status-pill">' + esc(labels[ticket.status] || ticket.status) + '</i></button>'
     ).join('') || '<p class="muted">Обращений пока нет.</p>';
   };
@@ -2792,7 +2792,7 @@ async function renderSupportCenter(host) {
     const ticket = data.ticket;
     const messages = data.messages || [];
     const audit = data.audit || [];
-    detailRoot.innerHTML = '<div class="support-ticket-detail-head"><div><div class="eyebrow">ОБРАЩЕНИЕ #' + Number(ticket.ticket_number) + '</div><h2>' + esc(ticket.subject) + '</h2><p>' + esc(ticket.display_name) + ' · ' + esc(ticket.category) + '</p></div><span class="support-status-pill">' + esc(labels[ticket.status] || ticket.status) + '</span></div>' +
+    detailRoot.innerHTML = '<div class="support-ticket-detail-head"><div><div class="eyebrow">ОБРАЩЕНИЕ #' + Number(ticket.ticket_number) + '</div><h2>' + esc(ticket.subject) + '</h2><p>' + esc(ticket.display_name) + ' · ' + esc((host.__supportCategories||[]).find(item=>item.slug===ticket.category)?.title||ticket.category) + '</p></div><span class="support-status-pill">' + esc(labels[ticket.status] || ticket.status) + '</span></div>' +
       '<div class="support-ticket-thread">' + messages.map(message => {
         const role = message.author_role === 'internal' ? 'internal' : (['owner', 'agent'].includes(message.author_role) ? 'staff' : 'user');
         const attachments = (message.attachments || []).map((file, index) =>
