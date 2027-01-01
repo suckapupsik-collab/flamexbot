@@ -298,10 +298,11 @@ Deno.serve(async (req: Request) => {
           !["any","keyword"].includes(triggerType) || (triggerType === "keyword" && !keywords.length) ||
           !Number.isInteger(cooldown) || cooldown < 0 || cooldown > 86400 ||
           !Number.isInteger(priority) || priority < 0 || priority > 1000 ||
-          !Number.isInteger(deleteAfterSeconds) || deleteAfterSeconds < 0 || deleteAfterSeconds > 172800 ||
+          !Number.isInteger(deleteAfterSeconds) || deleteAfterSeconds < 0 || deleteAfterSeconds > 169200 ||
           (scheduleEnabled && (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end)))) {
           return reply({ error: "invalid_automation_rule" }, 400);
         }
+        if (deleteAfterSeconds > 0 && botMember.can_delete_messages !== true) return reply({ error: "bot_delete_permission_required", message: "Для планового удаления ответов дай боту право удалять сообщения." }, 409);
         const record = { group_id: groupId, rule_type: "keyword_reply",
           config: { trigger_type: triggerType, keywords, reply_text: replyText, schedule_enabled: scheduleEnabled,
             active_start: scheduleEnabled ? start : null, active_end: scheduleEnabled ? end : null,
