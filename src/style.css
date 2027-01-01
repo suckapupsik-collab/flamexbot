@@ -2602,7 +2602,7 @@ html,body,#app{
 }
 
 
-.menu-illustration{width:30px;height:30px;object-fit:contain;display:block;flex:none}
+.menu-illustration{width:40px;height:40px;object-fit:contain;display:block;flex:none;filter:drop-shadow(0 3px 8px rgba(132,91,224,.22))}
 .home-feature-art{width:58px;height:58px;object-fit:contain;display:block;margin-bottom:8px;filter:drop-shadow(0 6px 12px rgba(134,88,225,.18))}
 .daily-task-art{width:42px;height:42px;object-fit:contain;display:block}
 
