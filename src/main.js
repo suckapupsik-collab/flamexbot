@@ -2619,13 +2619,30 @@ async function renderGroups(host) {
       '<label class="managed-group-text">Текст при выходе<textarea name="goodbye_text" maxlength="1000" '+disabled+'>'+esc(goodbye.text||'')+'</textarea></label>'+
       '<label class="managed-group-text">Правила группы<textarea name="rules_text" maxlength="4000" '+disabled+'>'+esc(settings.rules_text||'')+'</textarea></label>'+
       '<button class="primary" type="submit" '+disabled+'>Сохранить настройки</button></form>'+
-      '<section class="managed-group-events"><h3>Последние события</h3>'+((group.events||[]).map(event=>'<div class="managed-group-event"><b>'+esc(({group_connected:'Группа подключена',bot_reconnected:'Бот переподключён',bot_permissions_lost:'Права бота изменились',settings_updated:'Настройки обновлены'}[event.event_type]||event.event_type))+'</b><small>'+esc(formatMskDateTime(event.created_at))+'</small></div>').join('')||'<p class="muted">Событий пока нет.</p>')+'</section></section>';
+      '<section class="managed-group-events"><h3>Последние события</h3>'+((group.events||[]).map(event=>'<div class="managed-group-event"><b>'+esc(({group_connected:'Группа подключена',bot_reconnected:'Бот переподключён',bot_permissions_lost:'Права бота изменились',settings_updated:'Настройки обновлены'}[event.event_type]||event.event_type))+'</b><small>'+esc(formatMskDateTime(event.created_at))+'</small></div>').join('')||'<p class="muted">Событий пока нет.</p>')+'</section>'+
+      '<section class="managed-group-members"><h3>Участники группы</h3><p class="muted">Поиск работает по участникам, чьи сообщения FLAMEXBOT уже видел. Telegram Bot API не предоставляет полный список всех участников.</p><form id="managed-group-member-search" data-group-id="'+esc(group.id)+'"><input name="query" placeholder="Имя, @username или Telegram ID" maxlength="80"><button class="outline small" type="submit">Найти</button></form><div id="managed-group-members-results"></div></section>'+
+      '<form id="managed-group-punish" data-group-id="'+esc(group.id)+'"><h3>Выдать наказание</h3><input name="target_telegram_id" inputmode="numeric" placeholder="Telegram ID участника" required><select name="kind"><option value="mute">Мут</option><option value="ban">Бан</option></select><select name="duration_seconds"><option value="3600">1 час</option><option value="86400">24 часа</option><option value="604800">7 дней</option><option value="2592000">30 дней</option><option value="0">Навсегда (только бан)</option></select><input name="reason" maxlength="500" placeholder="Причина (необязательно)"><button class="outline small" type="submit" '+disabled+'>Применить наказание</button></form>'+
+      '<section class="managed-group-restrictions"><h3>Активные наказания</h3><div id="managed-group-restrictions-list">Загружаем…</div></section></section>';
   };
   host.innerHTML='<section class="page-heading"><div class="eyebrow">FLAMEXBOT · GROUP CONTROL</div><h1>Группы</h1><p class="muted">Подключай свои Telegram-группы и управляй настройками из одного места.</p><a class="primary managed-group-add" href="'+connectUrl+'" target="_blank" rel="noopener noreferrer">＋ Добавить группу</a></section>'+
     '<div class="managed-groups-layout"><aside class="managed-group-list"><div class="section-heading"><h3>Мои группы</h3><span>'+groups.length+'</span></div>'+(groups.map(groupCard).join('')||'<p class="muted">Подключённых групп пока нет.</p>')+'</aside><div id="managed-group-panel">'+detail(selected)+'</div></div>'+
     '<section class="managed-group-connect-help"><b>Как подключить группу</b><ol><li>Нажми «Добавить группу» и выбери нужный чат.</li><li>Добавь FLAMEXBOT в группу и назначь администратором.</li><li>Убедись, что у бота есть права удалять сообщения и ограничивать участников для соответствующих функций.</li><li>Группа появится здесь автоматически, если Telegram-аккаунт администратора привязан к FLAMEXBOT.</li></ol></section>';
+  const callGroup=async body=>{
+    const {data,error}=await supabase.functions.invoke('flamexbot-group-manager',{body});
+    if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'Не удалось выполнить действие.');
+    return data;
+  };
+  const loadGroupModeration=async groupId=>{
+    const root=host.querySelector('#managed-group-restrictions-list');if(!root)return;
+    try{
+      const data=await callGroup({action:'list_moderation',group_id:groupId});
+      root.innerHTML=(data.restrictions||[]).map(item=>'<div class="managed-group-event"><span><b>'+esc(item.restriction_type==='ban'?'Бан':'Мут')+' · '+esc(item.telegram_user_id)+'</b><small>'+esc(item.reason||'Причина не указана')+' · '+(item.ends_at?esc(formatMskDateTime(item.ends_at)):'Без срока')+'</small></span><button type="button" class="outline small" data-group-revoke="'+Number(item.id)+'">Снять</button></div>').join('')||'<p class="muted">Активных наказаний нет.</p>';
+    }catch(error){root.textContent=error.message||'Не удалось загрузить наказания.';}
+  };
   host.__managedGroups=groups;
   host.__managedGroupDetail=detail;
+  host.__loadGroupModeration=loadGroupModeration;
+  if(selected)loadGroupModeration(selected.id);
   if(host.dataset.groupHandlersBound!=='true'){
     host.dataset.groupHandlersBound='true';
     host.addEventListener('click',event=>{
@@ -2635,25 +2652,43 @@ async function renderGroups(host) {
       const group=(host.__managedGroups||[]).find(item=>item.id===state.selectedManagedGroupId);
       host.querySelectorAll('[data-managed-group]').forEach(item=>item.classList.toggle('selected',item===button));
       const panel=host.querySelector('#managed-group-panel');if(panel)panel.innerHTML=host.__managedGroupDetail?.(group)||'';
+      if(group)host.__loadGroupModeration?.(group.id);
     });
     host.addEventListener('submit',async event=>{
-      if(event.target.id!=='managed-group-settings')return;
-    event.preventDefault();
-    const form=event.target,button=form.querySelector('button[type="submit"]');
-    if(button){button.disabled=true;button.textContent='Сохраняем…';}
-    const fd=new FormData(form);
-    const settings={
-      moderation:{enabled:fd.has('mod_enabled'),links:fd.has('links'),invites:fd.has('invites'),anti_flood:fd.has('anti_flood'),forwards:fd.has('forwards')},
-      welcome:{enabled:fd.has('welcome_enabled'),text:String(fd.get('welcome_text')||'')},
-      goodbye:{enabled:fd.has('goodbye_enabled'),text:String(fd.get('goodbye_text')||'')},
-      rules_text:String(fd.get('rules_text')||'')
-    };
-    try{
-      const {data,error}=await supabase.functions.invoke('flamexbot-group-manager',{body:{action:'update_settings',group_id:form.dataset.groupId,settings}});
-      if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'Не удалось сохранить настройки.');
-      toast('Настройки группы сохранены.');
-      await renderGroups(host);
-    }catch(error){toast(error?.message||'Не удалось сохранить настройки.');if(button){button.disabled=false;button.textContent='Сохранить настройки';}}
+      const form=event.target;
+      if(form.id==='managed-group-settings'){
+        event.preventDefault();
+        const button=form.querySelector('button[type="submit"]');if(button){button.disabled=true;button.textContent='Сохраняем…';}
+        const fd=new FormData(form);
+        const settings={
+          moderation:{enabled:fd.has('mod_enabled'),links:fd.has('links'),invites:fd.has('invites'),anti_flood:fd.has('anti_flood'),forwards:fd.has('forwards')},
+          welcome:{enabled:fd.has('welcome_enabled'),text:String(fd.get('welcome_text')||'')},
+          goodbye:{enabled:fd.has('goodbye_enabled'),text:String(fd.get('goodbye_text')||'')},
+          rules_text:String(fd.get('rules_text')||'')
+        };
+        try{await callGroup({action:'update_settings',group_id:form.dataset.groupId,settings});toast('Настройки группы сохранены.');await renderGroups(host);}
+        catch(error){toast(error?.message||'Не удалось сохранить настройки.');if(button){button.disabled=false;button.textContent='Сохранить настройки';}}
+      }else if(form.id==='managed-group-member-search'){
+        event.preventDefault();const fd=new FormData(form),root=host.querySelector('#managed-group-members-results');
+        root.innerHTML='<p class="muted">Ищем…</p>';
+        try{
+          const data=await callGroup({action:'list_members',group_id:form.dataset.groupId,search:String(fd.get('query')||'')});
+          root.innerHTML=(data.members||[]).map(member=>'<div class="managed-group-event"><span><b>'+esc([member.first_name,member.last_name].filter(Boolean).join(' ')||member.username||member.telegram_user_id)+'</b><small>'+(member.username?'@'+esc(member.username)+' · ':'')+'ID '+esc(member.telegram_user_id)+' · '+Number(member.message_count||0)+' сообщений</small></span><button type="button" class="outline small" data-group-target="'+esc(member.telegram_user_id)+'">Выбрать</button></div>').join('')||'<p class="muted">Совпадений нет среди замеченных участников.</p>';
+        }catch(error){root.textContent=error.message||'Не удалось выполнить поиск.';}
+      }else if(form.id==='managed-group-punish'){
+        event.preventDefault();const fd=new FormData(form),button=form.querySelector('button[type="submit"]');button.disabled=true;
+        try{
+          await callGroup({action:'moderation_action',group_id:form.dataset.groupId,target_telegram_id:String(fd.get('target_telegram_id')||''),kind:String(fd.get('kind')||'mute'),duration_seconds:Number(fd.get('duration_seconds')||0),reason:String(fd.get('reason')||'')});
+          toast('Наказание применено через Telegram.');form.reset();await loadGroupModeration(form.dataset.groupId);
+        }catch(error){toast(error.message||'Не удалось применить наказание.');}
+        finally{button.disabled=false;}
+      }
+    });
+    host.addEventListener('click',async event=>{
+      const target=event.target.closest('[data-group-target]');
+      if(target){const form=host.querySelector('#managed-group-punish input[name="target_telegram_id"]');if(form)form.value=target.dataset.groupTarget;return;}
+      const revoke=event.target.closest('[data-group-revoke]');
+      if(revoke){try{await callGroup({action:'revoke_restriction',group_id:state.selectedManagedGroupId,restriction_id:Number(revoke.dataset.groupRevoke)});toast('Наказание снято.');await loadGroupModeration(state.selectedManagedGroupId);}catch(error){toast(error.message||'Не удалось снять наказание.');}return;}
     });
   }
 }
