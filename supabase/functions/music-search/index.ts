@@ -105,7 +105,6 @@ Deno.serve(async (req: Request) => {
         artist: String(track.artistName ?? "Неизвестный исполнитель"),
         album: String(track.collectionName ?? ""),
         artwork_url: String(track.artworkUrl100 ?? ""),
-        preview_url: typeof track.previewUrl === "string" ? track.previewUrl : null,
         track_url: typeof track.trackViewUrl === "string" ? track.trackViewUrl : "",
         duration_ms: Number(track.trackTimeMillis ?? 0),
         source: "Apple Music",
