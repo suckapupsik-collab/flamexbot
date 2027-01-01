@@ -81,6 +81,20 @@ Deno.serve(async(req:Request)=>{
    if(error)throw error;
    return reply({ok:true,connected:data?.is_enabled===true,can_reply:data?.rights?.can_reply===true,rights:data?.rights||{},updated_at:data?.updated_at||null});
   }
+  if(action==="gift_image"){
+   const fileId=String(body?.file_id||"");
+   if(!fileId||fileId.length>512)return reply({error:"invalid_file_id"},400);
+   const file=await telegram("getFile",{file_id:fileId});
+   if(!file?.file_path||Number(file.file_size||0)>5*1024*1024)return reply({error:"gift_image_unavailable"},404);
+   const downloaded=await fetch("https://api.telegram.org/file/bot"+BOT_TOKEN+"/"+file.file_path,{signal:AbortSignal.timeout(15000)});
+   if(!downloaded.ok||!downloaded.body)return reply({error:"gift_image_unavailable"},502);
+   const contentType=String(downloaded.headers.get("content-type")||"image/webp").split(";")[0];
+   if(!contentType.startsWith("image/"))return reply({error:"gift_image_not_static"},415);
+   return new Response(downloaded.body,{status:200,headers:{
+    "Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type",
+    "Content-Type":contentType,"Cache-Control":"private, max-age=300"
+   }});
+  }
   if(action==="gifts_available"){
    const result=await telegram("getAvailableGifts",{});
    return reply({ok:true,gifts:Array.isArray(result?.gifts)?result.gifts:[],refreshed_at:new Date().toISOString()});
