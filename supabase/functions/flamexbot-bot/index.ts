@@ -5371,11 +5371,11 @@ async function processTelegramUpdate(update: any) {
       await sendTierInvoice(update.message.chat.id, update.message.from.id);
     }
     if (update.message?.chat?.type === "private" && update.message.from?.id
-        && /^\\/donate(?:@\\w+)?(?:\\s|$)/i.test(String(update.message.text ?? "").trim())) {
-      const match = /^\\/donate(?:@\\w+)?(?:\\s+(\\d+))?\\s*$/i.exec(String(update.message.text ?? "").trim());
+        && /^\/donate(?:@\w+)?(?:\s|$)/i.test(String(update.message.text ?? "").trim())) {
+      const match = /^\/donate(?:@\w+)?(?:\s+(\d+))?\s*$/i.exec(String(update.message.text ?? "").trim());
       if (!match?.[1]) {
         await sendRichTelegramMessage(update.message.chat.id,
-          "Поддержать FLAMEXBOT можно через Telegram Stars.\\nУкажи сумму от 1 до 10 000 ⭐. Например: <code>/donate 100</code>.\\nПожертвование добровольное.",
+          "Поддержать FLAMEXBOT можно через Telegram Stars.\nУкажи сумму от 1 до 10 000 ⭐. Например: <code>/donate 100</code>.\nПожертвование добровольное.",
           "HTML");
       } else {
         await sendDonationInvoice(update.message.chat.id, update.message.from.id, Number(match[1]));
