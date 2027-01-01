@@ -1,21 +1,20 @@
-create table if not exists public.flamexbot_group_automation_rules (
-  id uuid primary key default gen_random_uuid(),
-  group_id uuid not null references public.flamexbot_managed_groups(id) on delete cascade,
-  name text not null check (char_length(name) between 2 and 80),
-  trigger_type text not null default 'keyword' check (trigger_type in ('any','keyword')),
-  keywords text[] not null default '{}',
-  reply_text text not null check (char_length(reply_text) between 1 and 4000),
-  schedule_enabled boolean not null default false,
-  active_start time,
-  active_end time,
-  cooldown_seconds integer not null default 60 check (cooldown_seconds between 0 and 86400),
-  priority integer not null default 100 check (priority between 0 and 1000),
-  enabled boolean not null default true,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  check (trigger_type <> 'keyword' or cardinality(keywords) > 0),
-  check (not schedule_enabled or (active_start is not null and active_end is not null))
-);
+alter table public.flamexbot_group_automation_rules
+  add column if not exists name text,
+  add column if not exists trigger_type text not null default 'keyword',
+  add column if not exists keywords text[] not null default '{}',
+  add column if not exists reply_text text not null default '',
+  add column if not exists schedule_enabled boolean not null default false,
+  add column if not exists active_start time,
+  add column if not exists active_end time,
+  add column if not exists cooldown_seconds integer not null default 60,
+  add column if not exists priority integer not null default 100;
+update public.flamexbot_group_automation_rules
+set name = coalesce(nullif(name,''), 'Автоматизация'),
+    trigger_type = case when trigger_type in ('any','keyword') then trigger_type else 'keyword' end,
+    reply_text = coalesce(reply_text, '')
+where name is null or name = '' or reply_text is null;
+alter table public.flamexbot_group_automation_rules
+  alter column name set not null;
 create index if not exists flamexbot_group_automation_rules_enabled_idx
   on public.flamexbot_group_automation_rules(group_id, enabled, priority);
 create table if not exists public.flamexbot_group_automation_events (
