@@ -4,7 +4,6 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const MUSIXMATCH_API_KEY = Deno.env.get("MUSIXMATCH_API_KEY") ?? "";
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -47,45 +46,46 @@ Deno.serve(async (req: Request) => {
     if (allowed !== true) return reply({ error: "Слишком много запросов. Подожди минуту и попробуй снова." }, 429);
 
     if (mode === "lyrics") {
-      if (!MUSIXMATCH_API_KEY) {
-        return reply({
-          results: [],
-          needs_api_key: true,
-          message: "Поиск по фрагменту текста требует MUSIXMATCH_API_KEY. Поиск по названию и исполнителю доступен без ключа.",
-        });
-      }
-      const params = new URLSearchParams({
-        apikey: MUSIXMATCH_API_KEY,
-        q_lyrics: query,
-        page_size: "10",
-        page: "1",
-        s_track_rating: "desc",
-        format: "json",
-      });
-      const response = await fetch("https://api.musixmatch.com/ws/1.1/track.search?" + params, {
+      const params = new URLSearchParams({ q: query, limit: "12" });
+      const response = await fetch("https://music.gru0.dev/api/lyrics/find?" + params, {
+        headers: {
+          "Accept": "application/json",
+          "User-Agent": "FLAMEXBOT/1.0 (+https://flamexbot.pages.dev)",
+        },
         signal: AbortSignal.timeout(10000),
       });
-      const data = await response.json();
-      if (!response.ok || Number(data?.message?.header?.status_code) !== 200) {
-        console.error("Musixmatch search failed:", data?.message?.header?.status_code ?? response.status);
-        return reply({ error: "Сервис поиска по тексту временно недоступен." }, 502);
+      if (response.status === 429) {
+        return reply({ error: "Бесплатный каталог текстов временно ограничил запросы. Попробуй немного позже." }, 429);
       }
-      const tracks = Array.isArray(data?.message?.body?.track_list) ? data.message.body.track_list : [];
+      if (response.status === 503) {
+        return reply({ error: "Бесплатный каталог текстов временно перегружен. Попробуй позже." }, 503);
+      }
+      if (!response.ok) {
+        console.error("Free lyrics index failed:", response.status);
+        return reply({ error: "Бесплатный поиск по фрагменту текста временно недоступен." }, 502);
+      }
+      const data = await response.json();
+      const tracks = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
       return reply({
-        results: tracks.map((entry: any) => {
-          const track = entry?.track ?? {};
+        results: tracks.map((track: any) => {
+          const title = String(track.trackName ?? track.name ?? "Без названия");
+          const artist = String(track.artistName ?? "Неизвестный исполнитель");
+          const searchTerm = encodeURIComponent(title + " " + artist);
           return {
-            id: String(track.track_id ?? ""),
-            title: String(track.track_name ?? "Без названия"),
-            artist: String(track.artist_name ?? "Неизвестный исполнитель"),
-            album: String(track.album_name ?? ""),
-            artwork_url: String(track.album_coverart_100x100 ?? ""),
-            track_url: String(track.track_share_url ?? ""),
-            has_lyrics: Number(track.has_lyrics) === 1,
-            source: "Musixmatch",
+            id: String(track.id ?? title + ":" + artist),
+            title,
+            artist,
+            album: String(track.albumName ?? ""),
+            artwork_url: "",
+            track_url: "https://music.apple.com/search?term=" + searchTerm,
+            duration_ms: Number(track.duration ?? 0) > 0 ? Number(track.duration) * 1000 : 0,
+            matched_lyrics: String(track.matchedLyrics ?? ""),
+            exact_match: track.exactMatch === true,
+            source: "Free lyrics index",
           };
-        }).filter((track: any) => track.id),
-        source: "Musixmatch",
+        }).filter((track: any) => track.title && track.artist),
+        source: "Free lyrics index",
+        note: "Поиск выполняется по уже проиндексированным текстам. Каталог бесплатный и не требует API-ключа; в нём есть не все песни.",
       });
     }
 
