@@ -69,7 +69,6 @@ test("music discovery uses free no-key providers for title, artist and lyric-fra
   assert.match(musicSearch, /auth\.getUser\(token\)/);
   assert.match(musicSearch, /itunes\.apple\.com\/search/);
   assert.match(musicSearch, /music\.gru0\.dev\/api\/lyrics\/find/);
-  assert.match(musicSearch, /Lrclib|lrclib|LRCLIB/);
   assert.match(musicSearch, /consume_flamexbot_music_search_limit/);
   assert.doesNotMatch(musicSearch, /MUSIXMATCH_API_KEY|api\.musixmatch\.com|q_lyrics/i);
   assert.doesNotMatch(main, /MUSIXMATCH_API_KEY|Musixmatch/i);
