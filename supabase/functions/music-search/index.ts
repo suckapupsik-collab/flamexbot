@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const MUSIXMATCH_API_KEY = Deno.env.get("MUSIXMATCH_API_KEY") ?? "";
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -19,7 +20,7 @@ Deno.serve(async (req: Request) => {
 
   const authorization = req.headers.get("Authorization") ?? "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-  if (!token || !SUPABASE_URL || !SUPABASE_ANON_KEY) return reply({ error: "Unauthorized" }, 401);
+  if (!token || !SUPABASE_URL || !SUPABASE_ANON_KEY || !SERVICE_ROLE_KEY) return reply({ error: "Unauthorized" }, 401);
 
   try {
     const caller = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -35,6 +36,15 @@ Deno.serve(async (req: Request) => {
     if (query.length < 2 || query.length > 120) {
       return reply({ error: "Поисковый запрос должен содержать от 2 до 120 символов." }, 400);
     }
+
+    const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: allowed, error: rateLimitError } = await admin.rpc("consume_flamexbot_music_search_limit", {
+      p_user_id: auth.user.id,
+    });
+    if (rateLimitError) throw rateLimitError;
+    if (allowed !== true) return reply({ error: "Слишком много запросов. Подожди минуту и попробуй снова." }, 429);
 
     if (mode === "lyrics") {
       if (!MUSIXMATCH_API_KEY) {
