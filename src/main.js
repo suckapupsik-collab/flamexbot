@@ -4183,14 +4183,37 @@ async function renderGroupStickerStudio(host) {
 
 async function renderWallet(host) {
   const uid=state.session.user.id;
-  const [walletResult,txResult]=await Promise.all([
+  const [walletResult,txResult,donationSummaryResult,donationHistoryResult,donationPrefsResult]=await Promise.all([
     supabase.from('flamexbot_wallets').select('balance').eq('user_id',uid).maybeSingle(),
-    supabase.from('flamexbot_wallet_transactions').select('id,amount,reason,source,created_at').eq('user_id',uid).order('created_at',{ascending:false}).limit(25)
+    supabase.from('flamexbot_wallet_transactions').select('id,amount,reason,source,created_at').eq('user_id',uid).order('created_at',{ascending:false}).limit(25),
+    supabase.rpc('get_flamexbot_donation_summary'),
+    supabase.from('flamexbot_donations').select('id,stars_amount,paid_at').eq('status','paid').order('paid_at',{ascending:false}).limit(10),
+    supabase.from('flamexbot_donation_preferences').select('allow_public_name').eq('user_id',uid).maybeSingle()
   ]);
   const balance=Number(walletResult.data?.balance||0);
+  const donationSummary=donationSummaryResult.data||{total_stars:0,current_title:null,titles:[]};
+  const totalDonated=Math.max(0,Number(donationSummary.total_stars)||0);
+  const donationTitles=Array.isArray(donationSummary.titles)?donationSummary.titles:[];
+  const nextTitle=donationTitles.find(item=>!item.unlocked);
+  const titleProgress=nextTitle?Math.min(100,Math.round(totalDonated/Math.max(1,Number(nextTitle.threshold_stars))*100)):100;
+  const donationRows=donationHistoryResult.data||[];
+  const donationErrors=[donationSummaryResult.error,donationHistoryResult.error,donationPrefsResult.error].filter(Boolean);
   host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT WALLET</div><h1>Баланс 🪙</h1><p class="muted">Твои монеты, пополнения и покупки внутри FLAMEXBOT.</p></div>
     <section class="business-card wallet-balance-card"><small>ТЕКУЩИЙ БАЛАНС</small><strong>${balance.toLocaleString('ru-RU')} <span>монет</span></strong><p>1 Telegram Star = 2 монеты</p></section>
     <section class="business-card"><div class="eyebrow">ПОПОЛНЕНИЕ ЧЕРЕЗ TELEGRAM STARS</div><h3>Выбери количество звёзд</h3><form id="wallet-topup-form" class="wallet-topup-form"><label>Звёзды<input name="stars" type="number" min="5" max="5000" step="1" value="50" required></label><div class="wallet-conversion" id="wallet-conversion">Ты получишь 100 монет</div><button class="primary" type="submit">Создать счёт в Telegram ⭐</button></form><small class="muted">Оплата проводится через официальный счёт Telegram Stars. После подтверждения монеты автоматически поступят на баланс.</small></section>
+    <section class="business-card donation-support-card">
+      <div class="eyebrow">ПОДДЕРЖКА ПРОЕКТА</div><h3>Поддержать FLAMEXBOT ⭐</h3>
+      <p class="muted">Добровольное пожертвование помогает развивать проект. За накопленную поддержку открываются постоянные титулы.</p>
+      <div class="donation-total"><strong>${totalDonated.toLocaleString('ru-RU')} ⭐</strong><span>Всего поддержано</span></div>
+      <div class="donation-current-title">${donationSummary.current_title?'<span class="donation-title-mark">✦</span><b>'+esc(donationSummary.current_title)+'</b>':'<span class="muted">Титул пока не открыт</span>'}</div>
+      <div class="donation-title-list">${donationTitles.map(item=>{const threshold=Math.max(1,Number(item.threshold_stars)||1);const unlocked=item.unlocked===true;const progress=Math.min(100,Math.round(totalDonated/threshold*100));return `<div class="donation-title-row ${unlocked?'is-unlocked':''}"><span class="donation-title-icon">${unlocked?'✦':'◇'}</span><div class="donation-title-copy"><b>${esc(item.title)}</b><small>${threshold.toLocaleString('ru-RU')} ⭐ ${unlocked?'· получен':'· '+Math.min(totalDonated,threshold).toLocaleString('ru-RU')+'/'+threshold.toLocaleString('ru-RU')}</small><span class="donation-progress"><i style="width:${progress}%"></i></span></div><strong>${unlocked?'✓':threshold.toLocaleString('ru-RU')+' ⭐'}</strong></div>`}).join('')}</div>
+      <form id="donation-form" class="wallet-topup-form donation-form"><label>Сумма пожертвования в ⭐<input name="stars" type="number" min="1" max="10000" step="1" value="10" required></label><button class="primary" type="submit">Поддержать через Telegram Stars</button></form>
+      <label class="donation-privacy-setting"><input type="checkbox" id="donation-public-name" ${donationPrefsResult.data?.allow_public_name===true?'checked':''}><span><b>Разрешить публично показывать моё имя в списке поддержавших</b><small>По умолчанию имя скрыто. Настройку можно изменить в любой момент.</small></span></label>
+      <small class="muted">Пожертвование добровольное и не является покупкой подписки или игрового преимущества.</small>
+      ${donationHistoryResult.error?'<p class="business-warning">Не удалось загрузить историю пожертвований.</p>':''}
+      ${donationRows.length?'<div class="section-heading"><div><div class="eyebrow">ИСТОРИЯ ПОДДЕРЖКИ</div><h4>Последние пожертвования</h4></div></div><div class="payment-history-list">'+donationRows.map(item=>`<div class="payment-history-row"><div><b>Поддержка FLAMEXBOT</b><small>${formatMskDateTime(item.paid_at)}</small></div><strong class="wallet-credit">+${Number(item.stars_amount).toLocaleString('ru-RU')} ⭐</strong></div>`).join('')+'</div>':''}
+      ${donationErrors.length?'<p class="business-warning">Часть данных о поддержке временно недоступна.</p>':''}
+    </section>
     ${state.isAdmin?`<section class="business-card"><div class="eyebrow">УПРАВЛЕНИЕ БАЛАНСОМ</div><h3>Начислить или списать монеты</h3><form id="admin-wallet-form" class="wallet-topup-form"><label>Telegram ID пользователя<input name="telegram_id" inputmode="numeric" placeholder="Например, 123456789" required></label><label>Количество монет<input name="amount" type="number" step="1" min="-1000000" max="1000000" required placeholder="Например, 500 или -100"></label><label>Причина<input name="reason" maxlength="240" placeholder="Бонус от владельца"></label><button class="primary" type="submit">Применить изменение</button></form></section>`:''}
     <section class="business-card"><div class="section-heading"><div><div class="eyebrow">ИСТОРИЯ ОПЕРАЦИЙ</div><h3>Последние движения</h3></div><span class="payment-history-count">${(txResult.data||[]).length}</span></div><div class="payment-history-list">${(txResult.data||[]).map(tx=>`<div class="payment-history-row"><div><b>${esc(tx.reason||'Операция')}</b><small>${formatMskDateTime(tx.created_at)} · ${esc(tx.source||'')}</small></div><strong class="${tx.amount>=0?'wallet-credit':'wallet-debit'}">${tx.amount>0?'+':''}${Number(tx.amount).toLocaleString('ru-RU')} 🪙</strong></div>`).join('')||'<div class="empty-state">Операций пока нет.</div>'}</div></section>
     ${walletResult.error||txResult.error?'<p class="business-warning">Не удалось загрузить баланс или историю.</p>':''}`;
@@ -4209,6 +4232,28 @@ async function renderWallet(host) {
     }catch(error){toast(error?.message||'Ошибка пополнения');}
     finally{button.disabled=false;button.textContent='Создать счёт в Telegram ⭐';}
   });
+  host.querySelector('#donation-form')?.addEventListener('submit',async event=>{
+    event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]');
+    const stars=Math.floor(Number(new FormData(form).get('stars')));
+    if(!Number.isSafeInteger(stars)||stars<1||stars>10000){toast('Укажи сумму от 1 до 10 000 ⭐.');return;}
+    button.disabled=true;button.textContent='Создаём счёт…';
+    try{
+      const {data,error}=await supabase.functions.invoke('create-donation-invoice',{body:{stars}});
+      if(error||data?.error)throw new Error(data?.error||error?.message||'Не удалось создать счёт');
+      const webApp=window.Telegram?.WebApp;
+      if(webApp?.openInvoice)webApp.openInvoice(data.invoice_url,status=>{if(status==='paid'){toast('Спасибо за поддержку! Обновляем титулы…');setTimeout(()=>renderWallet(host),1200);}else if(status==='failed')toast('Оплата не прошла.');});
+      else if(webApp?.openLink)webApp.openLink(data.invoice_url);else window.location.href=data.invoice_url;
+    }catch(error){toast(error?.message||'Не удалось создать счёт пожертвования');}
+    finally{button.disabled=false;button.textContent='Поддержать через Telegram Stars';}
+  });
+  host.querySelector('#donation-public-name')?.addEventListener('change',async event=>{
+    const checkbox=event.currentTarget;checkbox.disabled=true;
+    try{
+      const {error}=await supabase.from('flamexbot_donation_preferences').upsert({user_id:uid,allow_public_name:checkbox.checked,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+      if(error)throw error;toast(checkbox.checked?'Публичное отображение имени разрешено.':'Публичное отображение имени отключено.');
+    }catch(error){checkbox.checked=!checkbox.checked;toast(error?.message||'Не удалось сохранить настройку приватности.');}
+    finally{checkbox.disabled=false;}
+  });
   host.querySelector('#admin-wallet-form')?.addEventListener('submit',async event=>{
     event.preventDefault();const fd=new FormData(event.currentTarget);const telegramId=String(fd.get('telegram_id')||'').trim();const amount=Number(fd.get('amount'));const reason=String(fd.get('reason')||'Изменение баланса владельцем').trim();
     if(!/^[0-9]{5,20}$/.test(telegramId)||!Number.isSafeInteger(amount)||amount===0){toast('Проверь Telegram ID и количество монет.');return;}
@@ -4223,7 +4268,6 @@ async function renderWallet(host) {
     finally{button.disabled=false;}
   });
 }
-
 
 function seasonLocalDateTime(value) {
   const date = new Date(value);
