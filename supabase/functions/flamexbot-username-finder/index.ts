@@ -108,11 +108,15 @@ async function checkPublicSearch(username:string):Promise<MethodResult>{
 async function checkCandidate(username:string){
  const checkedAt=new Date().toISOString();
  if(!USERNAME_RE.test(username))return {status:"invalid" as const,checked_at:checkedAt,error_code:"USERNAME_INVALID",methods:[] as MethodResult[]};
- const methods=await Promise.all([checkBotApi(username),checkTelegramP const classification=classifyUsernameEvidence(methods);
- return {...classification,methods,checked_at:checkedAt};hods,checked_at:checkedAt,error_code:"INSUFFICIENT_PUBLIC_EVIDENCE"};
+ const methods=await Promise.all([
+  checkBotApi(username),
+  checkTelegramPage(username),
+  checkFragment(username),
+  checkPublicSearch(username),
+ ]);
+ const classification=classifyUsernameEvidence(methods);
+ return {...classification,methods,checked_at:checkedAt};
 }
-
-
 
 
 
