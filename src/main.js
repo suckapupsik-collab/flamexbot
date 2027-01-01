@@ -34,7 +34,7 @@ function featureIllustration(name, alt, className = 'feature-illustration') {
   const fallbackSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="f" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b58aff"/><stop offset="1" stop-color="#6332c8"/></linearGradient></defs><rect x="7" y="7" width="114" height="114" rx="28" fill="#171224" stroke="#7550a9" stroke-width="4"/><circle cx="64" cy="64" r="39" fill="url(#f)" opacity=".22"/><text x="64" y="82" text-anchor="middle" font-family="Arial,sans-serif" font-size="54" font-weight="700" fill="#ffd46a">' + glyph + '</text></svg>';
   const fallbackSrc = 'data:image/svg+xml,' + encodeURIComponent(fallbackSvg);
   const priority = String(className).includes('menu-illustration') || String(className).includes('home-feature-art');
-  return '<img class="' + esc(className) + '" src="/illustrations/' + safeName + '.svg" width="128" height="128" alt="' + esc(alt || '') + '" loading="eager" decoding="async" fetchpriority="' + (priority ? 'high' : 'auto') + '" data-illustration-name="' + esc(safeName) + '" data-fallback-src="' + esc(fallbackSrc) + '" onerror="this.onerror=null;this.src=this.dataset.fallbackSrc">';
+  return '<img class="' + esc(className) + '" src="/illustrations/' + safeName + '.svg" width="128" height="128" alt="' + esc(alt || '') + '" loading="eager" decoding="async" fetchpriority="' + (priority ? 'high' : 'auto') + '" data-illustration-name="' + esc(safeName) + '" data-fallback-src="' + esc(fallbackSrc) + '">';
 }
 
 function dailyTaskIllustration(task) {
