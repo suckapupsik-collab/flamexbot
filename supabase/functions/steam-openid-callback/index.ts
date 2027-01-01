@@ -72,6 +72,7 @@ Deno.serve(async (req: Request) => {
     let visibilityState: "public" | "private" | "unknown" = "unknown";
     let games: Array<Record<string, unknown>> = [];
     let gameCount = 0;
+    let libraryUnavailable = false;
 
     if (STEAM_WEB_API_KEY) {
       const summaryUrl = new URL("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/");
@@ -98,6 +99,7 @@ Deno.serve(async (req: Request) => {
       const gamesResponse = await fetch(gamesUrl, { signal: AbortSignal.timeout(15000) });
       const gamesData = await gamesResponse.json();
       if (gamesResponse.ok && gamesData?.response) {
+        libraryUnavailable = !Array.isArray(gamesData.response.games);
         const sourceGames = Array.isArray(gamesData.response.games) ? gamesData.response.games : [];
         gameCount = Math.max(0, Number(gamesData.response.game_count) || sourceGames.length);
         games = sourceGames
@@ -127,7 +129,7 @@ Deno.serve(async (req: Request) => {
       owned_games: games,
       total_playtime_minutes: totalPlaytimeMinutes,
       game_achievements: [],
-      sync_error: !STEAM_WEB_API_KEY ? "api_key_missing" : visibilityState !== "public" ? "private_profile" : null,
+      sync_error: !STEAM_WEB_API_KEY ? "api_key_missing" : visibilityState !== "public" ? "private_profile" : libraryUnavailable ? "library_unavailable" : null,
       last_synced_at: syncedAt,
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
