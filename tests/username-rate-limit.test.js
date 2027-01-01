@@ -26,7 +26,7 @@ test("a single search checks at most five candidates and exposes only one",()=>{
 test("public Bot API rate limiting becomes unavailable rather than a free username",()=>{
   assert.match(edge,/outcome\("telegram_bot_api.getChat","rate_limited"/);
   assert.match(evidence,/status: "unavailable"/);
-  assert.match(edge,/PUBLIC_SOURCE_UNAVAILABLE/);
+  assert.match(evidence,/PUBLIC_SOURCE_UNAVAILABLE/);
   assert.doesNotMatch(edge,/status:"free"|FLOOD_WAIT|MTPROTO/);
 });
 
