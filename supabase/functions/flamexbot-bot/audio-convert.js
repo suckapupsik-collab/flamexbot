@@ -17,8 +17,8 @@ function validateDecodedAudio(decoded) {
   return { channels, sampleRate, frameCount };
 }
 
-function encodeMp3(channels, sampleRate) {
-  const encoder = createMp3Encoder({ sampleRate, channels: channels.length, bitrate: 128 });
+async function encodeMp3(channels, sampleRate) {
+  const encoder = await createMp3Encoder({ sampleRate, channels: channels.length, bitrate: 128 });
   try {
     const first = encoder.encode(channels);
     const tail = encoder.flush();
