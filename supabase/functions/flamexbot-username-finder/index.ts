@@ -10,13 +10,35 @@ const supabaseAdmin=SUPABASE_SERVICE_ROLE_KEY?createClient(SUPABASE_URL,SUPABASE
 const corsHeaders={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store, private","Vary":"Authorization, Origin"};
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:corsHeaders});
 const USERNAME_RE=/^[A-Za-z][A-Za-z0-9_]{4,31}$/;
-const ROOTS=["aero","aura","astra","avira","azura","blaze","cinder","cyra","dawn","echo","ember","evora","fable","flare","flint","glow","halo","indra","ivory","juno","kairo","kira","lumen","luma","lunar","lyra","maven","mira","nexa","nori","nova","onyx","orbi","pixel","quartz","riven","sable","sora","solace","solis","vanta","velox","vexa","viora","vivid","wave","xeno","yuna","zarya","zenith"];
-const ENDINGS=["arc","core","dash","drift","echo","flow","fox","glow","grid","hub","lab","lane","loop","luxe","mark","mode","nest","note","nova","orbit","pulse","ray","rise","shift","spark","studio","sync","wave","works","zen"];
+const ROOTS=["aero","aura","astra","avira","azura","blaze","cinder","cyra","dawn","echo","ember","evora","fable","flare","flint","glow","halo","indra","ivory","juno","kairo","kira","lumen","luma","lunar","lyra","maven","mira","nexa","nori","nova","onyx","orbi","pixel","quartz","riven","sable","sora","solace","solis","vanta","velox","vexa","viora","vivid","wave","xeno","yuna","zarya","zenith","aether","bloom","charm","dream","mellow","muse","velvet","orbit","prism","rune","silk","serene"];
+const ENDINGS=["arc","core","dash","drift","echo","flow","fox","glow","grid","hub","lab","lane","loop","luxe","mark","mode","nest","note","nova","orbit","pulse","ray","rise","shift","spark","studio","sync","wave","works","zen","bloom","dream","muse","mint","charm","verse","aura","light","craft","space"];
 type Outcome="found"|"not_found"|"inconclusive"|"listed"|"unavailable"|"error"|"rate_limited";
 type MethodResult={method:string;status:Outcome;checked_at:string;url?:string;title?:string;peer_type?:string;price_label?:string;error_code?:string};
 function clampInt(v:unknown,d:number,min:number,max:number){const n=Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,Math.floor(n))):d;}
 function categoryFor(u:string){if(u.length<=7)return "Короткий";if(u.includes("_"))return "Комбинация";if(/\d/.test(u))return "С цифрами";if(u.length>=13)return "Редкий";return "Читаемый";}
-function qualityScore(u:string){const n=u.length;let s=n<=6?97:n<=8?92:n<=11?84:n<=15?75:64;if(/(.)\1{2,}/i.test(u))s-=18;if(/([a-z])\1/i.test(u))s-=5;const l=u.replace(/[^a-z]/gi,"");const r=l.length?(l.match(/[aeiouy]/gi)||[]).length/l.length:0;if(r>=.25&&r<=.58)s+=7;else if(r<.18||r>.72)s-=8;if(/\d/.test(u))s-=7;if(u.includes("_"))s-=6;if(u.includes("__"))s-=14;if(/[0-9]{3,}/.test(u))s-=12;if(/^[a-z]+$/i.test(u))s+=3;return Math.max(0,Math.min(100,Math.round(s)));}
+function qualityScore(u:string){
+ const value=u.toLowerCase(),n=value.length,letters=value.replace(/[^a-z]/g,"");
+ let score=n<=6?94:n<=8?90:n<=11?84:n<=15?76:66;
+ if(/(.)\\1{2,}/i.test(value))score-=22;
+ if(/([a-z])\\1/i.test(value))score-=5;
+ if(/[^a-z]/i.test(value))score-=8;
+ const vowels=(letters.match(/[aeiouy]/g)||[]).length,ratio=letters.length?vowels/letters.length:0;
+ if(ratio>=.28&&ratio<=.56)score+=8;else if(ratio>=.22&&ratio<=.64)score+=3;else score-=9;
+ if(/[bcdfghjklmnpqrstvwxz]{4,}/i.test(letters))score-=13;
+ if(/[aeiouy]{3,}/i.test(letters))score-=7;
+ if(/([a-z]{2,})\\1/i.test(letters))score-=12;
+ const transitions=(letters.match(/[aeiouy]+/g)||[]).length;
+ if(transitions>=2&&transitions<=4)score+=5;
+ if(/^[a-z]+$/i.test(value))score+=4;
+ if(/^[aeiou]/i.test(value))score+=1;
+ if(/[aeiouy]$/i.test(value))score+=2;
+ if(/^[xzq]/i.test(value))score+=1;
+ if(/\\d/.test(value))score-=9;
+ if(value.includes("_"))score-=8;
+ if(value.includes("__"))score-=14;
+ if(/[0-9]{3,}/.test(value))score-=12;
+ return Math.max(0,Math.min(100,Math.round(score)));
+}
 function shuffle<T>(a:T[]){const x=[...a],r=new Uint32Array(1);for(let i=x.length-1;i>0;i--){crypto.getRandomValues(r);const j=r[0]%(i+1);[x[i],x[j]]=[x[j],x[i]];}return x;}
 function generateCandidates(filters:Record<string,unknown>,count=180){
  const min=clampInt(filters.min_length,5,5,32),max=clampInt(filters.max_length,16,min,32),digits=filters.allow_digits===true,underscores=filters.allow_underscore===true,style=String(filters.style||"all"),pool=new Set<string>();
@@ -25,7 +47,7 @@ function generateCandidates(filters:Record<string,unknown>,count=180){
  for(const a of chunks)for(const b of chunks)if(a!==b)pool.add(a+b+(underscores?"_x":"x"));
  return shuffle([...pool]).filter(u=>u.length>=min&&u.length<=max).filter(u=>digits||!/\d/.test(u)).filter(u=>underscores||!u.includes("_"))
  .map(username=>({username,length:username.length,quality_score:qualityScore(username),category:categoryFor(username)}))
- .filter(x=>style==="short"?x.length<=8:style==="rare"?x.length>=9&&x.quality_score>=70:style==="readable"?["Читаемый","Короткий"].includes(x.category):true)
+ .filter(x=>style==="short"?x.length<=8:style==="minimal"?x.length<=7&&x.quality_score>=80:style==="rare"?x.length>=9&&x.quality_score>=70:style==="readable"?["Читаемый","Короткий"].includes(x.category):true)
  .sort((a,b)=>b.quality_score-a.quality_score||a.length-b.length).slice(0,Math.min(600,Math.max(1,count)));
 }
 function makeResult(method:string,status:Outcome,details:Partial<MethodResult>={}):MethodResult{return {method,status,checked_at:new Date().toISOString(),...details};}
