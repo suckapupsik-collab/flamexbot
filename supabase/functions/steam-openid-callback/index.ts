@@ -113,6 +113,9 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    const syncedAt = STEAM_WEB_API_KEY ? new Date().toISOString() : null;
+    const totalPlaytimeMinutes = games.reduce((sum: number, game: any) =>
+      sum + Math.max(0, Number(game.playtime_minutes) || 0), 0);
     const { error: upsertError } = await admin.from("flamexbot_steam_accounts").upsert({
       user_id: userId,
       steam_id: steamId,
@@ -122,7 +125,10 @@ Deno.serve(async (req: Request) => {
       visibility_state: visibilityState,
       game_count: gameCount,
       owned_games: games,
-      last_synced_at: STEAM_WEB_API_KEY ? new Date().toISOString() : null,
+      total_playtime_minutes: totalPlaytimeMinutes,
+      game_achievements: [],
+      sync_error: !STEAM_WEB_API_KEY ? "api_key_missing" : visibilityState !== "public" ? "private_profile" : null,
+      last_synced_at: syncedAt,
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
     if (upsertError) {
