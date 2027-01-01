@@ -5,6 +5,7 @@ import { buildFlamexStickerSetTitle, convertFlamexFont, getAudioCommandSource, g
 const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const AUDD_API_TOKEN = Deno.env.get("AUDD_API_TOKEN") ?? "";
 const APP_URL = "https://flamexbot.pages.dev";
 let FOUNDER_TELEGRAM_ID = "";
 let FOUNDER_PROFILE_ID = "";
@@ -2462,6 +2463,214 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
     return true;
   }
 
+  if (command === "shazam") {
+    const source = message.reply_to_message;
+    const audioSource = getAudioCommandSource(source);
+    if (!source || !audioSource) {
+      await reply("Ответь командой .shazam на голосовое сообщение, MP3, M4A или аудиофайл.");
+      return true;
+    }
+    if (!AUDD_API_TOKEN) {
+      await reply("Распознавание музыки пока не настроено. Добавь AUDD_API_TOKEN в Supabase → Edge Functions → Secrets. Ключ хранится только на сервере.");
+      return true;
+    }
+    try {
+      const info = await getTelegramFileInfo(audioSource.fileId);
+      if (!info?.file_path || Number(info.file_size || 0) > 10 * 1024 * 1024) {
+        throw new Error("Для распознавания нужен аудиофайл размером до 10 МБ.");
+      }
+      const download = await fetch("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + info.file_path, {
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!download.ok) throw new Error("Не удалось скачать аудио из Telegram.");
+      const bytes = new Uint8Array(await download.arrayBuffer());
+      if (!bytes.length || bytes.byteLength > 10 * 1024 * 1024) {
+        throw new Error("Аудиофайл пустой или превышает лимит AudD 10 МБ.");
+      }
+      const form = new FormData();
+      form.set("api_token", AUDD_API_TOKEN);
+      form.set("return", "apple_music,spotify,deezer");
+      form.set("file", new File([bytes], audioSource.fileName || "flamex-audio", {
+        type: audioSource.mimeType || "application/octet-stream",
+      }));
+      const response = await fetch("https://api.audd.io/", {
+        method: "POST", body: form, signal: AbortSignal.timeout(30000),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.status === "error") {
+        const errorCode = Number(payload?.error?.error_code || 0);
+        if (errorCode === 900 || errorCode === 901) throw new Error("AudD отклонил API-токен или закончился доступный лимит. Проверь AUDD_API_TOKEN в Supabase.");
+        throw new Error("Сервис распознавания временно не смог обработать аудио.");
+      }
+      const song = payload?.result;
+      if (!song || typeof song !== "object") {
+        await reply("Не удалось определить песню. Попробуй отправить фрагмент с более отчётливой музыкой.");
+        return true;
+      }
+      const title = String(song.title || "Без названия").slice(0, 160);
+      const artist = String(song.artist || "Исполнитель неизвестен").slice(0, 120);
+      const album = String(song.album || "").slice(0, 120);
+      const links = [
+        ["Открыть трек", song.song_link],
+        ["Apple Music", song.apple_music?.url || song.apple_music?.trackViewUrl],
+        ["Spotify", song.spotify?.external_urls?.spotify || song.spotify?.url],
+        ["Deezer", song.deezer?.link || song.deezer?.url],
+      ].filter((item: any) => typeof item[1] === "string" && item[1].startsWith("https://"));
+      const linkText = links.map((item: any) => '<a href="' + escapeHtml(item[1]) + '">' + escapeHtml(item[0]) + '</a>').join(" · ");
+      await reply("<b>FLAMEXBOT · распознавание музыки</b>\n\n<b>" + escapeHtml(title) + "</b> — " + escapeHtml(artist) +
+        (album ? "\nАльбом: " + escapeHtml(album) : "") +
+        (song.release_date ? "\nДата релиза: " + escapeHtml(String(song.release_date).slice(0, 20)) : "") +
+        (song.timecode ? "\nФрагмент начинается: " + escapeHtml(String(song.timecode)) : "") +
+        (linkText ? "\n\n" + linkText : ""), "HTML");
+    } catch (error) {
+      await reply("Не удалось распознать аудио: " + String((error as any)?.message || error).slice(0, 200));
+    }
+    return true;
+  }
+
+  if (command === "save") {
+    const telegramUserId = String(message.from.id);
+    const query = args.join(" ").trim();
+    try {
+      if (/^remove\s+/i.test(query)) {
+        const id = query.replace(/^remove\s+/i, "").trim();
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+          await reply("Формат: .save remove ID_ЗАПИСИ. ID указан рядом с треком в списке.");
+          return true;
+        }
+        const { error } = await admin.from("flamexbot_saved_music").delete()
+          .eq("id", id).eq("telegram_user_id", telegramUserId);
+        if (error) throw error;
+        await reply("Трек удалён из твоей коллекции, если он принадлежал тебе.");
+        return true;
+      }
+      if (!query) {
+        const { data, error } = await admin.from("flamexbot_saved_music")
+          .select("id,title,artist,album,track_url,preview_url,created_at")
+          .eq("telegram_user_id", telegramUserId).order("created_at", { ascending: false }).limit(10);
+        if (error) throw error;
+        if (!Array.isArray(data) || !data.length) {
+          await reply("Коллекция пока пуста. Добавь трек командой .save название или исполнитель.");
+          return true;
+        }
+        const lines = data.map((track: any, index: number) => {
+          const links = [
+            track.preview_url ? '<a href="' + escapeHtml(track.preview_url) + '">▶ фрагмент</a>' : "",
+            track.track_url ? '<a href="' + escapeHtml(track.track_url) + '">открыть</a>' : "",
+          ].filter(Boolean).join(" · ");
+          return (index + 1) + ". <b>" + escapeHtml(track.title) + "</b> — " + escapeHtml(track.artist) +
+            (track.album ? "\n   Альбом: " + escapeHtml(track.album) : "") +
+            (links ? "\n   " + links : "") + "\n   <code>" + escapeHtml(track.id) + "</code>";
+        });
+        await reply("<b>FLAMEXBOT · твоя музыкальная коллекция</b>\n\n" + lines.join("\n\n") +
+          "\n\nУдалить: <code>.save remove ID</code>", "HTML");
+        return true;
+      }
+      if (query.length < 2 || query.length > 120) {
+        await reply("Запрос должен содержать от 2 до 120 символов.");
+        return true;
+      }
+      const response = await fetch("https://api.deezer.com/search/track?" + new URLSearchParams({ q: query, limit: "1" }), {
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw new Error("Музыкальный каталог временно недоступен.");
+      const payload = await response.json();
+      const track = Array.isArray(payload?.data) ? payload.data[0] : null;
+      if (!track?.id) {
+        await reply("Не нашёл трек для сохранения. Уточни название или исполнителя.");
+        return true;
+      }
+      const row = {
+        telegram_user_id: telegramUserId,
+        track_id: String(track.id),
+        title: String(track.title || "Без названия").slice(0, 200),
+        artist: String(track.artist?.name || "Неизвестный исполнитель").slice(0, 160),
+        album: String(track.album?.title || "").slice(0, 200),
+        track_url: typeof track.link === "string" && track.link.startsWith("https://") ? track.link : "",
+        preview_url: typeof track.preview === "string" && track.preview.startsWith("https://") ? track.preview : "",
+        artwork_url: typeof (track.album?.cover_medium || track.album?.cover) === "string" ? String(track.album.cover_medium || track.album.cover).replace(/^http:/, "https:") : "",
+        source: "Deezer",
+      };
+      const { error } = await admin.from("flamexbot_saved_music").upsert(row, { onConflict: "telegram_user_id,track_id" });
+      if (error) throw error;
+      await reply("Сохранил в твою коллекцию: <b>" + escapeHtml(row.title) + "</b> — " + escapeHtml(row.artist) +
+        (row.preview_url ? '\n<a href="' + escapeHtml(row.preview_url) + '">▶ Прослушать фрагмент</a>' : ""), "HTML");
+    } catch (error) {
+      await reply("Не удалось обработать музыкальную коллекцию: " + String((error as any)?.message || error).slice(0, 180));
+    }
+    return true;
+  }
+
+  if (command === "sounds") {
+    const query = args.join(" ").trim();
+    const encoded = encodeURIComponent(query);
+    const suffix = query ? "?q=" + encoded : "";
+    const pixabay = "https://pixabay.com/sound-effects/search/" + (query ? encoded + "/" : "");
+    const freesound = "https://freesound.org/search/" + suffix;
+    const mixkit = "https://mixkit.co/free-sound-effects/" + (query ? "?q=" + encoded : "");
+    await reply("<b>FLAMEXBOT · каталог звуков</b>\n\n" +
+      (query ? "Поиск: <b>" + escapeHtml(query) + "</b>\n\n" : "") +
+      '<a href="' + pixabay + '">Pixabay Sounds</a> — эффекты, атмосфера и короткие звуки\n' +
+      '<a href="' + mixkit + '">Mixkit</a> — звуки для видео и интерфейсов\n' +
+      '<a href="' + freesound + '">Freesound</a> — большая пользовательская библиотека\n\n' +
+      "<i>Перед использованием проверяй лицензию конкретной записи. Команда открывает каталоги, а не скачивает защищённые треки.</i>", "HTML");
+    return true;
+  }
+
+  if (command === "fast" || command === "volume") {
+    const source = message.reply_to_message;
+    const audioSource = getAudioCommandSource(source);
+    if (!source || !audioSource) {
+      await reply("Ответь командой на голосовое OGG/Opus. .fast [1.1–2.0] ускоряет воспроизведение, .volume [10–300] меняет громкость в процентах.");
+      return true;
+    }
+    const extension = String(audioSource.extension || "").toLowerCase();
+    const isOpusSource = audioSource.kind === "voice" || ["ogg", "oga"].includes(extension) ||
+      audioSource.mimeType.includes("opus") || audioSource.mimeType === "audio/ogg";
+    if (!isOpusSource) {
+      await reply("Для реальной обработки сейчас поддерживается голосовое OGG/Opus. MP3/M4A можно отправить как аудио через .audio/.voice, но не изменять скорость/громкость этим обработчиком.");
+      return true;
+    }
+    const requested = Number(args[0] || (command === "fast" ? "1.25" : "150"));
+    const speed = command === "fast" ? requested : 1;
+    const gain = command === "volume" ? requested / 100 : 1;
+    if (command === "fast" && (!Number.isFinite(speed) || speed < 1.1 || speed > 2)) {
+      await reply("Укажи скорость от 1.1 до 2.0. Например: .fast 1.5");
+      return true;
+    }
+    if (command === "volume" && (!Number.isFinite(requested) || requested < 10 || requested > 300)) {
+      await reply("Укажи громкость от 10 до 300 процентов. Например: .volume 180");
+      return true;
+    }
+    try {
+      const info = await getTelegramFileInfo(audioSource.fileId);
+      if (!info?.file_path || Number(info.file_size || 0) > 20 * 1024 * 1024) {
+        throw new Error("Файл отсутствует или превышает лимит 20 МБ.");
+      }
+      const download = await fetch("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + info.file_path, {
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!download.ok) throw new Error("Не удалось скачать исходное голосовое сообщение.");
+      const inputBytes = new Uint8Array(await download.arrayBuffer());
+      if (!inputBytes.length || inputBytes.length > 20 * 1024 * 1024) throw new Error("Файл пустой или превышает лимит 20 МБ.");
+      const { processOpusToMp3 } = await import("./audio-convert.js");
+      const outputBytes = await processOpusToMp3(inputBytes, { speed, gain });
+      const form = new FormData();
+      form.set("business_connection_id", businessConnectionId);
+      form.set("chat_id", String(message.chat.id));
+      form.set("audio", new File([outputBytes], command === "fast" ? "flamex-fast.mp3" : "flamex-volume.mp3", { type: "audio/mpeg" }));
+      form.set("title", command === "fast" ? "FLAMEXBOT · x" + speed : "FLAMEXBOT · volume " + requested + "%");
+      form.set("caption", command === "fast" ? "Скорость воспроизведения: " + speed + "×" : "Громкость: " + requested + "%");
+      const sent = await fetch(API + "/sendAudio", { method: "POST", body: form, signal: AbortSignal.timeout(40000) });
+      const sentData = await sent.json();
+      if (!sent.ok || !sentData.ok) throw new Error(String(sentData.description || "Telegram не принял обработанное аудио."));
+      await reply(command === "fast" ? "Готово: аудио ускорено до " + speed + "× и перекодировано в MP3." : "Готово: громкость аудио изменена до " + requested + "% и файл перекодирован в MP3.");
+    } catch (error) {
+      await reply("Не удалось обработать аудио: " + String((error as any)?.message || error).slice(0, 180));
+    }
+    return true;
+  }
+
   if (command === "audio" || command === "voice") {
     const source = message.reply_to_message;
     if (!source) {
@@ -2591,6 +2800,9 @@ async function handleBusinessChatCommand(message: any, businessConnectionId: str
 <code>.stories</code> — история 3×3
 <code>.wanted</code> — постер «Розыск»
 <code>.audio</code> / <code>.voice</code> — формат аудио
+<code>.shazam</code> — распознать песню из аудио
+<code>.fast 1.5</code> / <code>.volume 150</code> — изменить скорость и громкость голосового
+<code>.music</code> / <code>.sounds</code> / <code>.save</code> — музыка, звуки и коллекция
 <code>.crop</code> / <code>.round</code> / <code>.compress</code> — обработка фото
 
 <b>Оформление и утилиты</b>
