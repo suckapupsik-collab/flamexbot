@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { classifyFragmentUsernamePage } from "./fragment-page-parser.js";
+import { classifyUsernameEvidence } from "./evidence-classifier.js";
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")??"";
 const SUPABASE_ANON_KEY=Deno.env.get("SUPABASE_ANON_KEY")??"";
 const SUPABASE_SERVICE_ROLE_KEY=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"";
@@ -107,20 +108,8 @@ async function checkPublicSearch(username:string):Promise<MethodResult>{
 async function checkCandidate(username:string){
  const checkedAt=new Date().toISOString();
  if(!USERNAME_RE.test(username))return {status:"invalid" as const,checked_at:checkedAt,error_code:"USERNAME_INVALID",methods:[] as MethodResult[]};
- const methods=await Promise.all([checkBotApi(username),checkTelegramPage(username),checkFragment(username),checkPublicSearch(username)]);
- const fragment=methods.find(x=>x.method==="fragment_public_page");
- // An explicitly confirmed auction is distinct; a "make an offer" page is classified occupied by Fragment parser.
- if(methods.some(x=>x.status==="found"))return {status:"occupied" as const,methods,checked_at:checkedAt,error_code:null};
-  if(fragment?.status==="listed")return {status:"fragment" as const,methods,checked_at:checkedAt,error_code:null,fragment_url:fragment.url};
- const pageNegative=methods.some(x=>x.method==="telegram_public_page"&&x.status==="not_found");
- const searchNegative=methods.some(x=>x.method==="public_search_index"&&x.status==="not_found");
- const fragmentInconclusive=methods.some(x=>x.method==="fragment_public_page"&&(x.status==="not_found"||x.status==="inconclusive"));
- if(pageNegative&&searchNegative&&fragmentInconclusive){
-  return {status:"suspected_free" as const,methods,checked_at:checkedAt,error_code:null,availability_guaranteed:false,
-   note:"Публичная страница Telegram, Fragment и поисковый индекс не обнаружили объект. Это только предположение; публичные методы не подтверждают право зарегистрировать личный username."};
- }
- if(methods.some(x=>x.status==="unavailable"||x.status==="rate_limited"))return {status:"unavailable" as const,methods,checked_at:checkedAt,error_code:"PUBLIC_SOURCE_UNAVAILABLE"};
- return {status:"error" as const,methods,checked_at:checkedAt,error_code:"INSUFFICIENT_PUBLIC_EVIDENCE"};
+ const methods=await Promise.all([checkBotApi(username),checkTelegramP const classification=classifyUsernameEvidence(methods);
+ return {...classification,methods,checked_at:checkedAt};hods,checked_at:checkedAt,error_code:"INSUFFICIENT_PUBLIC_EVIDENCE"};
 }
 
 
