@@ -189,3 +189,18 @@ test('group owners can remove a group from the panel without kicking the bot fro
   assert.match(main,/action:'remove_group'/);
   assert.match(main,/Бот останется в самой Telegram-группе/);
 });
+
+
+test('group owners can export bounded member and moderation statistics as CSV data',async()=>{
+  const manager=await readFile(new URL('../supabase/functions/flamexbot-group-manager/index.ts',import.meta.url),'utf8');
+  const main=await readFile(new URL('../src/main.js',import.meta.url),'utf8');
+  assert.match(manager,/action === "group_export"/);
+  assert.match(manager,/flamexbot_group_stats/);
+  assert.match(manager,/members_truncated/);
+  assert.match(manager,/events_truncated/);
+  assert.match(manager,/gte\("created_at", since\)/);
+  assert.match(main,/data-group-stats-export/);
+  assert.match(main,/action:'group_export'/);
+  assert.match(main,/text\/csv;charset=utf-8/);
+  assert.match(main,/первые 5000 строк/);
+});
