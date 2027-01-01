@@ -32,9 +32,10 @@ Deno.serve(async(req:Request)=>{
     const {data:staff,error:staffError}=await admin.from("flamexbot_support_staff").select("role,is_active").eq("profile_id",userId).maybeSingle();
     if(staffError)throw staffError;
     const isStaff=staff?.is_active===true;
+    const canManageSupport=isOwner||(isStaff&&["support_admin","owner"].includes(String(staff?.role||"")));
     const body=await req.json().catch(()=>({}));
     const action=String(body?.action||"list");
-    const isAgent= !isOwner && isStaff;
+    const isAgent= !canManageSupport && isStaff;
 
     // Customer self-service is deliberately separated from staff actions.
     // Every ticket lookup is scoped to the authenticated Supabase profile.
@@ -161,7 +162,7 @@ Deno.serve(async(req:Request)=>{
       return reply({ok:true,templates:data||[]});
     }
     if(action==="template_save"){
-      if(!isOwner)return reply({error:"owner_required"},403);
+      if(!canManageSupport)return reply({error:"support_admin_required"},403);
       const id=String(body?.id||"");
       const title=String(body?.title||"").trim();
       const content=String(body?.content||"").trim();
@@ -179,7 +180,7 @@ Deno.serve(async(req:Request)=>{
       return reply({ok:true,template:data});
     }
     if(action==="template_delete"){
-      if(!isOwner)return reply({error:"owner_required"},403);
+      if(!canManageSupport)return reply({error:"support_admin_required"},403);
       const id=String(body?.id||"");
       if(!/^[0-9a-f-]{36}$/i.test(id))return reply({error:"invalid_template_id"},400);
       const {error}=await admin.from("flamexbot_support_reply_templates").delete().eq("id",id);
@@ -188,7 +189,7 @@ Deno.serve(async(req:Request)=>{
     }
     if(action==="category_list"){
       let query=admin.from("flamexbot_support_categories").select("slug,title,description,is_active,sort_order,updated_at").order("sort_order",{ascending:true}).order("title",{ascending:true});
-      if(!isOwner)query=query.eq("is_active",true);
+      if(!canManageSupport)query=query.eq("is_active",true);
       const {data,error}=await query.limit(100);
       if(error)throw error;
       return reply({ok:true,categories:data||[]});
@@ -224,7 +225,7 @@ Deno.serve(async(req:Request)=>{
       return {ticket,error:null};
     };
     if(action==="list"){
-      let query=ticketQuery().select("id,ticket_number,profile_id,telegram_user_id,telegram_username,display_name,category,subject,status,assigned_to,created_at,updated_at,closed_at").order("updated_at",{ascending:false}).limit(100);
+      let query=ticketQuery().select("id,ticket_number,profile_id,telegram_user_id,telegram_username,display_name,category,subject,status,priority,assigned_to,created_at,updated_at,closed_at").order("updated_at",{ascending:false}).limit(100);
       if(isAgent)query=query.eq("assigned_to",userId);
       if(body?.status&&["open","in_progress","waiting_user","resolved","closed"].includes(String(body.status)))query=query.eq("status",String(body.status));
       const search=String(body?.search||"").trim().slice(0,100);
@@ -271,6 +272,17 @@ Deno.serve(async(req:Request)=>{
       await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:userId,action:internal?"internal_note":"reply_sent",details:{}});
       return reply({ok:true,telegram_delivered:!internal});
     }
+    if(action==="set_priority"){
+      if(!canManageSupport)return reply({error:"support_admin_required"},403);
+      const ticketId=String(body?.ticket_id||""),priority=String(body?.priority||"");
+      if(!["normal","high","critical"].includes(priority))return reply({error:"invalid_priority"},400);
+      const access=await ensureTicketAccess(ticketId);
+      if(!access.ticket)return reply({error:access.error},access.error==="forbidden"?403:404);
+      const {error}=await ticketQuery().update({priority,updated_at:new Date().toISOString()}).eq("id",ticketId);
+      if(error)throw error;
+      await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:userId,action:"priority_changed",details:{priority}});
+      return reply({ok:true,priority});
+    }
     if(action==="status"){
       const ticketId=String(body?.ticket_id||""),status=String(body?.status||"");
       if(!["open","in_progress","waiting_user","resolved","closed"].includes(status))return reply({error:"invalid_status"},400);
@@ -287,7 +299,7 @@ Deno.serve(async(req:Request)=>{
       return reply({ok:true,status});
     }
     if(action==="assign"){
-      if(!isOwner)return reply({error:"owner_required"},403);
+      if(!canManageSupport)return reply({error:"support_admin_required"},403);
       const ticketId=String(body?.ticket_id||""),assignee=body?.assignee_profile_id?String(body.assignee_profile_id):null;
       if(assignee){
         const {data:target,error}=await admin.from("flamexbot_support_staff").select("profile_id,is_active").eq("profile_id",assignee).maybeSingle();
@@ -300,7 +312,7 @@ Deno.serve(async(req:Request)=>{
       return reply({ok:true});
     }
     if(action==="staff_list"){
-      if(!isOwner)return reply({error:"owner_required"},403);
+      if(!canManageSupport)return reply({error:"support_admin_required"},403);
       const {data,error}=await admin.from("flamexbot_support_staff").select("profile_id,role,is_active,created_at,profiles(display_name,username,telegram_id)").order("created_at",{ascending:true});
       if(error)throw error;
       return reply({ok:true,staff:data||[]});
@@ -314,7 +326,9 @@ Deno.serve(async(req:Request)=>{
         const {data:profile,error}=await admin.from("profiles").select("id,telegram_id").eq("id",profileId).maybeSingle();
         if(error)throw error;
         if(!profile?.telegram_id)return reply({error:"telegram_account_required"},409);
-        const {error:upsertError}=await admin.from("flamexbot_support_staff").upsert({profile_id:profileId,role:"agent",is_active:true},{onConflict:"profile_id"});
+        const role=String(body?.role||"agent");
+        if(!["agent","support_admin"].includes(role))return reply({error:"invalid_staff_role"},400);
+        const {error:upsertError}=await admin.from("flamexbot_support_staff").upsert({profile_id:profileId,role,is_active:true},{onConflict:"profile_id"});
         if(upsertError)throw upsertError;
       }else{
         const {error:deleteError}=await admin.from("flamexbot_support_staff").delete().eq("profile_id",profileId);
