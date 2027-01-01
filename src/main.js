@@ -2745,13 +2745,23 @@ async function renderGroups(host) {
 }
 
 async function renderSupportCenter(host) {
-  host.innerHTML = '<section class="page-heading"><div class="eyebrow">FLAMEXBOT · SUPPORT DESK</div><h1>Техническая поддержка</h1><p class="muted">Обращения пользователей и история ответов.</p></section><div class="support-ticket-toolbar"><input id="support-ticket-search" type="search" placeholder="Номер обращения или тема…"><select id="support-ticket-filter"><option value="">Все статусы</option><option value="open">Открытые</option><option value="in_progress">В работе</option><option value="waiting_user">Ожидают пользователя</option><option value="resolved">Решённые</option><option value="closed">Закрытые</option></select><button class="outline small" id="support-ticket-refresh" type="button">↻</button></div><div class="support-ticket-workspace"><aside class="support-ticket-list-panel"><div class="section-heading"><h3>Обращения</h3></div><div id="support-ticket-list"></div></aside><section id="support-ticket-detail" class="support-ticket-detail-panel"><div class="empty-state">Выбери обращение.</div></section></div><section class="support-staff-panel" id="support-staff-panel" hidden><div class="section-heading"><h3>Сотрудники поддержки</h3></div><form id="support-staff-add"><input name="profile_id" placeholder="UUID профиля сотрудника" required><button class="outline small" type="submit">Добавить</button></form><div id="support-staff-list"></div></section>';
+  host.innerHTML = '<section class="page-heading"><div class="eyebrow">FLAMEXBOT · SUPPORT DESK</div><h1>Техническая поддержка</h1><p class="muted">Обращения пользователей и история ответов.</p></section><section class="support-template-panel"><div class="section-heading"><h3>Шаблоны ответов</h3></div><div id="support-template-list"><p class="muted">Загружаем шаблоны…</p></div><form id="support-template-form" hidden><input type="hidden" name="id"><input name="title" maxlength="80" placeholder="Название шаблона" required><textarea name="content" rows="3" maxlength="10000" placeholder="Текст ответа. Переменные: {name}, {ticket_number}" required></textarea><button class="outline small" type="submit">Сохранить шаблон</button><button class="outline small" type="button" id="support-template-cancel">Отмена</button></form></section><div class="support-ticket-toolbar"><input id="support-ticket-search" type="search" placeholder="Номер обращения или тема…"><select id="support-ticket-filter"><option value="">Все статусы</option><option value="open">Открытые</option><option value="in_progress">В работе</option><option value="waiting_user">Ожидают пользователя</option><option value="resolved">Решённые</option><option value="closed">Закрытые</option></select><button class="outline small" id="support-ticket-refresh" type="button">↻</button></div><div class="support-ticket-workspace"><aside class="support-ticket-list-panel"><div class="section-heading"><h3>Обращения</h3></div><div id="support-ticket-list"></div></aside><section id="support-ticket-detail" class="support-ticket-detail-panel"><div class="empty-state">Выбери обращение.</div></section></div><section class="support-staff-panel" id="support-staff-panel" hidden><div class="section-heading"><h3>Сотрудники поддержки</h3></div><form id="support-staff-add"><input name="profile_id" placeholder="UUID профиля сотрудника" required><button class="outline small" type="submit">Добавить</button></form><div id="support-staff-list"></div></section>';
   const call = async body => {
     const result = await supabase.functions.invoke('flamexbot-support', { body });
     if (result.error || result.data?.error) throw new Error(result.data?.message || result.data?.error || result.error?.message || 'Ошибка поддержки');
     return result.data;
   };
   const labels = { open: 'Открыт', in_progress: 'В работе', waiting_user: 'Ожидает пользователя', resolved: 'Решён', closed: 'Закрыт' };
+  let templates = [];
+  const templateRoot = host.querySelector('#support-template-list');
+  const templateForm = host.querySelector('#support-template-form');
+  if(state.isAdmin&&templateForm)templateForm.hidden=false;
+  const loadTemplates = async () => {
+    const data = await call({ action: 'template_list' });
+    templates = data.templates || [];
+    if(templateRoot)templateRoot.innerHTML=templates.map(item=>'<article class="support-template-row"><div><b>'+esc(item.title)+'</b><small>'+esc(item.content.slice(0,180))+'</small></div><div class="support-template-actions"><button type="button" class="outline small" data-support-template-use="'+esc(item.id)+'">Вставить</button>'+(state.isAdmin?'<button type="button" class="outline small" data-support-template-edit="'+esc(item.id)+'">Изменить</button><button type="button" class="outline small" data-support-template-delete="'+esc(item.id)+'">Удалить</button>':'')+'</div></article>').join('')||'<p class="muted">Шаблонов пока нет.</p>';
+  };
+
   let tickets = [];
   let selectedId = null;
   let staffRows = [];
@@ -2796,6 +2806,20 @@ async function renderSupportCenter(host) {
   if (host.dataset.supportHandlersBound !== 'true') {
     host.dataset.supportHandlersBound = 'true';
     host.addEventListener('click', async event => {
+      const templateUse=event.target.closest('[data-support-template-use]');
+      if(templateUse){
+        const item=templates.find(row=>row.id===templateUse.dataset.supportTemplateUse);
+        const textarea=host.querySelector('#support-ticket-reply-form textarea[name="content"]');
+        const ticket=tickets.find(row=>row.id===selectedId);
+        if(item&&textarea){textarea.value=String(item.content||'').replace(/\\{name\\}/g,ticket?.display_name||'').replace(/\\{ticket_number\\}/g,String(ticket?.ticket_number||''));textarea.focus();}
+        return;
+      }
+      const templateEdit=event.target.closest('[data-support-template-edit]');
+      if(templateEdit&&templateForm){const item=templates.find(row=>row.id===templateEdit.dataset.supportTemplateEdit);if(item){templateForm.elements.id.value=item.id;templateForm.elements.title.value=item.title;templateForm.elements.content.value=item.content;templateForm.scrollIntoView({behavior:'smooth',block:'center'});}return;}
+      const templateDelete=event.target.closest('[data-support-template-delete]');
+      if(templateDelete){if(!confirm('Удалить шаблон ответа?'))return;try{await call({action:'template_delete',id:templateDelete.dataset.supportTemplateDelete});await loadTemplates();toast('Шаблон удалён.');}catch(error){toast(error.message||'Не удалось удалить шаблон.');}return;}
+      if(event.target.closest('#support-template-cancel')){templateForm?.reset();if(templateForm)templateForm.elements.id.value='';return;}
+
       const ticketButton = event.target.closest('[data-support-ticket]');
       if (ticketButton) { try { await loadDetail(ticketButton.dataset.supportTicket); } catch (error) { toast(error.message); } return; }
       const attachment = event.target.closest('[data-support-attachment]');
@@ -2827,7 +2851,15 @@ async function renderSupportCenter(host) {
       if (event.target.closest('#support-ticket-refresh')) loadList().catch(error => toast(error.message));
     });
     host.addEventListener('submit', async event => {
+
       const form = event.target;
+      if(form.id==='support-template-form'){
+        event.preventDefault();const fd=new FormData(form);
+        try{await call({action:'template_save',id:String(fd.get('id')||''),title:String(fd.get('title')||''),content:String(fd.get('content')||'')});form.reset();form.elements.id.value='';await loadTemplates();toast('Шаблон сохранён.');}
+        catch(error){toast(error.message||'Не удалось сохранить шаблон.');}
+        return;
+      }
+
       if (form.id === 'support-ticket-reply-form') {
         event.preventDefault();
         const button = form.querySelector('button[type="submit"]');
@@ -2864,7 +2896,7 @@ async function renderSupportCenter(host) {
     const root = host.querySelector('#support-staff-list');
     if (root) root.innerHTML = staffRows.map(item => '<div class="support-staff-row"><span><b>' + esc(item.profiles?.display_name || item.profiles?.username || item.profiles?.telegram_id || item.profile_id) + '</b><small>' + esc(item.role) + '</small></span><button type="button" class="outline small" data-support-staff-remove="' + esc(item.profile_id) + '">Убрать</button></div>').join('') || '<p class="muted">Дополнительных сотрудников нет.</p>';
   }
-  try { await loadStaff(); await loadList(); } catch (error) { toast(error.message || 'Не удалось загрузить обращения.'); }
+  try { await loadStaff(); await loadTemplates(); await loadList(); } catch (error) { toast(error.message || 'Не удалось загрузить обращения.'); }
 }
 
 async function renderPersonalAssistant(host) {
