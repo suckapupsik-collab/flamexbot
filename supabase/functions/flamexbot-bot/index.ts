@@ -1045,7 +1045,8 @@ async function processPersonalAutoReplies(message: any, connection: any) {
   const chatId = String(message?.chat?.id || "");
   if (!senderId || !chatId || senderId === ownerId || message?.from?.is_bot || message?.sender_business_bot?.id) return;
   const incoming = String(message.text || message.caption || "").trim();
-  if (!incoming) return;
+  const hasContent = Boolean(incoming || message.photo || message.document || message.video || message.voice || message.audio || message.sticker || message.animation);
+  if (!hasContent) return;
   const { data: rules, error: rulesError } = await admin.from("flamexbot_personal_auto_reply_rules")
     .select("*").eq("profile_id", connection.profile_id).eq("enabled", true).order("priority", { ascending: true }).limit(30);
   if (rulesError) throw rulesError;
@@ -1060,6 +1061,7 @@ async function processPersonalAutoReplies(message: any, connection: any) {
     const excluded = Array.isArray(rule.excluded_telegram_ids) && rule.excluded_telegram_ids.map(String).includes(senderId);
     if (excluded) continue;
     if (rule.trigger_type === "keyword") {
+      if (!incoming) continue;
       const keywords = Array.isArray(rule.keywords) ? rule.keywords.map((word: any) => String(word).trim().toLocaleLowerCase()).filter(Boolean) : [];
       if (!keywords.some((word: string) => normalized.includes(word))) continue;
     }
