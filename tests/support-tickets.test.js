@@ -110,3 +110,13 @@ test('ticket priority is staff-managed and available to customers as read-only m
   assert.match(main,/my-support-filter/);
   assert.match(migration,/priority in \('normal','high','critical'\)/);
 });
+
+test('resolved ticket owners can submit one satisfaction rating',async()=>{
+  const migration=await readFile(new URL('../supabase/migrations/20270101290000_support_ticket_feedback.sql',import.meta.url),'utf8');
+  assert.match(support,/action==="my_rate"/);
+  assert.match(support,/ticket_already_rated/);
+  assert.match(support,/user_rated/);
+  assert.match(main,/my-support-rating/);
+  assert.match(main,/action:'my_rate'/);
+  assert.match(migration,/rating between 1 and 5/);
+});
