@@ -534,7 +534,7 @@ async function sendBusinessReply(
   return sendRichTelegramMessage(chatId, body, parseMode, replyMarkup, connectionId);
 }
 function mergeFlamexAllowedUpdates(existing: unknown) {
-  const required = ["message", "callback_query", "pre_checkout_query", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"];
+  const required = ["message", "callback_query", "pre_checkout_query", "my_chat_member", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"];
   // Preserve supported Telegram subscriptions, but remove retired Inline Mode and Guest Mode updates.
   const previous = Array.isArray(existing)
     ? existing.filter((value): value is string => typeof value === "string" && value !== "guest_message" && value !== "inline_query")
@@ -573,6 +573,91 @@ async function enableBusinessUpdates() {
     allowed_updates: allowedUpdates,
   }));
 }
+async function handleManagedGroupBotStatus(update: any) {
+  const change = update?.my_chat_member;
+  const chat = change?.chat;
+  const actor = change?.from;
+  const botMember = change?.new_chat_member;
+  if (!admin || !chat?.id || !["group", "supergroup"].includes(String(chat.type)) || !actor?.id || !botMember?.status) return false;
+
+  const chatId = String(chat.id);
+  const actorId = String(actor.id);
+  const botStatus = String(botMember.status);
+  const botPermissions = {
+    can_manage_chat: botMember.can_manage_chat === true,
+    can_delete_messages: botMember.can_delete_messages === true,
+    can_restrict_members: botMember.can_restrict_members === true,
+    can_invite_users: botMember.can_invite_users === true,
+    can_pin_messages: botMember.can_pin_messages === true,
+    can_manage_topics: botMember.can_manage_topics === true,
+  };
+  const { data: existing, error: existingError } = await admin.from("flamexbot_managed_groups")
+    .select("id,owner_profile_id").eq("telegram_chat_id", chatId).maybeSingle();
+  if (existingError) throw existingError;
+
+  if (botStatus !== "administrator") {
+    if (existing?.id) {
+      const { error } = await admin.from("flamexbot_managed_groups")
+        .update({ bot_status: botStatus === "left" || botStatus === "kicked" ? botStatus : "member",
+          bot_permissions: botPermissions, updated_at: new Date().toISOString() })
+        .eq("id", existing.id);
+      if (error) throw error;
+      await admin.from("flamexbot_group_events").insert({
+        group_id: existing.id, event_type: "bot_permissions_lost",
+        actor_telegram_id: actorId, details: { bot_status: botStatus, permissions: botPermissions },
+      });
+    }
+    return true;
+  }
+
+  const actorMembership = await telegram("getChatMember", { chat_id: Number(chatId), user_id: Number(actorId) });
+  if (!["creator", "administrator"].includes(String(actorMembership?.status || ""))) {
+    console.warn("FLAMEXBOT_GROUP_LINK_REJECTED", JSON.stringify({ chat_id: chatId, actor_id: actorId, reason: "actor_not_admin" }));
+    return true;
+  }
+  const { data: profile, error: profileError } = await admin.from("profiles")
+    .select("id").eq("telegram_id", actorId).maybeSingle();
+  if (profileError) throw profileError;
+  if (!profile?.id) {
+    await telegram("sendMessage", {
+      chat_id: Number(chatId),
+      text: "Чтобы подключить эту группу к FLAMEXBOT, администратору нужно сначала зарегистрироваться в боте и открыть Mini App. После регистрации повторно добавьте бота администратором.",
+    }).catch(() => null);
+    return true;
+  }
+  if (existing?.id && existing.owner_profile_id !== profile.id) {
+    console.warn("FLAMEXBOT_GROUP_RELINK_BLOCKED", JSON.stringify({ chat_id: chatId, actor_id: actorId }));
+    await telegram("sendMessage", {
+      chat_id: Number(chatId),
+      text: "Эта группа уже связана с другим аккаунтом FLAMEXBOT. Повторное подключение может выполнить только владелец существующей связи.",
+    }).catch(() => null);
+    return true;
+  }
+
+  const now = new Date().toISOString();
+  const { data: group, error: groupError } = await admin.from("flamexbot_managed_groups").upsert({
+    telegram_chat_id: chatId, chat_type: String(chat.type), title: String(chat.title || "Telegram-группа"),
+    username: chat.username || null, owner_profile_id: profile.id, connected_by_telegram_id: actorId,
+    bot_status: "administrator", bot_permissions: botPermissions,
+    member_count: Number.isSafeInteger(chat.members_count) ? chat.members_count : null,
+    last_event_at: now, updated_at: now, last_error: null,
+  }, { onConflict: "telegram_chat_id" }).select("id").single();
+  if (groupError) throw groupError;
+  const { error: settingsError } = await admin.from("flamexbot_group_settings")
+    .upsert({ group_id: group.id }, { onConflict: "group_id", ignoreDuplicates: true });
+  if (settingsError) throw settingsError;
+  const { error: eventError } = await admin.from("flamexbot_group_events").insert({
+    group_id: group.id, event_type: existing?.id ? "bot_reconnected" : "group_connected",
+    actor_telegram_id: actorId, details: { title: String(chat.title || ""), permissions: botPermissions },
+  });
+  if (eventError) throw eventError;
+  await telegram("sendMessage", {
+    chat_id: Number(chatId),
+    text: "FLAMEXBOT подключён. Управление группой доступно владельцу подключения в Mini App → «Группы».",
+  }).catch((sendError: any) => console.warn("FLAMEXBOT_GROUP_WELCOME_FAILED", sendError?.message || sendError));
+  return true;
+}
+
 let telegramGlobalSetupPromise: Promise<void> | null = null;
 const telegramChatMenuSetup = new Map<string, Promise<void>>();
 
@@ -4489,6 +4574,10 @@ async function processTelegramUpdate(update: any) {
         try { await sendMiniAppRegistrationPrompt(targetChat); } catch (sendError) { console.warn("Could not send registration prompt:", String((sendError as any)?.message ?? sendError)); }
         return new Response("OK", { status: 200 });
       }
+    }
+    if (update.my_chat_member?.chat?.type === "group" || update.my_chat_member?.chat?.type === "supergroup") {
+      await handleManagedGroupBotStatus(update);
+      return new Response("OK", { status: 200 });
     }
     if (update.message?.chat?.type === "private" && update.message.from?.id && !update.message.from.is_bot) {
       const telegramActor = update.message.from;
