@@ -319,3 +319,30 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 @media(max-width:420px){.support-ticket-toolbar{grid-template-columns:1fr 42px}.support-ticket-toolbar select{grid-column:1}.support-ticket-detail-head{display:grid}.support-staff-panel form{display:grid}}
 @supports (backdrop-filter:blur(1px)){.support-ticket-list-panel,.support-ticket-detail-panel,.support-staff-panel{backdrop-filter:blur(16px) saturate(1.2);-webkit-backdrop-filter:blur(16px) saturate(1.2)}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.support-ticket-list-panel,.support-ticket-detail-panel,.support-staff-panel{background:#17151f}}
+
+
+/* Personal Assistant: practical automation controls and real Telegram gift data. */
+.assistant-connection-panel{margin:12px 0;padding:13px 15px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.035);font-size:11px}
+.assistant-status-ok{color:#9be2b4}.assistant-status-warning{color:#f0cc85;line-height:1.55}
+.assistant-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:13px;align-items:start}
+.assistant-panel{min-width:0;padding:16px;border:1px solid rgba(190,166,235,.16);border-radius:17px;background:linear-gradient(155deg,rgba(35,30,50,.88),rgba(17,18,26,.95));box-shadow:0 12px 30px rgba(0,0,0,.18)}
+.assistant-panel form{display:grid;gap:10px}
+.assistant-panel form>label{display:grid;gap:5px;font-size:10px;color:var(--muted)}
+.assistant-panel input:not([type=checkbox]),.assistant-panel select,.assistant-panel textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid var(--line);border-radius:10px;background:rgba(8,9,15,.55);color:var(--text);font:inherit}
+.assistant-panel textarea{resize:vertical;min-height:75px}
+.assistant-schedule-toggle{display:flex!important;align-items:center;gap:8px}.assistant-schedule-toggle input,.assistant-rule-actions input{accent-color:#a982ef}
+.assistant-time-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.assistant-time-row:has(label:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+.assistant-time-row label{display:grid;gap:5px;font-size:10px;color:var(--muted)}
+.assistant-form-actions,.assistant-gift-actions{display:flex;flex-wrap:wrap;gap:8px}
+.assistant-rule-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.assistant-rule-card>div:first-child{min-width:0}.assistant-rule-card b{font-size:12px}.assistant-rule-card small{display:block;margin-top:3px;color:var(--muted);font-size:9px}.assistant-rule-card p{margin:7px 0 0;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
+.assistant-rule-actions{display:grid;justify-items:end;align-content:start;gap:6px}.assistant-rule-actions label{display:flex;align-items:center;gap:5px;font-size:9px;color:var(--muted)}
+.assistant-gifts-panel{display:grid;gap:13px}.assistant-gift-section{padding-top:10px;border-top:1px solid var(--line)}.assistant-gift-section h4{margin:0 0 8px;font-size:11px}
+.assistant-gift-card{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.assistant-gift-emoji{width:42px;height:42px;display:grid;place-items:center;flex:none;border-radius:12px;background:rgba(160,120,230,.1);font-size:23px}
+.assistant-gift-card>div{display:grid;gap:3px;min-width:0}.assistant-gift-card b{font-size:11px}.assistant-gift-card small{font-size:9px;color:var(--muted)}
+.assistant-history-panel{margin-top:13px}.assistant-history-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06)}.assistant-history-row b{font-size:10px}.assistant-history-row small{font-size:9px;color:var(--muted)}
+@supports (backdrop-filter:blur(1px)){.assistant-panel,.assistant-connection-panel{backdrop-filter:blur(16px) saturate(1.2);-webkit-backdrop-filter:blur(16px) saturate(1.2)}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.assistant-panel,.assistant-connection-panel{background:#17151f}}
+@media(max-width:760px){.assistant-layout{grid-template-columns:1fr}}
+@media(max-width:420px){.assistant-time-row{grid-template-columns:repeat(2,minmax(0,1fr))}.assistant-rule-card{grid-template-columns:1fr}.assistant-rule-actions{display:flex;flex-wrap:wrap;justify-items:start;justify-content:flex-start}}
