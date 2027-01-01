@@ -2819,3 +2819,7 @@ span.avatar-fallback{display:inline-grid;place-items:center;aspect-ratio:1/1}
 .music-matched-lyrics{margin:7px 0 0;padding:7px 10px;border-left:2px solid #8c63ff;border-radius:0 8px 8px 0;background:rgba(140,99,255,.08);color:var(--text-secondary,#aaa);font-size:12px;line-height:1.45}
 .music-free-fallback{display:inline-flex;align-items:center;gap:7px;margin-top:12px;padding:10px 13px;border:1px solid rgba(140,99,255,.4);border-radius:10px;color:var(--text-primary,#fff);text-decoration:none;background:rgba(140,99,255,.09);font-weight:600}
 .music-free-fallback:hover{background:rgba(140,99,255,.16)}
+
+.music-track-actions audio{display:block;width:min(100%,260px);height:34px;margin-top:8px;accent-color:#9b78ff}
+.music-results{display:grid;gap:10px}
+.music-results>.music-free-fallback{margin-right:8px}
