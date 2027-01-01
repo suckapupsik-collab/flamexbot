@@ -38,3 +38,9 @@ test("favourites, saved names and checked history remain available",()=>{
 test("history shows the in-progress reservation status",()=>{
   assert.match(ui,/checking:\['ПРОВЕРКА'/);
 });
+
+
+test("inconclusive search results have an explicit non-free status",()=>{
+  assert.match(ui,/inconclusive:\['НЕ ПОДТВЕРЖДЕНО','is-unknown'\]/);
+  assert.match(ui,/Статус не подтверждён публичными источниками/);
+});
