@@ -79,7 +79,7 @@ Deno.serve(async (req: Request) => {
     }
     const requiredUpdates = [
       "message", "callback_query",
-      "pre_checkout_query", "business_connection", "business_message",
+      "pre_checkout_query", "my_chat_member", "business_connection", "business_message",
       "edited_business_message", "deleted_business_messages",
     ];
     const previousUpdates = Array.isArray(currentWebhookInfo?.result?.allowed_updates)
