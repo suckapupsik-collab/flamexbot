@@ -37,7 +37,7 @@ test("public checks never claim guaranteed availability for a personal username"
   assert.match(evidence,/const searchNegative/);
   assert.match(evidence,/const fragmentInconclusive/);
   assert.doesNotMatch(edge,/botNegative/);
-  assert.match(evidence,/availability_guaranteed:false/);
+  assert.match(evidence,/availability_guaranteed: false/);
   assert.match(evidence,/status: "suspected_free"/);
   assert.doesNotMatch(edge,/status:"free"|confirmed:true/);
 });
