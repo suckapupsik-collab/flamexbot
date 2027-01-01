@@ -179,7 +179,7 @@ function startNewYearSnow() {
   canvas.setAttribute('aria-hidden', 'true');
   Object.assign(canvas.style, {
     position: 'fixed', inset: '0', width: '100%', height: '100%',
-    pointerEvents: 'none', zIndex: '899', opacity: '0.68',
+    pointerEvents: 'none', zIndex: '0', opacity: '0.58',
   });
   document.body.appendChild(canvas);
   state.newYearSnowCanvas = canvas;
