@@ -5538,10 +5538,23 @@ async function processTelegramUpdate(update: any) {
       const businessConnected = startConnection?.is_enabled === true;
       const welcomeBack = businessConnected && startConnection?.reconnected_welcome_pending === true;
       const requestedGuide = startMatch?.[1] === "connect_guide";
+      const appUrlForPage = (page: string) => {
+        const url = new URL(APP_URL);
+        url.searchParams.set("fx_page", page);
+        return url.toString();
+      };
       const startMarkup = { inline_keyboard: [
         [{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }],
-        [{ text: "Техническая поддержка", callback_data: "fx:support:start" }],
-        [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }],        ...(!businessConnected ? [[{ text: "Инструкция к подключению", callback_data: "fx:connect_guide" }]] : []),
+        [
+          { text: "Техподдержка", web_app: { url: appUrlForPage("support_center") } },
+          { text: "Создать обращение", callback_data: "fx:support:start" },
+        ],
+        [
+          { text: "Личный помощник", web_app: { url: appUrlForPage("assistant") } },
+          { text: "Группы", web_app: { url: appUrlForPage("groups") } },
+        ],
+        [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }],
+        ...(!businessConnected ? [[{ text: "Инструкция к подключению", callback_data: "fx:connect_guide" }]] : []),
       ] };
       const { data: startBanner, error: startBannerError } = await admin.from("flamexbot_bot_banners")
         .select("image_url,caption,enabled").eq("banner_key","start").maybeSingle();
