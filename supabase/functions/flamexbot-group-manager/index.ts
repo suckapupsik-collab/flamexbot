@@ -82,6 +82,105 @@ Deno.serve(async (req: Request) => {
       return reply({ ok: true, groups: items });
     }
 
+    if (action === "list_members" || action === "list_moderation" || action === "moderation_action" || action === "revoke_restriction") {
+      const groupId = String(body?.group_id || "");
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId)) return reply({ error: "invalid_group_id" }, 400);
+      const { data: group, error: groupError } = await admin.from("flamexbot_managed_groups")
+        .select("id,telegram_chat_id,owner_profile_id").eq("id", groupId).eq("owner_profile_id", profileId).maybeSingle();
+      if (groupError) throw groupError;
+      if (!group) return reply({ error: "group_not_found" }, 404);
+      const bot = await telegram("getMe", {});
+      const [userMember, botMember] = await Promise.all([
+        telegram("getChatMember", { chat_id: Number(group.telegram_chat_id), user_id: Number(profile.telegram_id) }),
+        telegram("getChatMember", { chat_id: Number(group.telegram_chat_id), user_id: Number(bot.id) }),
+      ]);
+      if (!isGroupAdmin(userMember)) return reply({ error: "telegram_admin_required" }, 403);
+      if (!isGroupAdmin(botMember)) return reply({ error: "bot_admin_required" }, 409);
+
+      if (action === "list_members") {
+        const search = String(body?.search || "").trim().replace(/[%_,.()]/g, " ").slice(0, 80);
+        let query = admin.from("flamexbot_group_members").select("telegram_user_id,username,first_name,last_name,message_count,first_seen_at,last_seen_at")
+          .eq("group_id", groupId).order("last_seen_at", { ascending: false }).limit(50);
+        if (search) {
+          if (/^\d{5,20}$/.test(search)) query = query.or("telegram_user_id.eq." + search + ",username.ilike.%"+search+"%");
+          else query = query.or("username.ilike.%"+search+"%,first_name.ilike.%"+search+"%,last_name.ilike.%"+search+"%");
+        }
+        const { data, error } = await query;
+        if (error) throw error;
+        return reply({ ok: true, members: data || [], directory_scope: "observed_members_only" });
+      }
+
+      if (action === "list_moderation") {
+        const [{ data: restrictions, error: restrictionsError }, { data: warnings, error: warningsError }] = await Promise.all([
+          admin.from("flamexbot_group_restrictions").select("*").eq("group_id", groupId).is("revoked_at", null).order("created_at", { ascending: false }).limit(100),
+          admin.from("flamexbot_group_warnings").select("*").eq("group_id", groupId).order("created_at", { ascending: false }).limit(100),
+        ]);
+        if (restrictionsError) throw restrictionsError;
+        if (warningsError) throw warningsError;
+        return reply({ ok: true, restrictions: restrictions || [], warnings: warnings || [] });
+      }
+
+      if (action === "moderation_action") {
+        if (botMember.can_restrict_members !== true) return reply({ error: "bot_restrict_permission_required" }, 409);
+        const targetId = String(body?.target_telegram_id || "");
+        const kind = String(body?.kind || "");
+        const duration = Number(body?.duration_seconds ?? 0);
+        const reason = String(body?.reason || "").trim().slice(0, 500);
+        if (!/^\d{5,20}$/.test(targetId) || !["mute","ban"].includes(kind)) return reply({ error: "invalid_moderation_target" }, 400);
+        if (!Number.isInteger(duration) || duration < 0 || duration > 2592000 || (kind === "mute" && duration < 60) || (kind === "ban" && duration > 0 && duration < 60)) return reply({ error: "invalid_duration" }, 400);
+        const targetMember = await telegram("getChatMember", { chat_id: Number(group.telegram_chat_id), user_id: Number(targetId) });
+        if (isGroupAdmin(targetMember)) return reply({ error: "target_is_admin", message: "Нельзя применить наказание к администратору группы." }, 409);
+        const now = new Date();
+        const until = duration > 0 ? Math.floor(now.getTime() / 1000) + duration : null;
+        if (kind === "ban") {
+          const payload: Record<string, unknown> = { chat_id: Number(group.telegram_chat_id), user_id: Number(targetId), revoke_messages: false };
+          if (until) payload.until_date = until;
+          await telegram("banChatMember", payload);
+        } else {
+          const permissions = { can_send_messages: false, can_send_audios: false, can_send_documents: false, can_send_photos: false,
+            can_send_videos: false, can_send_video_notes: false, can_send_voice_notes: false, can_send_polls: false,
+            can_send_other_messages: false, can_add_web_page_previews: false };
+          await telegram("restrictChatMember", { chat_id: Number(group.telegram_chat_id), user_id: Number(targetId), permissions,
+            until_date: until, use_independent_chat_permissions: true });
+        }
+        const { data: restriction, error: insertError } = await admin.from("flamexbot_group_restrictions").insert({
+          group_id: groupId, telegram_user_id: targetId, restriction_type: kind, reason,
+          actor_telegram_id: String(profile.telegram_id), ends_at: until ? new Date(until * 1000).toISOString() : null,
+          telegram_applied: true,
+        }).select("*").single();
+        if (insertError) throw insertError;
+        await admin.from("flamexbot_group_events").insert({
+          group_id: groupId, event_type: kind === "ban" ? "member_banned" : "member_muted",
+          actor_telegram_id: String(profile.telegram_id), target_telegram_id: targetId, details: { reason, duration_seconds: duration },
+        });
+        return reply({ ok: true, restriction });
+      }
+
+      if (action === "revoke_restriction") {
+        if (botMember.can_restrict_members !== true) return reply({ error: "bot_restrict_permission_required" }, 409);
+        const restrictionId = Number(body?.restriction_id);
+        if (!Number.isSafeInteger(restrictionId) || restrictionId <= 0) return reply({ error: "invalid_restriction_id" }, 400);
+        const { data: restriction, error: restrictionError } = await admin.from("flamexbot_group_restrictions")
+          .select("*").eq("id", restrictionId).eq("group_id", groupId).is("revoked_at", null).maybeSingle();
+        if (restrictionError) throw restrictionError;
+        if (!restriction) return reply({ error: "restriction_not_found" }, 404);
+        if (restriction.restriction_type === "ban") {
+          await telegram("unbanChatMember", { chat_id: Number(group.telegram_chat_id), user_id: Number(restriction.telegram_user_id), only_if_banned: true });
+        } else {
+          const chatInfo = await telegram("getChat", { chat_id: Number(group.telegram_chat_id) });
+          if (!chatInfo?.permissions) return reply({ error: "default_permissions_unavailable", message: "Telegram не предоставил настройки прав группы. Снять мут автоматически нельзя." }, 409);
+          await telegram("restrictChatMember", { chat_id: Number(group.telegram_chat_id), user_id: Number(restriction.telegram_user_id), permissions: chatInfo.permissions, use_independent_chat_permissions: true });
+        }
+        const now = new Date().toISOString();
+        await admin.from("flamexbot_group_restrictions").update({ revoked_at: now }).eq("id", restrictionId);
+        await admin.from("flamexbot_group_events").insert({
+          group_id: groupId, event_type: "restriction_revoked", actor_telegram_id: String(profile.telegram_id),
+          target_telegram_id: String(restriction.telegram_user_id), details: { restriction_type: restriction.restriction_type },
+        });
+        return reply({ ok: true });
+      }
+    }
+
     if (action === "update_settings") {
       const groupId = String(body?.group_id || "");
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId)) return reply({ error: "invalid_group_id" }, 400);
