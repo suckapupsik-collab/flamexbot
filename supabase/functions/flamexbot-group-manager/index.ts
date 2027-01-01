@@ -246,7 +246,7 @@ Deno.serve(async (req: Request) => {
         if (error) throw error;
       }
       const { data: rules, error: rulesError } = await admin.from("flamexbot_group_automation_rules")
-        .select("name,rule_type,config,enabled,trigger_type,keywords,reply_text,schedule_enabled,active_start,active_end,cooldown_seconds,priority")
+        .select("name,rule_type,config,enabled,trigger_type,keywords,reply_text,schedule_enabled,active_start,active_end,cooldown_seconds,delete_after_seconds,priority")
         .eq("group_id", sourceId);
       if (rulesError) throw rulesError;
       const { error: clearError } = await admin.from("flamexbot_group_automation_rules").delete().eq("group_id", targetId);
@@ -290,23 +290,23 @@ Deno.serve(async (req: Request) => {
         const triggerType = String(input.trigger_type || "keyword");
         const keywords = Array.isArray(input.keywords) ? [...new Set(input.keywords.map((item: unknown) => String(item).trim().toLocaleLowerCase()).filter((item: string) => item.length >= 2 && item.length <= 64))].slice(0, 20) : [];
         const cooldown = Number(input.cooldown_seconds ?? 60);
-        const priority = Number(input.priority ?? 100);
+        const priority = Number(input.priority ?? 100);\n        const deleteAfterSeconds = Number(input.delete_after_seconds ?? 0);
         const scheduleEnabled = input.schedule_enabled === true;
         const start = String(input.active_start || ""), end = String(input.active_end || "");
         if (name.length < 2 || name.length > 80 || replyText.length < 1 || replyText.length > 4000 ||
           !["any","keyword"].includes(triggerType) || (triggerType === "keyword" && !keywords.length) ||
           !Number.isInteger(cooldown) || cooldown < 0 || cooldown > 86400 ||
-          !Number.isInteger(priority) || priority < 0 || priority > 1000 ||
+          !Number.isInteger(priority) || priority < 0 || priority > 1000 ||\n          !Number.isInteger(deleteAfterSeconds) || deleteAfterSeconds < 0 || deleteAfterSeconds > 172800 ||
           (scheduleEnabled && (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end)))) {
           return reply({ error: "invalid_automation_rule" }, 400);
         }
         const record = { group_id: groupId, rule_type: "keyword_reply",
           config: { trigger_type: triggerType, keywords, reply_text: replyText, schedule_enabled: scheduleEnabled,
             active_start: scheduleEnabled ? start : null, active_end: scheduleEnabled ? end : null,
-            cooldown_seconds: cooldown, priority },
+            cooldown_seconds: cooldown, delete_after_seconds: deleteAfterSeconds, priority },
           name, trigger_type: triggerType, keywords, reply_text: replyText,
           schedule_enabled: scheduleEnabled, active_start: scheduleEnabled ? start : null, active_end: scheduleEnabled ? end : null,
-          cooldown_seconds: cooldown, priority, enabled: input.enabled !== false, updated_at: new Date().toISOString() };
+          cooldown_seconds: cooldown, delete_after_seconds: deleteAfterSeconds, priority, enabled: input.enabled !== false, updated_at: new Date().toISOString() };
         const id = String(input.id || "");
         let saved;
         if (id) {
