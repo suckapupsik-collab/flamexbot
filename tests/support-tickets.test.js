@@ -106,7 +106,7 @@ test('ticket priority is staff-managed and available to customers as read-only m
   assert.match(support,/\["normal","high","critical"\]/);
   assert.match(support,/priority_changed/);
   assert.match(support,/priority,created_at,updated_at,closed_at/);
-  assert.match(main,/data\.get\('priority'\)/);
+  assert.match(main,/fd\.get\('priority'\)/);
   assert.match(main,/my-support-filter/);
   assert.match(migration,/priority in \('normal','high','critical'\)/);
 });
