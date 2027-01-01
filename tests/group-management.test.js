@@ -74,3 +74,12 @@ test('group member lookup is explicitly scoped to observed members and punishmen
   assert.match(bot,/record_flamexbot_group_member/);
   assert.match(directory,/record_flamexbot_group_member/);
 });
+
+test('group moderation supports per-group bad words and warning thresholds',async()=>{
+  const manager=await readFile(new URL('../supabase/functions/flamexbot-group-manager/index.ts',import.meta.url),'utf8');
+  assert.match(manager,/incoming\.moderation\?\.bad_words/);
+  assert.match(manager,/moderation\.bad_words\.length/);
+  assert.match(main,/name="bad_words"/);
+  assert.match(main,/warnings_before_mute/);
+  assert.match(main,/warning_expiry_hours/);
+});
