@@ -52,3 +52,8 @@ test('support search includes ticket number and user identity fields',async()=>{
   assert.match(support,/ticket_number\.eq/);
   assert.match(support,/action==="download_attachment"/);
 });
+
+test('support status changes notify the ticket owner in Telegram',()=>{
+  assert.match(support,/SUPPORT_STATUS_NOTIFY_FAILED/);
+  assert.match(support,/Статус обращения #/);
+});
