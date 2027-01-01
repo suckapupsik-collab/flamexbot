@@ -596,7 +596,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
 const PAGE_LABELS = {
   home:'Обзор', groups:'Группы', assistant:'Личный помощник', support_center:'Техподдержка', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
   missions:'Ежедневные задания', wallet:'Баланс', music:'Музыка', steam:'Steam', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
-  commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
+  commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи', channel_admin:'Публикации канала'
 };
 const BADGE_META = {
   verified:{label:'Подтверждён',icon:'✓',className:'verified'},
@@ -1718,7 +1718,7 @@ async function renderAdmin(host) {
       <button class="admin-module" data-admin-filter="banned"><span class="admin-module-icon moderation">🛡</span><b>Модерация</b><small>Блокировка аккаунтов и снятие ограничений</small><i>Управлять →</i></button>
       <button class="admin-module" data-go="wallet"><span class="admin-module-icon premium">🪙</span><b>Управление балансом</b><small>Начисление и списание монет, история операций</small><i>Открыть →</i></button>
       <button class="admin-module" data-go="banners"><span class="admin-module-icon verify">🖼️</span><b>Баннеры бота</b><small>Изображения для /start и инструкции</small><i>Настроить →</i></button>
-      <button class="admin-module" data-go="wheel_admin"><span class="admin-module-icon premium">🎡</span><b>Колесо фортуны</b><small>Статистика прокруток, монеты, награды и история выигрышей</small><i>Управлять →</i></button><button class="admin-module" data-go="payments_admin"><span class="admin-module-icon premium">💳</span><b>Журнал платежей</b><small>Premium, защита команд, колесо, Stars и возвраты в одном месте</small><i>Открыть →</i></button>${isFounderProfile()?'<button class="admin-module" data-go="promo_admin"><span class="admin-module-icon premium">🎟️</span><b>Промокоды сезона</b><small>Создание кодов, XP и лимиты активаций</small><i>Управлять →</i></button><button class="admin-module" data-go="season_admin"><span class="admin-module-icon premium">🎟️</span><b>Редактор сезонов</b><small>Название, даты, стоимость Pro Pass и 60 наград</small><i>Настроить →</i></button><button class="admin-module" data-go="season_events_admin"><span class="admin-module-icon verify">🎯</span><b>Сезонные события</b><small>Создание испытаний, сроки и награды XP</small><i>Управлять →</i></button>':''}
+      <button class="admin-module" data-go="wheel_admin"><span class="admin-module-icon premium">🎡</span><b>Колесо фортуны</b><small>Статистика прокруток, монеты, награды и история выигрышей</small><i>Управлять →</i></button><button class="admin-module" data-go="payments_admin"><span class="admin-module-icon premium">💳</span><b>Журнал платежей</b><small>Premium, защита команд, колесо, Stars и возвраты в одном месте</small><i>Открыть →</i></button>${isFounderProfile()?'<button class="admin-module" data-go="channel_admin"><span class="admin-module-icon verify">📣</span><b>Публикации канала</b><small>Посты, праздничные шаблоны и расписание</small><i>Управлять →</i></button><button class="admin-module" data-go="promo_admin"><span class="admin-module-icon premium">🎟️</span><b>Промокоды сезона</b><small>Создание кодов, XP и лимиты активаций</small><i>Управлять →</i></button><button class="admin-module" data-go="season_admin"><span class="admin-module-icon premium">🎟️</span><b>Редактор сезонов</b><small>Название, даты, стоимость Pro Pass и 60 наград</small><i>Настроить →</i></button><button class="admin-module" data-go="season_events_admin"><span class="admin-module-icon verify">🎯</span><b>Сезонные события</b><small>Создание испытаний, сроки и награды XP</small><i>Управлять →</i></button>':''}
     </div>
     <section class="admin-security-card"><div><span>🧬</span><div><b>Защита владельца активна</b><small>Аккаунт владельца защищён от блокировки, снятия Premium, синей галочки и значков ролей. Значки администратора и разработчика не выдают доступ к панели.</small></div></div><span class="business-status is-connected">SECURE</span></section>
     <section class="admin-owner-settings">
@@ -1758,6 +1758,99 @@ async function renderAdmin(host) {
     navigateTo('users');
   }));
 }
+
+async function renderChannelAdmin(host) {
+  const {data:owner,error:ownerError}=await supabase.rpc('flamexbot_is_current_user_owner');
+  if(ownerError||owner!==true||!isFounderProfile(state.profile)){
+    host.innerHTML='<div class="page-heading"><div class="eyebrow">OWNER ONLY</div><h1>Нет доступа</h1><p class="muted">Публикациями официального канала управляет только владелец FLAMEXBOT.</p></div>';
+    return;
+  }
+  const {data:posts,error}=await supabase.rpc('admin_list_flamexbot_channel_publications');
+  const templates=[
+    {name:'Новый год',text:'🎆 С Новым годом!\n\nКоманда FLAMEXBOT поздравляет вас с праздником. Спасибо, что остаетесь с нами. В новом году — больше полезных функций, улучшений и новых возможностей!\n\nС теплом, FLAMEXBOT ✦'},
+    {name:'23 февраля',text:'С праздником!\n\nЖелаем уверенности, сил и успехов во всех начинаниях. Спасибо, что вы с FLAMEXBOT! ✦'},
+    {name:'8 марта',text:'🌷 С 8 Марта!\n\nПусть каждый день приносит радость, вдохновение и новые поводы для улыбки. Команда FLAMEXBOT поздравляет вас с праздником!'},
+    {name:'9 мая',text:'Сегодня мы вспоминаем подвиг и мужество людей, подаривших нам мир. Сохраняем память и благодарность. С Днём Победы!'},
+    {name:'День знаний',text:'📚 С Днём знаний!\n\nЖелаем интересных открытий, настойчивости и отличных результатов в новом учебном году!'},
+    {name:'Хэллоуин',text:'🎃 С Хэллоуином!\n\nПусть этот вечер будет атмосферным, весёлым и полным приятных сюрпризов. FLAMEXBOT на связи!'}
+  ];
+  const statusLabels={queued:'В очереди',scheduled:'Запланирован',publishing:'Публикуется',published:'Опубликован',failed:'Ошибка',cancelled:'Отменён'};
+  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · CHANNEL CONTROL</div><h1>Публикации канала 📣</h1><p class="muted">Создание и расписание публикаций в официальном канале @flamexbot1. Перед отправкой сервер проверяет права бота.</p></div>
+    <section class="business-card channel-composer">
+      <div class="section-heading"><div><div class="eyebrow">NEW PUBLICATION</div><h3>Подготовить пост</h3></div><span class="business-status">OWNER ONLY</span></div>
+      <div class="channel-template-list"><span class="muted">Праздничные шаблоны:</span>${templates.map((item,index)=>`<button type="button" class="channel-template" data-template="${index}">${esc(item.name)}</button>`).join('')}</div>
+      <form id="channel-post-form">
+        <label>Тип публикации<select name="post_type"><option value="manual">Обычная публикация</option><option value="holiday">Праздничная публикация</option></select></label>
+        <label>Текст сообщения<textarea name="message_text" maxlength="4096" rows="8" placeholder="Напиши текст поста…" required></textarea></label>
+        <div class="channel-char-count" id="channel-char-count">0 / 4096</div>
+        <label>Дата и время публикации (МСК)<input type="datetime-local" name="scheduled_at"><small>Оставь пустым, чтобы отправить при ближайшем запуске планировщика (до 1 минуты).</small></label>
+        <button class="primary" type="submit">Сохранить публикацию</button>
+      </form>
+      <p class="muted">Канал фиксирован: @flamexbot1. Бот должен быть администратором с правом «Публикация сообщений». Текст отправляется как обычный Telegram-текст без HTML-разметки.</p>
+    </section>
+    <section class="business-card channel-history-card">
+      <div class="section-heading"><div><div class="eyebrow">PUBLICATION QUEUE</div><h3>Расписание и история</h3></div><button type="button" class="outline" id="channel-refresh">Обновить</button></div>
+      ${error?'<p class="business-warning">Не удалось загрузить публикации: '+esc(error.message)+'</p>':''}
+      <div class="channel-publication-list">${(posts||[]).map(post=>`<article class="channel-publication-row">
+        <div class="channel-publication-top"><span class="channel-post-kind">${post.post_type==='holiday'?'ПРАЗДНИК':'ПОСТ'}</span><span class="channel-post-status status-${esc(post.status)}">${esc(statusLabels[post.status]||post.status)}</span></div>
+        <p>${esc(post.message_text||'')}</p>
+        <small>${post.status==='published'?'Опубликован: '+formatMskDateTime(post.published_at):'Запланирован: '+formatMskDateTime(post.scheduled_at)} · ${esc(post.channel_username||'@flamexbot1')}</small>
+        ${post.last_error?'<div class="channel-post-error">'+esc(post.last_error)+'</div>':''}
+        ${post.telegram_message_id?'<small>Telegram message ID: '+Number(post.telegram_message_id)+'</small>':''}
+        ${['queued','scheduled','failed'].includes(post.status)?'<div class="channel-post-actions">'+(post.status==='failed'?'<button type="button" class="outline" data-channel-retry="'+post.id+'">Повторить после проверки канала</button>':'')+'<button type="button" class="text-button" data-channel-cancel="'+post.id+'">Отменить</button></div>':''}
+      </article>`).join('')||'<div class="empty-state">Публикаций пока нет. Создай первый пост или выбери праздничный шаблон.</div>'}</div>
+    </section>`;
+  const form=host.querySelector('#channel-post-form');
+  const messageInput=form?.querySelector('[name="message_text"]');
+  const counter=host.querySelector('#channel-char-count');
+  messageInput?.addEventListener('input',()=>{counter.textContent=String(messageInput.value.length)+' / 4096';});
+  host.querySelectorAll('[data-template]').forEach(button=>button.addEventListener('click',()=>{
+    const template=templates[Number(button.dataset.template)];if(!template||!form)return;
+    form.querySelector('[name="post_type"]').value='holiday';
+    messageInput.value=template.text;messageInput.dispatchEvent(new Event('input'));
+    messageInput.focus();
+  }));
+  form?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const message=String(messageInput.value||'').trim();
+    if(!message||message.length>4096){toast('Текст должен содержать от 1 до 4096 символов.');return;}
+    const rawSchedule=String(new FormData(form).get('scheduled_at')||'').trim();
+    let scheduledAt=new Date().toISOString();
+    if(rawSchedule){
+      const parsed=new Date(rawSchedule+':00+03:00');
+      if(!Number.isFinite(parsed.getTime())||parsed.getTime()<Date.now()-60000||parsed.getTime()>Date.now()+365*86400000){toast('Проверь дату и время публикации.');return;}
+      scheduledAt=parsed.toISOString();
+    }
+    const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent='Сохраняем…';
+    try{
+      const {error:saveError}=await supabase.rpc('admin_create_flamexbot_channel_publication',{
+        p_post_type:String(new FormData(form).get('post_type')||'manual'),
+        p_message_text:message,
+        p_scheduled_at:scheduledAt
+      });
+      if(saveError)throw saveError;
+      toast(rawSchedule?'Публикация добавлена в расписание.':'Публикация поставлена в очередь.');
+      await renderChannelAdmin(host);
+    }catch(error){toast(error?.message||'Не удалось сохранить публикацию.');}
+    finally{button.disabled=false;button.textContent='Сохранить публикацию';}
+  });
+  host.querySelector('#channel-refresh')?.addEventListener('click',()=>renderChannelAdmin(host));
+  host.querySelectorAll('[data-channel-cancel]').forEach(button=>button.addEventListener('click',async()=>{
+    if(!confirm('Отменить эту публикацию?'))return;
+    button.disabled=true;
+    const {data,error:cancelError}=await supabase.rpc('admin_cancel_flamexbot_channel_publication',{p_id:button.dataset.channelCancel});
+    if(cancelError||data!==true){toast(cancelError?.message||'Публикацию уже нельзя отменить.');button.disabled=false;return;}
+    toast('Публикация отменена.');await renderChannelAdmin(host);
+  }));
+  host.querySelectorAll('[data-channel-retry]').forEach(button=>button.addEventListener('click',async()=>{
+    if(!confirm('Проверил канал и права бота? Повторная отправка может создать дубликат, если Telegram принял предыдущий запрос. Продолжить?'))return;
+    button.disabled=true;
+    const {data,error:retryError}=await supabase.rpc('admin_retry_flamexbot_channel_publication',{p_id:button.dataset.channelRetry});
+    if(retryError||data!==true){toast(retryError?.message||'Не удалось повторить публикацию.');button.disabled=false;return;}
+    toast('Публикация возвращена в очередь.');await renderChannelAdmin(host);
+  }));
+}
+
 
 async function renderPaymentJournal(host){
  const load=async()=>{
