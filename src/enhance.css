@@ -420,3 +420,9 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 
 .managed-group-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media(max-width:540px){.managed-group-head-actions{width:100%;justify-content:space-between}}
+
+.assistant-business-chats-panel{margin:14px 0}
+.assistant-business-chat{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.assistant-business-chat>span{display:grid;gap:4px;min-width:0}
+.assistant-business-chat b{font-size:13px;overflow-wrap:anywhere}
+.assistant-business-chat small{font-size:10px;color:var(--muted)}
