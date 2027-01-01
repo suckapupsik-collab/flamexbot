@@ -64,3 +64,12 @@ test("Mini App does not expose a standalone statistics page",()=>{
   assert.doesNotMatch(main,/stats:\s*['"]Статистика/);
   assert.doesNotMatch(main,/data-go=["']stats["']/);
 });
+
+test("overview-only entrance animation does not run on every Mini App screen",async()=>{
+  const home=await readFile(new URL("../src/home-enhance.css",import.meta.url),"utf8");
+  assert.match(main,/host\.classList\.toggle\('is-home-page',state\.page==='home'\)/);
+  assert.match(home,/#page-content\.is-home-page>\*/);
+  assert.doesNotMatch(home,/#page-content>\*/);
+  assert.match(home,/@media\(max-width:360px\)/);
+  assert.match(home,/#page-content\.is-home-page \.stats-grid/);
+});
