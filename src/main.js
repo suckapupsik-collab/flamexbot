@@ -1816,7 +1816,7 @@ async function renderWheelAdmin(host){
   host.querySelector('#wheel-settings-save')?.addEventListener('click',async()=>{const price=Number(host.querySelector('#wheel-price-setting').value),weekly=Number(host.querySelector('#wheel-weekly-setting').value),status=host.querySelector('#wheel-settings-status'),button=host.querySelector('#wheel-settings-save');if(!Number.isInteger(price)||price<1||price>10000||!Number.isInteger(weekly)||weekly<0||weekly>100){toast('Проверь цену и недельный лимит');return;}button.disabled=true;const {data:result,error:saveError}=await supabase.rpc('admin_save_flamexbot_wheel_settings',{p_spin_price_stars:price,p_premium_weekly_spins:weekly});button.disabled=false;if(saveError||!result?.ok){status.textContent='Ошибка: '+(saveError?.message||'не сохранено');toast('Настройки не сохранены');return;}status.textContent='Сохранено: '+price+' ⭐ за прокрутку, '+weekly+' бесплатных в неделю.';toast('Экономика колеса обновлена');});
   host.querySelector('#wheel-spin-adjust')?.addEventListener('click',async()=>{
     const tg=host.querySelector('#wheel-user-tg').value.trim(),delta=Number(host.querySelector('#wheel-spin-delta').value),reason=host.querySelector('#wheel-spin-reason').value.trim(),status=host.querySelector('#wheel-spin-status'),button=host.querySelector('#wheel-spin-adjust');
-    if(!/^\\d{5,20}$/.test(tg)){toast('Введи корректный Telegram ID');return;}
+    if(!/^\d{5,20}$/.test(tg)){toast('Введи корректный Telegram ID');return;}
     if(!Number.isInteger(delta)||delta===0||Math.abs(delta)>100){toast('Количество: от 1 до 100 или от -1 до -100');return;}
     button.disabled=true;const {data:result,error:adjustError}=await supabase.rpc('admin_adjust_flamexbot_wheel_spins',{p_telegram_user_id:tg,p_delta:delta,p_reason:reason||'Выдано Основателем'});button.disabled=false;
     if(adjustError||!result?.ok){status.textContent='Ошибка: '+(adjustError?.message||'не удалось изменить');toast('Прокрутки не изменены');return;}
@@ -3182,7 +3182,7 @@ async function renderPersonalAssistant(host) {
     root.innerHTML=chats.map(chat=>{
       const id=String(chat.telegram_user_id||chat.telegram_chat_id||'');
       const name=[chat.first_name,chat.last_name].filter(Boolean).join(' ')||(chat.username?'@'+chat.username:'Telegram-чат');
-      return '<div class="assistant-business-chat"><span><b>'+esc(name)+'</b><small>'+(chat.username?'@'+esc(chat.username)+' · ':'')+'ID '+esc(id)+'</small></span><button type="button" class="outline small" data-assistant-exclude-user="'+esc(id)+'" '+(!/^\\d{5,20}$/.test(id)?'disabled':'')+'>В исключения</button></div>';
+      return '<div class="assistant-business-chat"><span><b>'+esc(name)+'</b><small>'+(chat.username?'@'+esc(chat.username)+' · ':'')+'ID '+esc(id)+'</small></span><button type="button" class="outline small" data-assistant-exclude-user="'+esc(id)+'" '+(!/^\d{5,20}$/.test(id)?'disabled':'')+'>В исключения</button></div>';
     }).join('')||'<p class="muted">Подключённых чатов пока нет.</p>';
   };
   const resetForm=()=>{editingRule=null;host.querySelector('#assistant-rule-form')?.reset();host.querySelector('#assistant-rule-id').value='';host.querySelector('#assistant-rule-submit').textContent='Создать правило';};
