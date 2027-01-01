@@ -775,6 +775,244 @@ async function handleManagedGroupMessage(message: any) {
   return true;
 }
 
+const SUPPORT_CATEGORIES: Record<string, string> = {
+  account: "Аккаунт и профиль",
+  business: "Telegram Business",
+  groups: "Управление группами",
+  payments: "Оплата и подписка",
+  bug: "Ошибка или неисправность",
+  other: "Другое",
+};
+function supportDraftSummary(session: any) {
+  const category = SUPPORT_CATEGORIES[String(session?.category || "")] || "Другое";
+  const safe = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return "<b>Проверь обращение</b>\n\n<b>Категория:</b> " + safe(category) +
+    "\n<b>Тема:</b> " + safe(session?.subject) + "\n\n<b>Описание:</b>\n" + safe(session?.description) +
+    "\n\n<b>Вложения:</b> " + (Array.isArray(session?.attachments) && session.attachments.length ? "1 файл" : "нет");
+}
+async function sendSupportDraft(chatId: number, session: any) {
+  await sendRichTelegramMessage(chatId, supportDraftSummary(session), "HTML", {
+    inline_keyboard: [
+      [{ text: "Отправить обращение", callback_data: "fx:support:confirm" }],
+      [{ text: "Отменить", callback_data: "fx:support:cancel" }],
+    ],
+  });
+}
+async function handleSupportIntakeMessage(message: any) {
+  if (!admin || message?.chat?.type !== "private" || !message?.from?.id || message.from.is_bot) return false;
+  const telegramUserId = String(message.from.id);
+  const { data: session, error } = await admin.from("flamexbot_support_intake_sessions")
+    .select("*").eq("telegram_user_id", telegramUserId).maybeSingle();
+  if (error) throw error;
+  if (!session) return false;
+  if (new Date(session.expires_at).getTime() <= Date.now()) {
+    await admin.from("flamexbot_support_intake_sessions").delete().eq("telegram_user_id", telegramUserId);
+    await sendRichTelegramMessage(message.chat.id, "Черновик обращения истёк. Нажми «Техническая поддержка», чтобы начать заново.");
+    return true;
+  }
+  const text = String(message.text || message.caption || "").trim();
+  const now = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  if (session.step === "subject") {
+    if (text.length < 3 || text.length > 160) {
+      await sendRichTelegramMessage(message.chat.id, "Тема должна содержать от 3 до 160 символов. Отправь тему одним сообщением.");
+      return true;
+    }
+    const { error: saveError } = await admin.from("flamexbot_support_intake_sessions")
+      .update({ subject: text, step: "description", updated_at: new Date().toISOString(), expires_at: now })
+      .eq("telegram_user_id", telegramUserId);
+    if (saveError) throw saveError;
+    await sendRichTelegramMessage(message.chat.id, "Теперь подробно опиши проблему. Укажи, что произошло и что ты ожидал получить.");
+    return true;
+  }
+  if (session.step === "description") {
+    if (text.length < 5 || text.length > 10000) {
+      await sendRichTelegramMessage(message.chat.id, "Описание должно содержать от 5 до 10 000 символов. Попробуй ещё раз.");
+      return true;
+    }
+    const { data: updated, error: saveError } = await admin.from("flamexbot_support_intake_sessions")
+      .update({ description: text, step: "attachment", updated_at: new Date().toISOString(), expires_at: now })
+      .eq("telegram_user_id", telegramUserId).select("*").single();
+    if (saveError) throw saveError;
+    await sendRichTelegramMessage(message.chat.id, "Можешь приложить скриншот или документ одним сообщением. Если вложение не нужно, нажми «Пропустить».", "HTML", {
+      inline_keyboard: [[{ text: "Пропустить вложение", callback_data: "fx:support:skip_attachment" }], [{ text: "Отменить", callback_data: "fx:support:cancel" }]],
+    });
+    return true;
+  }
+  if (session.step === "attachment") {
+    let attachment: any = null;
+    if (Array.isArray(message.photo) && message.photo.length) {
+      const photo = [...message.photo].sort((a: any, b: any) => Number(b.file_size || 0) - Number(a.file_size || 0)).at(-1);
+      const largest = message.photo[message.photo.length - 1];
+      attachment = { type: "photo", file_id: largest.file_id, file_unique_id: largest.file_unique_id, file_size: largest.file_size || null };
+    } else if (message.document?.file_id) {
+      const doc = message.document;
+      if (Number(doc.file_size || 0) > 10 * 1024 * 1024) {
+        await sendRichTelegramMessage(message.chat.id, "Файл слишком большой. Максимальный размер вложения — 10 МБ.");
+        return true;
+      }
+      attachment = { type: "document", file_id: doc.file_id, file_unique_id: doc.file_unique_id, file_name: doc.file_name || "document", mime_type: doc.mime_type || null, file_size: doc.file_size || null };
+    } else if (/^(?:\/skip|пропустить|без вложения)$/i.test(text)) {
+      attachment = null;
+    } else {
+      await sendRichTelegramMessage(message.chat.id, "Отправь фотографию или документ либо нажми «Пропустить вложение».");
+      return true;
+    }
+    const { data: updated, error: saveError } = await admin.from("flamexbot_support_intake_sessions")
+      .update({ attachments: attachment ? [attachment] : [], step: "confirm", updated_at: new Date().toISOString(), expires_at: now })
+      .eq("telegram_user_id", telegramUserId).select("*").single();
+    if (saveError) throw saveError;
+    await sendSupportDraft(message.chat.id, updated);
+    return true;
+  }
+  if (session.step === "confirm") {
+    await sendSupportDraft(message.chat.id, session);
+    return true;
+  }
+  if (session.step === "reply_ticket" && session.reply_ticket_id) {
+    if (!text || text.length > 10000) {
+      await sendRichTelegramMessage(message.chat.id, "Ответ должен содержать от 1 до 10 000 символов.");
+      return true;
+    }
+    const { data: ticket, error: ticketError } = await admin.from("flamexbot_support_tickets")
+      .select("id,ticket_number,profile_id,telegram_user_id,status").eq("id", session.reply_ticket_id)
+      .eq("telegram_user_id", telegramUserId).maybeSingle();
+    if (ticketError) throw ticketError;
+    if (!ticket || ticket.status === "closed") {
+      await admin.from("flamexbot_support_intake_sessions").delete().eq("telegram_user_id", telegramUserId);
+      await sendRichTelegramMessage(message.chat.id, "Обращение не найдено или уже закрыто. Создай новое обращение через меню поддержки.");
+      return true;
+    }
+    const { error: messageError } = await admin.from("flamexbot_support_messages").insert({
+      ticket_id: ticket.id, author_profile_id: ticket.profile_id, author_telegram_id: telegramUserId,
+      author_role: "user", message_text: text, attachments: [],
+    });
+    if (messageError) throw messageError;
+    await admin.from("flamexbot_support_tickets").update({ status: "open", updated_at: new Date().toISOString() }).eq("id", ticket.id);
+    await admin.from("flamexbot_support_intake_sessions").delete().eq("telegram_user_id", telegramUserId);
+    await sendRichTelegramMessage(message.chat.id, "Ответ добавлен в обращение #" + ticket.ticket_number + ". Сотрудник поддержки получит уведомление.");
+    await ensureFounderIdentity();
+    if (FOUNDER_TELEGRAM_ID) await sendRichTelegramMessage(Number(FOUNDER_TELEGRAM_ID), "Новое сообщение в обращении #" + ticket.ticket_number + ".");
+    return true;
+  }
+  return false;
+}
+async function handleSupportCallback(callback: any) {
+  if (!admin || !callback?.from?.id || callback.message?.chat?.type !== "private") return false;
+  const telegramUserId = String(callback.from.id);
+  const chatId = Number(callback.message.chat.id);
+  const data = String(callback.data || "");
+  await telegram("answerCallbackQuery", { callback_query_id: callback.id });
+  if (data === "fx:support:start") {
+    const { data: profile, error } = await admin.from("profiles").select("id,telegram_id,is_banned")
+      .eq("telegram_id", telegramUserId).maybeSingle();
+    if (error) throw error;
+    if (!profile || profile.is_banned) {
+      await sendRichTelegramMessage(chatId, "Сначала зарегистрируйся в FLAMEXBOT и привяжи Telegram к аккаунту.");
+      return true;
+    }
+    const { error: sessionError } = await admin.from("flamexbot_support_intake_sessions").upsert({
+      telegram_user_id: telegramUserId, profile_id: profile.id, step: "category", category: null,
+      subject: null, description: null, attachments: [], reply_ticket_id: null,
+      expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(), updated_at: new Date().toISOString(),
+    }, { onConflict: "telegram_user_id" });
+    if (sessionError) throw sessionError;
+    await sendRichTelegramMessage(chatId, "<b>Техническая поддержка</b>\nВыбери категорию обращения:", "HTML", {
+      inline_keyboard: [
+        [{ text: "Аккаунт и профиль", callback_data: "fx:support:category:account" }],
+        [{ text: "Telegram Business", callback_data: "fx:support:category:business" }],
+        [{ text: "Группы", callback_data: "fx:support:category:groups" }],
+        [{ text: "Оплата и подписка", callback_data: "fx:support:category:payments" }],
+        [{ text: "Ошибка или неисправность", callback_data: "fx:support:category:bug" }],
+        [{ text: "Другое", callback_data: "fx:support:category:other" }],
+        [{ text: "Отменить", callback_data: "fx:support:cancel" }],
+      ],
+    });
+    return true;
+  }
+  if (data.startsWith("fx:support:category:")) {
+    const category = data.slice("fx:support:category:".length);
+    if (!SUPPORT_CATEGORIES[category]) return true;
+    const { data: session, error } = await admin.from("flamexbot_support_intake_sessions").select("step")
+      .eq("telegram_user_id", telegramUserId).maybeSingle();
+    if (error) throw error;
+    if (session?.step !== "category") {
+      await sendRichTelegramMessage(chatId, "Сессия обращения истекла. Нажми «Техническая поддержка» ещё раз.");
+      return true;
+    }
+    const { error: updateError } = await admin.from("flamexbot_support_intake_sessions")
+      .update({ category, step: "subject", updated_at: new Date().toISOString(), expires_at: new Date(Date.now() + 3600000).toISOString() })
+      .eq("telegram_user_id", telegramUserId);
+    if (updateError) throw updateError;
+    await sendRichTelegramMessage(chatId, "Укажи краткую тему обращения (от 3 до 160 символов).");
+    return true;
+  }
+  if (data === "fx:support:skip_attachment") {
+    const { data: session, error } = await admin.from("flamexbot_support_intake_sessions").select("*")
+      .eq("telegram_user_id", telegramUserId).eq("step", "attachment").maybeSingle();
+    if (error) throw error;
+    if (!session) { await sendRichTelegramMessage(chatId, "Сессия обращения истекла. Начни заново через меню поддержки."); return true; }
+    const { data: updated, error: updateError } = await admin.from("flamexbot_support_intake_sessions")
+      .update({ attachments: [], step: "confirm", updated_at: new Date().toISOString() })
+      .eq("telegram_user_id", telegramUserId).select("*").single();
+    if (updateError) throw updateError;
+    await sendSupportDraft(chatId, updated);
+    return true;
+  }
+  if (data === "fx:support:cancel") {
+    await admin.from("flamexbot_support_intake_sessions").delete().eq("telegram_user_id", telegramUserId);
+    await sendRichTelegramMessage(chatId, "Создание обращения отменено.");
+    return true;
+  }
+  if (data === "fx:support:confirm") {
+    const { data: session, error } = await admin.from("flamexbot_support_intake_sessions").select("*")
+      .eq("telegram_user_id", telegramUserId).eq("step", "confirm").maybeSingle();
+    if (error) throw error;
+    if (!session || new Date(session.expires_at).getTime() <= Date.now()) {
+      await sendRichTelegramMessage(chatId, "Черновик обращения истёк. Начни заново через меню поддержки.");
+      return true;
+    }
+    const user = callback.from;
+    const { data: ticket, error: ticketError } = await admin.from("flamexbot_support_tickets").insert({
+      profile_id: session.profile_id, telegram_user_id: telegramUserId,
+      telegram_username: user.username || null,
+      display_name: [user.first_name, user.last_name].filter(Boolean).join(" ") || "Пользователь",
+      category: SUPPORT_CATEGORIES[session.category] || "Другое",
+      subject: session.subject, description: session.description, status: "open",
+    }).select("id,ticket_number").single();
+    if (ticketError) throw ticketError;
+    const { error: messageError } = await admin.from("flamexbot_support_messages").insert({
+      ticket_id: ticket.id, author_profile_id: session.profile_id, author_telegram_id: telegramUserId,
+      author_role: "user", message_text: session.description, attachments: session.attachments || [],
+    });
+    if (messageError) throw messageError;
+    await admin.from("flamexbot_support_intake_sessions").delete().eq("telegram_user_id", telegramUserId);
+    await admin.from("flamexbot_support_audit").insert({ ticket_id: ticket.id, action: "ticket_created", details: { category: session.category } });
+    await sendRichTelegramMessage(chatId, "Обращение #" + ticket.ticket_number + " принято. Ответ поддержки придёт сюда в Telegram.", "HTML", {
+      inline_keyboard: [[{ text: "Ответить в обращении", callback_data: "fx:support:reply:" + ticket.id }]],
+    });
+    await ensureFounderIdentity();
+    if (FOUNDER_TELEGRAM_ID) await sendRichTelegramMessage(Number(FOUNDER_TELEGRAM_ID), "Новое обращение #" + ticket.ticket_number + "\n" + String(session.subject || "").slice(0, 150));
+    return true;
+  }
+  if (data.startsWith("fx:support:reply:")) {
+    const ticketId = data.slice("fx:support:reply:".length);
+    const { data: ticket, error } = await admin.from("flamexbot_support_tickets").select("id,status")
+      .eq("id", ticketId).eq("telegram_user_id", telegramUserId).maybeSingle();
+    if (error) throw error;
+    if (!ticket || ticket.status === "closed") {
+      await sendRichTelegramMessage(chatId, "Обращение не найдено или закрыто.");
+      return true;
+    }
+    await admin.from("flamexbot_support_intake_sessions").upsert({
+      telegram_user_id: telegramUserId, profile_id: (await admin.from("profiles").select("id").eq("telegram_id", telegramUserId).single()).data.id,
+      step: "reply_ticket", reply_ticket_id: ticket.id, expires_at: new Date(Date.now() + 3600000).toISOString(), updated_at: new Date().toISOString(),
+    }, { onConflict: "telegram_user_id" });
+    await sendRichTelegramMessage(chatId, "Напиши ответ для обращения. Сообщение будет добавлено в историю тикета.");
+    return true;
+  }
+  return false;
+}
+
 let telegramGlobalSetupPromise: Promise<void> | null = null;
 const telegramChatMenuSetup = new Map<string, Promise<void>>();
 
@@ -4746,9 +4984,17 @@ async function processTelegramUpdate(update: any) {
       if (handledStickerMenuMessage) return new Response("OK", { status: 200 });
     }
     if (update.message?.chat?.type === "private" && update.message.from?.id && !update.message.from.is_bot && !update.message.successful_payment) {
+      const supportHandled = await handleSupportIntakeMessage(update.message);
+      if (supportHandled) return new Response("OK", { status: 200 });
       await saveBotInboxMessage(update.message);
     }
-    if (update.callback_query?.data === "fx:check_subscription") {
+    if (String(update.callback_query?.data || "").startsWith("fx:support:")) {
+      try { await handleSupportCallback(update.callback_query); }
+      catch (supportError) {
+        console.error("Support ticket callback failed:", (supportError as any)?.message || supportError);
+        await sendRichTelegramMessage(update.callback_query.message?.chat?.id ?? update.callback_query.from.id, "Не удалось выполнить действие с обращением. Попробуй ещё раз позже.");
+      }
+    } else if (update.callback_query?.data === "fx:check_subscription") {
       const checkUserId = update.callback_query.from?.id;
       try {
         const subscribed = checkUserId != null && await isRequiredChannelMember(checkUserId);
@@ -5061,6 +5307,7 @@ async function processTelegramUpdate(update: any) {
       const requestedGuide = startMatch?.[1] === "connect_guide";
       const startMarkup = { inline_keyboard: [
         [{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }],
+        [{ text: "Техническая поддержка", callback_data: "fx:support:start" }],
         [{ text: "🖼 Управление стикер-паком", callback_data: "fx:stickerpacks:list" }],        ...(!businessConnected ? [[{ text: "Инструкция к подключению", callback_data: "fx:connect_guide" }]] : []),
       ] };
       const { data: startBanner, error: startBannerError } = await admin.from("flamexbot_bot_banners")
