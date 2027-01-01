@@ -131,7 +131,9 @@ function initializeTelegramMiniApp() {
   updateViewport();
   updateTelegramTheme();
   const startParam = String(webApp.initDataUnsafe?.start_param || '').toLowerCase();
-  if (startParam === 'quotes' || startParam === 'quote') state.page = 'commands';
+  const requestedPage = String(new URLSearchParams(window.location.search).get('fx_page') || '').toLowerCase();
+  if (['support_center','assistant','groups'].includes(requestedPage)) state.page = requestedPage;
+  else if (startParam === 'quotes' || startParam === 'quote') state.page = 'commands';
 
   if (typeof webApp.onEvent === 'function') {
     webApp.onEvent('viewportChanged', updateViewport);
