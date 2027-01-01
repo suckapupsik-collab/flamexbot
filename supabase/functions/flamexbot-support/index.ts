@@ -269,7 +269,7 @@ Deno.serve(async(req:Request)=>{
       if(insertError)throw insertError;
       const status=internal?access.ticket.status:"waiting_user";
       await admin.from("flamexbot_support_tickets").update({status,updated_at:new Date().toISOString()}).eq("id",ticketId);
-      await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:userId,action:internal?"internal_note":"reply_sent",details:{}});
+      await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:isStaff?userId:null,action:internal?"internal_note":"reply_sent",details:{profile_id:userId}});
       return reply({ok:true,telegram_delivered:!internal});
     }
     if(action==="set_priority"){
@@ -291,7 +291,7 @@ Deno.serve(async(req:Request)=>{
       const now=new Date().toISOString();
       const {error}=await ticketQuery().update({status,updated_at:now,closed_at:status==="closed"?now:null}).eq("id",ticketId);
       if(error)throw error;
-      await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:userId,action:"status_changed",details:{status}});
+      await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:isStaff?userId:null,action:"status_changed",details:{status,profile_id:userId}});
       if(access.ticket.status!==status){
         const labels:Record<string,string>={open:"Открыто",in_progress:"В работе",waiting_user:"Ожидает вашего ответа",resolved:"Решено",closed:"Закрыто"};
         await telegram("sendMessage",{chat_id:Number(access.ticket.telegram_user_id),text:"Статус обращения #"+access.ticket.ticket_number+" изменён: "+labels[status]+"."}).catch((notifyError:any)=>console.warn("SUPPORT_STATUS_NOTIFY_FAILED",notifyError?.message||notifyError));
@@ -308,7 +308,7 @@ Deno.serve(async(req:Request)=>{
       }
       const {error}=await ticketQuery().update({assigned_to:assignee,updated_at:new Date().toISOString()}).eq("id",ticketId);
       if(error)throw error;
-      await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:userId,action:"assigned",details:{assignee_profile_id:assignee}});
+      await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:isStaff?userId:null,action:"assigned",details:{assignee_profile_id:assignee,profile_id:userId}});
       return reply({ok:true});
     }
     if(action==="staff_list"){
