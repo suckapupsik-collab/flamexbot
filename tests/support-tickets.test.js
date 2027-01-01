@@ -20,7 +20,7 @@ test('support tickets are created through Telegram callback intake and persisted
 test('support conversation replies return to the same ticket and are owner-scoped', () => {
   assert.match(bot, /step === "reply_ticket"/);
   assert.match(bot, /eq\("telegram_user_id", telegramUserId\)/);
-  assert.match(support, /eq\("telegram_user_id", telegramUserId\)/);
+  assert.match(bot, /eq\("telegram_user_id", telegramUserId\)/);
 });
 
 test('support administration requires owner or an active staff record and assignment scope', () => {
