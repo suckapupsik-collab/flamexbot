@@ -668,6 +668,14 @@ async function handleManagedGroupMessage(message: any) {
   const { data: settings, error: settingsError } = await admin.from("flamexbot_group_settings")
     .select("moderation,welcome,goodbye,rules_text,raid_protection").eq("group_id", group.id).maybeSingle();
   if (settingsError) throw settingsError;
+  if (message.from?.id && !message.from.is_bot) {
+    const { error: memberError } = await admin.rpc("record_flamexbot_group_member", {
+      p_group_id: group.id, p_telegram_user_id: String(message.from.id),
+      p_username: message.from.username || null, p_first_name: message.from.first_name || null,
+      p_last_name: message.from.last_name || null,
+    });
+    if (memberError) console.warn("GROUP_MEMBER_DIRECTORY_UPDATE_FAILED", memberError.message);
+  }
 
   const safeHtml = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   if (Array.isArray(message.new_chat_members) && settings?.welcome?.enabled === true) {
