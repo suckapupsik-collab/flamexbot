@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [bot, main, donationInvoice, musicSearch, donationsSql, rateLimitSql, steamStart, steamCallback, steamSql, channelSql, donationRateLimitSql, donorSql] = await Promise.all([
+const [bot, main, donationInvoice, musicSearch, donationsSql, rateLimitSql, steamStart, steamCallback, steamSql, channelSql, donationRateLimitSql, donorSql, publicProfilesSql] = await Promise.all([
   read("../supabase/functions/flamexbot-bot/index.ts"),
   read("../src/main.js"),
   read("../supabase/functions/create-donation-invoice/index.ts"),
@@ -16,6 +16,7 @@ const [bot, main, donationInvoice, musicSearch, donationsSql, rateLimitSql, stea
   read("../supabase/migrations/20270101211107_channel_publications_and_holiday_scheduler.sql"),
   read("../supabase/migrations/20270101211419_donation_invoice_rate_limit.sql"),
   read("../supabase/migrations/20270101211445_public_opt_in_donor_board.sql"),
+  read("../supabase/migrations/20270101211607_secure_public_profiles_view.sql"),
 ]);
 
 test("Telegram Stars donations are fulfilled only after a validated successful payment", () => {
@@ -103,4 +104,12 @@ test("channel publishing is owner-only and scheduled by the existing minute tick
   assert.match(main, /async function renderChannelAdmin\(host\)/);
   assert.match(main, /admin_create_flamexbot_channel_publication/);
   assert.match(main, /data-go="channel_admin"/);
+});
+
+test("public profile directory uses an invoker view over a safe RLS-filtered mirror", () => {
+  assert.match(publicProfilesSql, /security_invoker = true/);
+  assert.match(publicProfilesSql, /is_public=true/);
+  assert.match(publicProfilesSql, /Public can read visible public profiles/);
+  assert.match(publicProfilesSql, /sync_flamexbot_public_profile/);
+  assert.doesNotMatch(publicProfilesSql, /telegram_id,.*ban_reason/s);
 });
