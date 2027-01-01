@@ -1195,6 +1195,17 @@ async function processPersonalAutoReplies(message: any, connection: any) {
       if (!incoming) continue;
       const keywords = Array.isArray(rule.keywords) ? rule.keywords.map((word: any) => String(word).trim().toLocaleLowerCase()).filter(Boolean) : [];
       if (!keywords.some((word: string) => normalized.includes(word))) continue;
+    } else if (rule.trigger_type === "phrase") {
+      if (!incoming) continue;
+      const phrases = Array.isArray(rule.keywords) ? rule.keywords.map((word: any) => String(word).trim().toLocaleLowerCase()).filter(Boolean) : [];
+      if (!phrases.some((phrase: string) => normalized === phrase)) continue;
+    } else if (rule.trigger_type === "user") {
+      const allowedUsers = Array.isArray(rule.target_telegram_ids) ? rule.target_telegram_ids.map(String) : [];
+      if (!allowedUsers.includes(senderId)) continue;
+    } else if (rule.trigger_type === "absence") {
+      if (rule.schedule_enabled !== true) continue;
+    } else if (rule.trigger_type !== "any") {
+      continue;
     }
     if (rule.schedule_enabled === true) {
       const start = String(rule.active_start || "").slice(0, 5);
