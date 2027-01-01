@@ -98,50 +98,44 @@ Deno.serve(async (req: Request) => {
       if (!isGroupAdmin(botMember)) return reply({ error: "bot_admin_required" }, 409);
 
       if (action === "group_stats") {
-        const since = new Date(Date.now() - 7 * 86400000).toISOString();
         const [
-          { count: observedMembers, error: membersCountError },
-          { count: activeMembers7d, error: activeCountError },
-          { count: events7d, error: eventsCountError },
+          { data: aggregate, error: aggregateError },
           { data: topMembers, error: topMembersError },
           { data: recentEvents, error: recentEventsError },
         ] = await Promise.all([
-          admin.from("flamexbot_group_members").select("telegram_user_id", { count: "exact", head: true }).eq("group_id", groupId),
-          admin.from("flamexbot_group_members").select("telegram_user_id", { count: "exact", head: true }).eq("group_id", groupId).gte("last_seen_at", since),
-          admin.from("flamexbot_group_events").select("id", { count: "exact", head: true }).eq("group_id", groupId).gte("created_at", since),
+          admin.rpc("flamexbot_group_stats", { p_group_id: groupId }),
           admin.from("flamexbot_group_members").select("telegram_user_id,username,first_name,last_name,message_count,last_seen_at")
             .eq("group_id", groupId).order("message_count", { ascending: false }).order("last_seen_at", { ascending: false }).limit(5),
-          admin.from("flamexbot_group_events").select("event_type,created_at,details")
-            .eq("group_id", groupId).order("created_at", { ascending: false }).limit(12),
+          admin.from("flamexbot_group_events").select("event_type,created_at,details,actor_telegram_id,target_telegram_id")
+            .eq("group_id", groupId).order("created_at", { ascending: false }).limit(20),
         ]);
-        if (membersCountError) throw membersCountError;
-        if (activeCountError) throw activeCountError;
-        if (eventsCountError) throw eventsCountError;
+        if (aggregateError) throw aggregateError;
         if (topMembersError) throw topMembersError;
         if (recentEventsError) throw recentEventsError;
-        const messageCount = (topMembers || []).reduce((sum: number, member: any) => sum + Number(member.message_count || 0), 0);
         return reply({ ok: true, stats: {
-          observed_members: observedMembers || 0,
-          active_members_7d: activeMembers7d || 0,
-          events_7d: events7d || 0,
+          ...(aggregate || {}),
           top_members: topMembers || [],
           recent_events: recentEvents || [],
-          top_five_message_count: messageCount,
-          message_count_scope: "top_five_only",
         }});
       }
 
       if (action === "list_members") {
-        const search = String(body?.search || "").trim().replace(/[%_,.()]/g, " ").slice(0, 80);
-        let query = admin.from("flamexbot_group_members").select("telegram_user_id,username,first_name,last_name,message_count,first_seen_at,last_seen_at")
-          .eq("group_id", groupId).order("last_seen_at", { ascending: false }).limit(50);
+        const search = String(body?.search || "").trim().replace(/^@/, "").replace(/[%_,.()]/g, " ").slice(0, 80);
+        const limit = Math.max(1, Math.min(100, Number.isInteger(Number(body?.limit)) ? Number(body.limit) : 25));
+        const offset = Math.max(0, Math.min(100000, Number.isInteger(Number(body?.offset)) ? Number(body.offset) : 0));
+        let query = admin.from("flamexbot_group_members")
+          .select("telegram_user_id,username,first_name,last_name,message_count,first_seen_at,last_seen_at", { count: "exact" })
+          .eq("group_id", groupId).order("last_seen_at", { ascending: false }).order("telegram_user_id", { ascending: true })
+          .range(offset, offset + limit - 1);
         if (search) {
           if (/^\d{5,20}$/.test(search)) query = query.or("telegram_user_id.eq." + search + ",username.ilike.%"+search+"%");
           else query = query.or("username.ilike.%"+search+"%,first_name.ilike.%"+search+"%,last_name.ilike.%"+search+"%");
         }
-        const { data, error } = await query;
+        const { data, error, count } = await query;
         if (error) throw error;
-        return reply({ ok: true, members: data || [], directory_scope: "observed_members_only" });
+        const total = count || 0;
+        return reply({ ok: true, members: data || [], total, offset, limit, has_more: offset + (data || []).length < total,
+          directory_scope: "observed_members_only" });
       }
 
       if (action === "list_moderation") {
