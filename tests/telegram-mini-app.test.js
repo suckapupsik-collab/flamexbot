@@ -32,3 +32,12 @@ test("Mini App opts into edge-to-edge viewport and CSS reads stable Telegram vie
   assert.match(styles, /--flamex-content-safe-area-bottom/);
   assert.match(styles, /env\(safe-area-inset-bottom, 0px\)/);
 });
+
+test("internal navigation integrates Telegram BackButton and browser history",()=>{
+  assert.match(main,/BackButton\.onClick\(handleMiniAppBack\)/);
+  assert.match(main,/window\.history\.pushState\(\{flamexbotMiniApp:true,page\}/);
+  assert.match(main,/window\.addEventListener\('popstate'/);
+  assert.match(main,/state\.pageStack\.pop\(\)/);
+  assert.match(main,/button\.show\?\.\(\)/);
+  assert.match(main,/button\.hide\?\.\(\)/);
+});
