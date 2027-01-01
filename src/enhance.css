@@ -346,3 +346,7 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.assistant-panel,.assistant-connection-panel{background:#17151f}}
 @media(max-width:760px){.assistant-layout{grid-template-columns:1fr}}
 @media(max-width:420px){.assistant-time-row{grid-template-columns:repeat(2,minmax(0,1fr))}.assistant-rule-card{grid-template-columns:1fr}.assistant-rule-actions{display:flex;flex-wrap:wrap;justify-items:start;justify-content:flex-start}}
+
+
+.support-ticket-audit{display:grid;gap:5px;margin:10px 0;padding:10px;border:1px dashed rgba(190,166,235,.22);border-radius:10px;background:rgba(255,255,255,.02)}
+.support-ticket-audit b{font-size:10px}.support-ticket-audit small{font-size:9px;color:var(--muted)}
