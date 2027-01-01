@@ -560,7 +560,8 @@ function renderAuth({ registration = false } = {}) {
       <section class="auth-panel"><div class="mobile-brand brand"><span class="brand-mark">✦</span> FLAMEXBOT</div><div class="auth-card">
         <div class="eyebrow">ТВОЁ ПРОСТРАНСТВО НАЧИНАЕТСЯ ЗДЕСЬ</div><h2>${registration ? 'Регистрация в FLAMEXBOT' : 'Войти через Telegram'}</h2><p class="muted">${registration ? 'Создай свой аккаунт прямо в Mini App. Без регистрации пользоваться FLAMEXBOT нельзя.' : 'Один быстрый вход — и все твои переписки, огоньки и настройки будут под рукой.'}</p>
         <button class="telegram-login full" id="telegram-login" ${inTelegram ? '' : 'disabled'}><span>✈</span> ${registration ? 'Зарегистрироваться через Telegram' : 'Продолжить через Telegram'}</button>
-        <p class="auth-note">${inTelegram ? 'Подтверди вход, чтобы открыть своё пространство FLAMEXBOT.' : 'Открой FLAMEXBOT через кнопку Mini App в нашем Telegram-боте.'}</p>
+        <p class="auth-note">${inTelegram ? 'Подтверди вход, чтобы открыть своё пространство FLAMEXBOT.' : 'Mini App работает внутри Telegram. В браузере авторизация недоступна.'}</p>
+        ${inTelegram ? '' : '<a class="primary telegram-return-link" href="https://t.me/Flamexgame">Вернуться в Telegram-бот</a>'}
         <div class="auth-error" id="auth-error"></div>
       </div><div class="panel-bottom">ТВОИ ЛЮДИ. ТВОЯ ИСТОРИЯ. ТВОЙ ОГОНЁК.</div></section>
     </main><div class="toast"></div>`;
