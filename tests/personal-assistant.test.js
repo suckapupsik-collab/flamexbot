@@ -39,3 +39,10 @@ test('auto-reply rules and execution history are isolated by profile and read-on
   assert.match(schema, /flamexbot_personal_automation_events/);
   assert.match(schema, /revoke insert, update, delete on public\.flamexbot_personal_auto_reply_rules/);
 });
+
+test('auto-reply execution claims each Telegram message before sending',async()=>{
+  const migration=await readFile(new URL('../supabase/migrations/20270101220000_automation_idempotency.sql',import.meta.url),'utf8');
+  assert.match(bot,/status: "skipped", reason: "processing"/);
+  assert.match(bot,/claimError\?\.code === "23505"/);
+  assert.match(migration,/flamexbot_personal_auto_reply_message_once/);
+});
