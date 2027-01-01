@@ -13,7 +13,7 @@ const supabase = SUPABASE_URL && SUPABASE_KEY && !SUPABASE_KEY.startsWith('YOUR_
   ? createClient(SUPABASE_URL, SUPABASE_KEY)
   : null;
 
-const state = { access: null, session: null, profile: null, profileBadges: [], profileTitles: [], directoryQuery: '', directoryOffset: 0, recapData: null, subscription: null, businessConnection: null, businessRights: null, isAdmin: false, isSupportStaff: false, page: 'home', pageStack: [], telegramBackButtonBound: false, browserPopstateBound: false, busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, selectedManagedGroupId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, newYearSnowResize: null, newYearSnowMotionQuery: null, newYearSnowMotionHandler: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
+const state = { access: null, session: null, profile: null, profileBadges: [], profileTitles: [], directoryQuery: '', directoryOffset: 0, recapData: null, subscription: null, businessConnection: null, businessRights: null, isAdmin: false, isSupportStaff: false, isSupportAdmin: false, page: 'home', pageStack: [], telegramBackButtonBound: false, browserPopstateBound: false, busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, selectedManagedGroupId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, newYearSnowResize: null, newYearSnowMotionQuery: null, newYearSnowMotionHandler: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
 const app = document.querySelector('#app');
 const esc = (v = '') => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials = name => (name || 'F').trim().slice(0, 1).toUpperCase();
@@ -727,7 +727,7 @@ function renderApp() {
     ['commands',featureIllustration('tools','Все команды','menu-illustration'),'Все команды','Полный список команд'],
     ['tariffs',featureIllustration('tariffs','Тарифы','menu-illustration'),'Тарифы','Подписка и дополнения'],
     ['profile',featureIllustration('profile','Профиль','menu-illustration'),'Профиль','Настройки аккаунта'],
-    ['support_center',featureIllustration('support','Техподдержка','menu-illustration'),'Техподдержка',state.isAdmin||state.isSupportStaff?'Управление обращениями':'Мои обращения'],
+    ['support_center',featureIllustration('support','Техподдержка','menu-illustration'),'Техподдержка',state.isSupportAdmin?'Управление обращениями':'Мои обращения'],
     ...(state.isAdmin?[['users',featureIllustration('users','Управление пользователями','menu-illustration'),'Управление пользователями','Поиск, карточки и действия'],['admin',featureIllustration('settings','Админ-панель','menu-illustration'),'Админ-панель','Управление проектом']]:[])
   ];
   app.innerHTML=`
@@ -2921,7 +2921,7 @@ async function renderMySupport(host) {
 }
 
 async function renderSupportCenter(host) {
-  host.innerHTML = '<section class="page-heading"><div class="eyebrow">FLAMEXBOT · SUPPORT DESK</div><h1>Техническая поддержка</h1><p class="muted">Обращения пользователей и история ответов.</p></section><section class="support-template-panel"><div class="section-heading"><h3>Шаблоны ответов</h3></div><div id="support-template-list"><p class="muted">Загружаем шаблоны…</p></div><form id="support-template-form" hidden><input type="hidden" name="id"><input name="title" maxlength="80" placeholder="Название шаблона" required><textarea name="content" rows="3" maxlength="10000" placeholder="Текст ответа. Переменные: {name}, {ticket_number}" required></textarea><button class="outline small" type="submit">Сохранить шаблон</button><button class="outline small" type="button" id="support-template-cancel">Отмена</button></form></section><section class="support-template-panel"><div class="section-heading"><h3>Категории обращений</h3></div><div id="support-category-list"><p class="muted">Загружаем категории…</p></div><form id="support-category-form" hidden><input type="hidden" name="slug"><input name="title" maxlength="60" placeholder="Название категории" required><input name="description" maxlength="160" placeholder="Краткое описание (необязательно)"><input name="sort_order" type="number" min="0" max="10000" value="100" placeholder="Порядок"><button class="outline small" type="submit">Сохранить категорию</button><button class="outline small" type="button" id="support-category-cancel">Отмена</button></form></section><div class="support-ticket-toolbar"><input id="support-ticket-search" type="search" placeholder="Номер обращения или тема…"><select id="support-ticket-filter"><option value="">Все статусы</option><option value="open">Открытые</option><option value="in_progress">В работе</option><option value="waiting_user">Ожидают пользователя</option><option value="resolved">Решённые</option><option value="closed">Закрытые</option></select><button class="outline small" id="support-ticket-refresh" type="button">↻</button></div><div class="support-ticket-workspace"><aside class="support-ticket-list-panel"><div class="section-heading"><h3>Обращения</h3></div><div id="support-ticket-list"></div></aside><section id="support-ticket-detail" class="support-ticket-detail-panel"><div class="empty-state">Выбери обращение.</div></section></div><section class="support-staff-panel" id="support-staff-panel" hidden><div class="section-heading"><h3>Сотрудники поддержки</h3></div><form id="support-staff-add"><input name="profile_id" placeholder="UUID профиля сотрудника" required><button class="outline small" type="submit">Добавить</button></form><div id="support-staff-list"></div></section>';
+  host.innerHTML = '<section class="page-heading"><div class="eyebrow">FLAMEXBOT · SUPPORT DESK</div><h1>Техническая поддержка</h1><p class="muted">Обращения пользователей и история ответов.</p></section><section class="support-template-panel"><div class="section-heading"><h3>Шаблоны ответов</h3></div><div id="support-template-list"><p class="muted">Загружаем шаблоны…</p></div><form id="support-template-form" hidden><input type="hidden" name="id"><input name="title" maxlength="80" placeholder="Название шаблона" required><textarea name="content" rows="3" maxlength="10000" placeholder="Текст ответа. Переменные: {name}, {ticket_number}" required></textarea><button class="outline small" type="submit">Сохранить шаблон</button><button class="outline small" type="button" id="support-template-cancel">Отмена</button></form></section><section class="support-template-panel"><div class="section-heading"><h3>Категории обращений</h3></div><div id="support-category-list"><p class="muted">Загружаем категории…</p></div><form id="support-category-form" hidden><input type="hidden" name="slug"><input name="title" maxlength="60" placeholder="Название категории" required><input name="description" maxlength="160" placeholder="Краткое описание (необязательно)"><input name="sort_order" type="number" min="0" max="10000" value="100" placeholder="Порядок"><button class="outline small" type="submit">Сохранить категорию</button><button class="outline small" type="button" id="support-category-cancel">Отмена</button></form></section><div class="support-ticket-toolbar"><input id="support-ticket-search" type="search" placeholder="Номер обращения или тема…"><select id="support-ticket-filter"><option value="">Все статусы</option><option value="open">Открытые</option><option value="in_progress">В работе</option><option value="waiting_user">Ожидают пользователя</option><option value="resolved">Решённые</option><option value="closed">Закрытые</option></select><button class="outline small" id="support-ticket-refresh" type="button">↻</button></div><div class="support-ticket-workspace"><aside class="support-ticket-list-panel"><div class="section-heading"><h3>Обращения</h3></div><div id="support-ticket-list"></div></aside><section id="support-ticket-detail" class="support-ticket-detail-panel"><div class="empty-state">Выбери обращение.</div></section></div><section class="support-staff-panel" id="support-staff-panel" hidden><div class="section-heading"><h3>Сотрудники поддержки</h3></div><form id="support-staff-add"><input name="profile_id" placeholder="UUID профиля сотрудника" required><select name="role"><option value="agent">Сотрудник</option><option value="support_admin">Администратор поддержки</option></select><button class="outline small" type="submit">Добавить</button></form><div id="support-staff-list"></div></section>';
   const call = async body => {
     const result = await supabase.functions.invoke('flamexbot-support', { body });
     if (result.error || result.data?.error) throw new Error(result.data?.message || result.data?.error || result.error?.message || 'Ошибка поддержки');
@@ -2931,23 +2931,23 @@ async function renderSupportCenter(host) {
   let templates = [];
   const templateRoot = host.querySelector('#support-template-list');
   const templateForm = host.querySelector('#support-template-form');
-  if(state.isAdmin&&templateForm)templateForm.hidden=false;
+  if(state.isSupportAdmin&&templateForm)templateForm.hidden=false;
   const categoryRoot=host.querySelector('#support-category-list');
   const categoryForm=host.querySelector('#support-category-form');
-  if(state.isAdmin&&categoryForm)categoryForm.hidden=false;
+  if(state.isSupportAdmin&&categoryForm)categoryForm.hidden=false;
   const loadSupportCategories=async()=>{
     const data=await call({action:'category_list'});
     const categories=data.categories||[];
     host.__supportCategories=categories;
     const root=host.querySelector('#support-category-list');
-    if(root)root.innerHTML=categories.map(item=>'<article class="support-template-row"><div><b>'+esc(item.title)+(item.is_active?'':' · выключена')+'</b><small>'+esc(item.slug)+(item.description?' · '+esc(item.description):'')+' · порядок '+Number(item.sort_order||0)+'</small></div>'+(state.isAdmin?'<div class="support-template-actions"><button type="button" class="outline small" data-support-category-edit="'+esc(item.slug)+'">Изменить</button>'+(item.is_active?'<button type="button" class="outline small" data-support-category-disable="'+esc(item.slug)+'">Отключить</button>':'')+'</div>':'')+'</article>').join('')||'<p class="muted">Категорий пока нет.</p>';
+    if(root)root.innerHTML=categories.map(item=>'<article class="support-template-row"><div><b>'+esc(item.title)+(item.is_active?'':' · выключена')+'</b><small>'+esc(item.slug)+(item.description?' · '+esc(item.description):'')+' · порядок '+Number(item.sort_order||0)+'</small></div>'+(state.isSupportAdmin?'<div class="support-template-actions"><button type="button" class="outline small" data-support-category-edit="'+esc(item.slug)+'">Изменить</button>'+(item.is_active?'<button type="button" class="outline small" data-support-category-disable="'+esc(item.slug)+'">Отключить</button>':'')+'</div>':'')+'</article>').join('')||'<p class="muted">Категорий пока нет.</p>';
   };
   const loadTemplates = async () => {
     const data = await call({ action: 'template_list' });
     templates = data.templates || [];
     host.__supportTemplates=templates;
     const currentTemplateRoot=host.querySelector('#support-template-list');
-    if(currentTemplateRoot)currentTemplateRoot.innerHTML=templates.map(item=>'<article class="support-template-row"><div><b>'+esc(item.title)+'</b><small>'+esc(item.content.slice(0,180))+'</small></div><div class="support-template-actions"><button type="button" class="outline small" data-support-template-use="'+esc(item.id)+'">Вставить</button>'+(state.isAdmin?'<button type="button" class="outline small" data-support-template-edit="'+esc(item.id)+'">Изменить</button><button type="button" class="outline small" data-support-template-delete="'+esc(item.id)+'">Удалить</button>':'')+'</div></article>').join('')||'<p class="muted">Шаблонов пока нет.</p>';
+    if(currentTemplateRoot)currentTemplateRoot.innerHTML=templates.map(item=>'<article class="support-template-row"><div><b>'+esc(item.title)+'</b><small>'+esc(item.content.slice(0,180))+'</small></div><div class="support-template-actions"><button type="button" class="outline small" data-support-template-use="'+esc(item.id)+'">Вставить</button>'+(state.isSupportAdmin?'<button type="button" class="outline small" data-support-template-edit="'+esc(item.id)+'">Изменить</button><button type="button" class="outline small" data-support-template-delete="'+esc(item.id)+'">Удалить</button>':'')+'</div></article>').join('')||'<p class="muted">Шаблонов пока нет.</p>';
   };
 
   let tickets = [];
@@ -2959,7 +2959,7 @@ async function renderSupportCenter(host) {
     listRoot.innerHTML = tickets.map(ticket =>
       '<button type="button" class="support-ticket-choice ' + (ticket.id === selectedId ? 'selected' : '') + '" data-support-ticket="' + esc(ticket.id) + '">' +
       '<span><b>#' + Number(ticket.ticket_number) + ' · ' + esc(ticket.subject) + '</b><small>' + esc(ticket.display_name || ticket.telegram_username || ticket.telegram_user_id) + ' · ' + esc((host.__supportCategories||[]).find(item=>item.slug===ticket.category)?.title||ticket.category) + '</small></span>' +
-      '<i class="support-status-pill">' + esc(labels[ticket.status] || ticket.status) + '</i></button>'
+      '<i class="support-status-pill">' + esc(labels[ticket.status] || ticket.status) + '</i><small class="support-priority-label">'+esc(({normal:'Обычный',high:'Повышенный',critical:'Критический'}[ticket.priority]||'Обычный'))+'</small></button>'
     ).join('') || '<p class="muted">Обращений пока нет.</p>';
   };
   const loadDetail = async id => {
@@ -2977,7 +2977,7 @@ async function renderSupportCenter(host) {
         return '<article class="support-ticket-message ' + role + '"><small>' + esc(labels[message.author_role] || ({ user: 'Пользователь', agent: 'Поддержка', owner: 'Владелец', internal: 'Внутренняя заметка' }[message.author_role] || message.author_role)) + ' · ' + esc(formatMskDateTime(message.created_at)) + '</small><p>' + esc(message.message_text || '') + '</p>' + attachments + '</article>';
       }).join('') + '</div>' +
       (audit.length ? '<div class="support-ticket-audit"><b>История действий</b>' + audit.map(item => '<small>' + esc(({ticket_created:'Обращение создано',reply_sent:'Ответ отправлен',internal_note:'Добавлена заметка',status_changed:'Изменён статус',assigned:'Назначен сотрудник'}[item.action] || item.action)) + ' · ' + esc(formatMskDateTime(item.created_at)) + '</small>').join('') + '</div>' : '') +
-      '<form id="support-ticket-status-form" data-ticket-id="' + esc(ticket.id) + '"><label>Статус<select name="status">' + Object.entries(labels).map(([key, value]) => '<option value="' + key + '" ' + (ticket.status === key ? 'selected' : '') + '>' + value + '</option>').join('') + '</select></label>' + (state.isAdmin ? '<label>Ответственный<select name="assignee_profile_id"><option value="">Не назначен</option>' + staffRows.map(item => '<option value="' + esc(item.profile_id) + '" ' + (ticket.assigned_to === item.profile_id ? 'selected' : '') + '>' + esc(item.profiles?.display_name || item.profiles?.username || item.profiles?.telegram_id || item.profile_id) + '</option>').join('') + '</select></label>' : '') + '<button class="outline small" type="submit">Сохранить</button></form>' +
+      '<form id="support-ticket-status-form" data-ticket-id="' + esc(ticket.id) + '"><label>Статус<select name="status">' + Object.entries(labels).map(([key, value]) => '<option value="' + key + '" ' + (ticket.status === key ? 'selected' : '') + '>' + value + '</option>').join('') + '</select></label>' + (state.isSupportAdmin ? '<label>Приоритет<select name="priority"><option value="normal" '+(ticket.priority==='normal'?'selected':'')+'>Обычный</option><option value="high" '+(ticket.priority==='high'?'selected':'')+'>Повышенный</option><option value="critical" '+(ticket.priority==='critical'?'selected':'')+'>Критический</option></select></label>' : '') + (state.isSupportAdmin ? '<label>Ответственный<select name="assignee_profile_id"><option value="">Не назначен</option>' + staffRows.map(item => '<option value="' + esc(item.profile_id) + '" ' + (ticket.assigned_to === item.profile_id ? 'selected' : '') + '>' + esc(item.profiles?.display_name || item.profiles?.username || item.profiles?.telegram_id || item.profile_id) + '</option>').join('') + '</select></label>' : '') + '<button class="outline small" type="submit">Сохранить</button></form>' +
       '<form id="support-ticket-reply-form" data-ticket-id="' + esc(ticket.id) + '"><textarea name="content" rows="3" maxlength="10000" placeholder="Ответ пользователю или внутренняя заметка…" required></textarea><label class="support-internal-toggle"><input type="checkbox" name="internal"> Внутренняя заметка</label><button class="primary" type="submit">Отправить</button></form>';
     renderList();
   };
@@ -3074,26 +3074,30 @@ async function renderSupportCenter(host) {
         const fd = new FormData(form);
         try {
           await call({ action: 'status', ticket_id: form.dataset.ticketId, status: String(fd.get('status') || 'open') });
-          if (state.isAdmin) await call({ action: 'assign', ticket_id: form.dataset.ticketId, assignee_profile_id: String(fd.get('assignee_profile_id') || '') || null });
+          if (state.isSupportAdmin) {
+            await call({ action: 'set_priority', ticket_id: form.dataset.ticketId, priority: String(fd.get('priority') || 'normal') });
+            await call({ action: 'assign', ticket_id: form.dataset.ticketId, assignee_profile_id: String(fd.get('assignee_profile_id') || '') || null });
+          }
           toast('Обращение обновлено.'); await loadList();
         } catch (error) { toast(error.message || 'Не удалось обновить обращение.'); }
       } else if (form.id === 'support-staff-add') {
         event.preventDefault();
         const fd = new FormData(form);
-        try { await call({ action: 'staff_add', profile_id: String(fd.get('profile_id') || '') }); toast('Сотрудник добавлен.'); form.reset(); await loadStaff(); }
+        try { await call({ action: 'staff_add', profile_id: String(fd.get('profile_id') || ''), role: String(fd.get('role') || 'agent') }); toast('Сотрудник добавлен.'); form.reset(); await loadStaff(); }
         catch (error) { toast(error.message || 'Не удалось добавить сотрудника.'); }
       }
     });
     host.addEventListener('change', event => { if (event.target.id === 'support-ticket-filter') loadList().catch(error => toast(error.message)); });
     host.addEventListener('keydown', event => { if (event.target.id === 'support-ticket-search' && event.key === 'Enter') { event.preventDefault(); loadList().catch(error => toast(error.message)); } });
   }
-  if (state.isAdmin) host.querySelector('#support-staff-panel').hidden = false;
+  if (state.isSupportAdmin) host.querySelector('#support-staff-panel').hidden = false;
+  if (!state.isAdmin) host.querySelector('#support-staff-add').hidden = true;
   async function loadStaff() {
-    if (!state.isAdmin) return;
+    if (!state.isSupportAdmin) return;
     const data = await call({ action: 'staff_list' });
     staffRows = data.staff || [];
     const root = host.querySelector('#support-staff-list');
-    if (root) root.innerHTML = staffRows.map(item => '<div class="support-staff-row"><span><b>' + esc(item.profiles?.display_name || item.profiles?.username || item.profiles?.telegram_id || item.profile_id) + '</b><small>' + esc(item.role) + '</small></span><button type="button" class="outline small" data-support-staff-remove="' + esc(item.profile_id) + '">Убрать</button></div>').join('') || '<p class="muted">Дополнительных сотрудников нет.</p>';
+    if (root) root.innerHTML = staffRows.map(item => '<div class="support-staff-row"><span><b>' + esc(item.profiles?.display_name || item.profiles?.username || item.profiles?.telegram_id || item.profile_id) + '</b><small>' + esc(item.role==='support_admin'?'Администратор поддержки':'Сотрудник') + '</small></span>'+(state.isAdmin?'<button type="button" class="outline small" data-support-staff-remove="' + esc(item.profile_id) + '">Убрать</button>':'')+'</div>').join('') || '<p class="muted">Дополнительных сотрудников нет.</p>';
   }
   try { await loadStaff(); await loadTemplates(); await loadSupportCategories(); await loadList(); } catch (error) { toast(error.message || 'Не удалось загрузить обращения.'); }
 }
@@ -4698,6 +4702,7 @@ async function clearUserScopedState() {
   state.businessRights=null;
   state.isAdmin=false;
   state.isSupportStaff=false;
+  state.isSupportAdmin=false;
   state.streaks=[];
   state.businessChats=[];
   state.activeBusinessChat=null;
@@ -4772,7 +4777,7 @@ async function boot(session) {
     supabase.from('profile_badges').select('badge_code').eq('user_id',session.user.id),
     supabase.from('user_subscriptions').select('plan,starts_at,expires_at').eq('user_id',session.user.id).maybeSingle(),
     supabase.rpc('is_flamexbot_admin'),
-    supabase.from('flamexbot_support_staff').select('is_active').eq('profile_id',session.user.id).maybeSingle()
+    supabase.from('flamexbot_support_staff').select('role,is_active').eq('profile_id',session.user.id).maybeSingle()
   ]);
   if(profileResult.error)console.warn('Profile load:',profileResult.error.message);
   if(profileResult.data?.is_banned){
@@ -4807,6 +4812,7 @@ async function boot(session) {
   applyTheme(state.profile.theme);
   state.isAdmin=!adminResult.error&&adminResult.data===true;
   state.isSupportStaff=!supportStaffResult.error&&supportStaffResult.data?.is_active===true;
+  state.isSupportAdmin=state.isAdmin||(state.isSupportStaff&&['support_admin','owner'].includes(String(supportStaffResult.data?.role||'')));
   renderApp();
   startNewYearEventStatusPolling();
   Promise.all([
