@@ -54,7 +54,7 @@ Deno.serve(async(req:Request)=>{
       if(action==="my_list"){
         const status=String(body?.status||"");
         let query=admin.from("flamexbot_support_tickets")
-          .select("id,ticket_number,category,subject,status,created_at,updated_at,closed_at", {count:"exact"})
+          .select("id,ticket_number,category,subject,status,priority,created_at,updated_at,closed_at", {count:"exact"})
           .eq("profile_id",userId).order("updated_at",{ascending:false});
         if(["open","in_progress","waiting_user","resolved","closed"].includes(status))query=query.eq("status",status);
         const search=String(body?.search||"").trim().slice(0,80).replace(/[%_,.()]/g," ");
@@ -195,7 +195,7 @@ Deno.serve(async(req:Request)=>{
       return reply({ok:true,categories:data||[]});
     }
     if(action==="category_save"){
-      if(!isOwner)return reply({error:"owner_required"},403);
+      if(!canManageSupport)return reply({error:"support_admin_required"},403);
       const slug=String(body?.slug||"").trim().toLowerCase();
       const title=String(body?.title||"").trim();
       const description=String(body?.description||"").trim().slice(0,160);
@@ -208,7 +208,7 @@ Deno.serve(async(req:Request)=>{
       return reply({ok:true,category:data});
     }
     if(action==="category_disable"){
-      if(!isOwner)return reply({error:"owner_required"},403);
+      if(!canManageSupport)return reply({error:"support_admin_required"},403);
       const slug=String(body?.slug||"").trim().toLowerCase();
       if(!/^[a-z0-9_]{2,32}$/.test(slug))return reply({error:"invalid_category_slug"},400);
       if(slug==="other")return reply({error:"default_category_required",message:"Категорию «Другое» нельзя отключить."},409);
@@ -280,7 +280,7 @@ Deno.serve(async(req:Request)=>{
       if(!access.ticket)return reply({error:access.error},access.error==="forbidden"?403:404);
       const {error}=await ticketQuery().update({priority,updated_at:new Date().toISOString()}).eq("id",ticketId);
       if(error)throw error;
-      await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:userId,action:"priority_changed",details:{priority}});
+      await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:isStaff?userId:null,action:"priority_changed",details:{priority}});
       return reply({ok:true,priority});
     }
     if(action==="status"){
