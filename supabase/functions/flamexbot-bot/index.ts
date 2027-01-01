@@ -1013,7 +1013,7 @@ async function handleSupportCallback(callback: any) {
   }
   if (data.startsWith("fx:support:reply:")) {
     const ticketId = data.slice("fx:support:reply:".length);
-    const { data: ticket, error } = await admin.from("flamexbot_support_tickets").select("id,status")
+    const { data: ticket, error } = await admin.from("flamexbot_support_tickets").select("id,status,profile_id")
       .eq("id", ticketId).eq("telegram_user_id", telegramUserId).maybeSingle();
     if (error) throw error;
     if (!ticket || ticket.status === "closed") {
@@ -1021,7 +1021,7 @@ async function handleSupportCallback(callback: any) {
       return true;
     }
     await admin.from("flamexbot_support_intake_sessions").upsert({
-      telegram_user_id: telegramUserId, profile_id: (await admin.from("profiles").select("id").eq("telegram_id", telegramUserId).single()).data.id,
+      telegram_user_id: telegramUserId, profile_id: ticket.profile_id,
       step: "reply_ticket", reply_ticket_id: ticket.id, expires_at: new Date(Date.now() + 3600000).toISOString(), updated_at: new Date().toISOString(),
     }, { onConflict: "telegram_user_id" });
     await sendRichTelegramMessage(chatId, "Напиши ответ для обращения. Сообщение будет добавлено в историю тикета.");
