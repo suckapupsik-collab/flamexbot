@@ -2752,3 +2752,32 @@ span.avatar-fallback{display:inline-grid;place-items:center;aspect-ratio:1/1}
 .music-track-actions a{font-size:10px;color:#ffad7b;text-decoration:none}
 .music-track-actions a:hover{text-decoration:underline}
 @media(max-width:700px){.music-search-form{grid-template-columns:1fr}.music-search-form button{width:100%;justify-content:center}.music-result{align-items:flex-start}.music-artwork{width:54px;height:54px}.music-track-actions audio{width:min(100%,220px)}}
+
+
+/* Steam account and game library */
+.steam-account-card{background:radial-gradient(ellipse at 90% 0%,rgba(95,154,205,.12),transparent 42%),linear-gradient(145deg,#1b1b1b,#151515)}
+.steam-profile-head{display:flex;align-items:center;gap:14px;min-width:0}
+.steam-avatar,.steam-avatar-fallback{width:64px;height:64px;flex:none;border-radius:13px;object-fit:cover;background:#202a33}
+.steam-avatar-fallback{display:grid;place-items:center;color:#8dbce3;font-size:27px}
+.steam-profile-copy{display:grid;gap:5px;min-width:0;flex:1}
+.steam-profile-copy>b{font:800 16px Manrope,sans-serif;overflow-wrap:anywhere}
+.steam-profile-copy>small{font-size:10px;color:#8c9298;overflow-wrap:anywhere}
+.steam-profile-copy>a{font-size:10px;color:#8ebde3;text-decoration:none}
+.steam-profile-copy>a:hover{text-decoration:underline}
+.steam-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:20px 0}
+.steam-stats>div{display:grid;gap:5px;padding:14px;border:1px solid #303941;border-radius:11px;background:#1a2026}
+.steam-stats b{font:800 23px Manrope;color:#d9e8f4}
+.steam-stats small{font-size:10px;color:#8794a0}
+.steam-game-list{display:grid;gap:7px;margin:12px 0 16px}
+.steam-game-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border:1px solid #30363c;border-radius:9px;background:#191e23}
+.steam-game-row>div{display:grid;gap:4px;min-width:0}
+.steam-game-row b{font-size:11px;overflow-wrap:anywhere}
+.steam-game-row small{font-size:9px;color:#76818b}
+.steam-game-row>strong{font-size:11px;color:#a6c8e2;white-space:nowrap}
+.steam-unlinked{text-align:center;padding:18px 5px 22px}
+.steam-logo-mark{width:62px;height:62px;margin:0 auto 15px;display:grid;place-items:center;border:1px solid #3c5264;border-radius:19px;background:#1b2935;color:#a8c9e5;font-size:30px}
+.steam-unlinked h3{font:800 20px Manrope;margin:0}
+.steam-unlinked .muted{max-width:470px;margin:9px auto 15px;font-size:12px}
+.steam-connect-actions{margin:18px 0 12px}
+.steam-connect-actions .primary{width:100%;justify-content:center}
+@media(max-width:540px){.steam-profile-head{align-items:flex-start;flex-wrap:wrap}.steam-profile-head .business-status{margin-left:78px}.steam-avatar,.steam-avatar-fallback{width:56px;height:56px}.steam-stats b{font-size:20px}}
