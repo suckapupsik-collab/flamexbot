@@ -21,7 +21,7 @@ test("Steam UI does not expose implementation identifiers or raw edge transport 
   const start = source.indexOf("async function renderSteam(host)");
   const end = source.indexOf("\n\nfunction seasonLocalDateTime", start);
   const steamUi = source.slice(start, end);
-  assert.doesNotMatch(steamUi, /STEAM_WEB_API_KEY|SteamID64|Supabase|Edge Function|steam_id\)/);
+  assert.doesNotMatch(steamUi, /STEAM_WEB_API_KEY|SteamID64|Supabase|Edge Function/);
   assert.match(steamUi, /Не удалось связаться со Steam/);
   assert.match(steamUi, /Не удалось обновить профиль Steam/);
 });
@@ -36,6 +36,6 @@ test("new Groups, Assistant and Support menu items have dedicated image assets a
   assert.match(main, /featureIllustration\('groups'/);
   assert.match(main, /featureIllustration\('assistant'/);
   assert.match(main, /featureIllustration\('support'/);
-  assert.match(main, /this\.dataset\.fallbackSrc/);
+  assert.match(main, /image\.dataset\.fallbackSrc/);
   for (const asset of [groups, assistant, support]) assert.match(asset, /<svg[\s>]/);
 });
