@@ -8,6 +8,7 @@ const edge=await readFile(new URL("../supabase/functions/flamexbot-username-find
 const migration=await readFile(new URL("../supabase/migrations/20261231120000_public_username_checks_secure_titles_and_avatars.sql",import.meta.url),"utf8");
 const uniquenessMigration=await readFile(new URL("../supabase/migrations/20261231104000_flamexbot_username_single_result_checker.sql",import.meta.url),"utf8");
 const fragmentParser=await readFile(new URL("../supabase/functions/flamexbot-username-finder/fragment-page-parser.js",import.meta.url),"utf8");
+const evidence=await readFile(new URL("../supabase/functions/flamexbot-username-finder/evidence-classifier.js",import.meta.url),"utf8");
 
 test("Username Finder preserves user-owned search history, favourites and saved names",()=>{
   for(const table of ["flamexbot_username_searches","flamexbot_username_favorites","flamexbot_username_watches"]){
@@ -32,10 +33,10 @@ test("public checks never claim guaranteed availability for a personal username"
   assert.match(edge,/telegram_public_page/);
   assert.match(edge,/fragment_public_page/);
   assert.match(edge,/public_search_index/);
-  assert.match(edge,/pageNegative&&searchNegative&&fragmentInconclusive/);
+  assert.match(evidence,/pageNegative&&searchNegative&&fragmentInconclusive/);
   assert.doesNotMatch(edge,/botNegative/);
-  assert.match(edge,/availability_guaranteed:false/);
-  assert.match(edge,/status:"suspected_free"/);
+  assert.match(evidence,/availability_guaranteed:false/);
+  assert.match(evidence,/status: "suspected_free"/);
   assert.doesNotMatch(edge,/status:"free"|confirmed:true/);
 });
 
@@ -43,8 +44,8 @@ test("public sources classify positive evidence and never turn a failed lookup i
   assert.match(edge,/status:"found"/);
   assert.match(edge,/classifyFragmentUsernamePage/);
   assert.match(fragmentParser,/FRAGMENT_USERNAME_TAKEN/);
-  assert.match(edge,/status:"occupied"/);
-  assert.match(edge,/INSUFFICIENT_PUBLIC_EVIDENCE/);
+  assert.match(evidence,/status: "occupied"/);
+  assert.match(evidence,/INSUFFICIENT_PUBLIC_EVIDENCE/);
   assert.match(edge,/PUBLIC_PAGE_NOT_FOUND/);
   assert.match(edge,/BOT_API_DOES_NOT_RESOLVE_PERSONAL_USERNAMES/);
   assert.match(fragmentParser,/FRAGMENT_PUBLIC_PAGE_BLOCKED/);
@@ -68,16 +69,15 @@ test("previously checked usernames are excluded from later searches",()=>{
   assert.match(migration,/status='suspected_free' where status='free'/);
 });
 
-test("Telegram positive evidence takes priority over Fragment listings",()=>{
-  const checker=edge.slice(edge.indexOf("async function checkCandidate"),edge.indexOf("\nDeno.serve"));
-  const occupied=checker.indexOf('methods.some(x=>x.status==="found")');
-  const fragment=checker.indexOf('fragment?.status==="listed"');
-  assert.ok(occupied>=0&&fragment>occupied,"occupied usernames must not be labelled as Fragment");
+test("a confirmed Fragment auction is distinct from a Telegram public profile",()=>{
+  const fragment=evidence.indexOf('fragment?.status === "listed"');
+  const occupied=evidence.indexOf('methods.some((item) => item.status === "found")');
+  assert.ok(fragment>=0&&occupied>fragment,"a confirmed auction must be classified before generic occupancy");
 });
 
 test("getChat negative responses cannot imply that a personal username is free",()=>{
   assert.match(edge,/BOT_API_DOES_NOT_RESOLVE_PERSONAL_USERNAMES/);
-  assert.match(edge,/pageNegative&&searchNegative/);
+  assert.match(evidence,/pageNegative&&searchNegative/);
   assert.doesNotMatch(edge,/botNegative|CHAT_NOT_FOUND/);
 });
 
@@ -102,9 +102,8 @@ test("history reservations happen before checking and are atomically finalized",
   const checker=edge.indexOf("await checkCandidate(candidate.username)");
   assert.ok(reservation>0&&checker>reservation);
 });
-test("confirmed Telegram occupancy takes priority over Fragment marketplace status",()=>{
-  const checker=edge.slice(edge.indexOf("async function checkCandidate"),edge.indexOf("\nDeno.serve"));
-  const occupied=checker.indexOf('methods.some(x=>x.status==="found")');
-  const fragment=checker.indexOf('fragment?.status==="listed"');
-  assert.ok(occupied>=0&&fragment>occupied);
+test("Telegram occupancy is retained when Fragment has no confirmed auction",()=>{
+  assert.match(evidence,/methods.some\(\(item\) => item.status === "found"\)/);
+  assert.match(evidence,/fragment\?\.status === "listed"/);
+  assert.match(evidence,/status: "occupied"/);
 });
