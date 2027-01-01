@@ -2587,6 +2587,7 @@ async function renderUsernameFinder(host) {
   const statusLabels={
     checking:['ПРОВЕРКА','is-checking'],
     suspected_free:['ПРЕДПОЛОЖИТЕЛЬНО СВОБОДЕН','is-suspected-free'],
+    inconclusive:['НЕ ПОДТВЕРЖДЕНО','is-unknown'],
     occupied:['ЗАНЯТ','is-occupied'],
     fragment:['FRAGMENT','is-fragment'],
     unavailable:['НЕДОСТУПЕН','is-unavailable'],
@@ -2681,7 +2682,11 @@ async function renderUsernameFinder(host) {
           ?'Подтверждён активный аукцион/листинг Fragment.'
           :result.status==='suspected_free'
             ?'Найден один предположительно свободный username.'
-            :'Проверка завершена.';
+            :result.status==='inconclusive'
+              ?'Статус не подтверждён публичными источниками.'
+              :result.status==='unavailable'
+                ?'Публичные источники временно недоступны.'
+                :'Проверка завершена.';
       }else{
         status.textContent='Не удалось найти предположительно свободный юзернейм. Попробуй ещё раз.';
         toast(data?.message||'Публичных данных недостаточно для результата.');
