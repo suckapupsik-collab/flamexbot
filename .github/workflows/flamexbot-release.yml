@@ -1,0 +1,79 @@
+name: FLAMEXBOT automatic release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flamexbot-release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  publish-release:
+    if: github.event_name == 'workflow_dispatch' || github.event.deleted == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build release payload
+        id: release
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          let range = process.env.BEFORE_SHA && !/^0+$/.test(process.env.BEFORE_SHA)
+            ? `${process.env.BEFORE_SHA}..${process.env.COMMIT_SHA}`
+            : `${process.env.COMMIT_SHA}^..${process.env.COMMIT_SHA}`;
+          let subjects = [];
+          try {
+            subjects = execFileSync('git', ['log', '--format=%s', range], { encoding: 'utf8' })
+              .split('\n').map(x => x.trim()).filter(Boolean).slice(0, 30);
+          } catch {
+            subjects = [execFileSync('git', ['log', '-1', '--format=%s', process.env.COMMIT_SHA], { encoding: 'utf8' }).trim()];
+          }
+          if (!subjects.length) subjects = ['Техническое обновление приложения'];
+          const groups = { features: [], fixes: [], improvements: [], security: [], design: [] };
+          for (const raw of subjects) {
+            const subject = raw.replace(/^[a-z]+(?:\([^)]*\))?!?:\s*/i, '').slice(0, 220);
+            if (/^(feat|feature)(\(|:|\s)/i.test(raw)) groups.features.push(subject);
+            else if (/^(fix|bugfix|hotfix)(\(|:|\s)/i.test(raw)) groups.fixes.push(subject);
+            else if (/security|vulnerab|auth|permission|безопас/i.test(raw)) groups.security.push(subject);
+            else if (/design|ui|ux|style|дизайн|интерфейс/i.test(raw)) groups.design.push(subject);
+            else groups.improvements.push(subject);
+          }
+          const sha = process.env.COMMIT_SHA;
+          const payload = {
+            commit_sha: sha,
+            version: `${pkg.version || '1.0.0'}-${sha.slice(0, 7)}`,
+            title: subjects.length === 1 ? subjects[0].slice(0, 150) : 'Новые изменения и улучшения',
+            summary: `FLAMEXBOT обновлён. В этом релизе: ${subjects.length} изменение(й).`,
+            changes: groups,
+            commits: subjects
+          };
+          fs.writeFileSync('/tmp/flamexbot-release.json', JSON.stringify(payload));
+          console.log(`Prepared ${payload.version} with ${subjects.length} change(s)`);
+          NODE
+
+      - name: Send release to FLAMEXBOT
+        env:
+          WEBHOOK_SECRET: ${{ secrets.FLAMEXBOT_RELEASE_WEBHOOK_SECRET }}
+          WEBHOOK_URL: https://yxmfhnbqzudoiwjlrpui.supabase.co/functions/v1/flamexbot-release-webhook
+        run: |
+          test -n "$WEBHOOK_SECRET" || { echo "::error::Missing repository secret FLAMEXBOT_RELEASE_WEBHOOK_SECRET"; exit 1; }
+          curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-all-errors --retry-delay 3 \
+            -X POST "$WEBHOOK_URL" \
+            -H "content-type: application/json" \
+            -H "x-flamexbot-webhook-secret: $WEBHOOK_SECRET" \
+            --data-binary @/tmp/flamexbot-release.json
