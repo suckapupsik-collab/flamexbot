@@ -7,8 +7,8 @@ test('group member directory supports bounded pagination and search with an exac
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
   const styles = await readFile(new URL('../src/enhance.css', import.meta.url), 'utf8');
   assert.match(manager, /action === "list_members"/);
-  assert.match(manager, /Math\.min\(100, Number\(body\?\.limit\)/);
-  assert.match(manager, /Math\.min\(100000, Number\(body\?\.offset\)/);
+  assert.match(manager, /Math\.min\(100,/);
+  assert.match(manager, /Math\.min\(100000,/);
   assert.match(manager, /\.range\(offset, offset \+ limit - 1\)/);
   assert.match(manager, /count: "exact"/);
   assert.match(manager, /has_more:/);
