@@ -206,6 +206,10 @@ Deno.serve(async (req: Request) => {
       for (const key of ["enabled","links","invites","bad_words","anti_flood","anti_spam","forwards","new_members_restricted","admin_exempt"]) {
         if (typeof incoming.moderation?.[key] === "boolean") moderation[key] = incoming.moderation[key];
       }
+      if (incoming.moderation?.bad_words !== undefined) {
+        const words = Array.isArray(incoming.moderation.bad_words) ? incoming.moderation.bad_words : [];
+        moderation.bad_words = [...new Set(words.map((word: unknown) => String(word).trim().toLocaleLowerCase()).filter((word: string) => word.length >= 2 && word.length <= 64))].slice(0, 100);
+      }
       for (const key of ["warnings_before_mute","warnings_before_ban","warning_expiry_hours"]) {
         if (incoming.moderation?.[key] !== undefined) {
           const value = Number(incoming.moderation[key]);
@@ -223,7 +227,7 @@ Deno.serve(async (req: Request) => {
       }
       const rulesText = incoming.rules_text === undefined ? String(current?.rules_text || "") : String(incoming.rules_text);
       if (rulesText.length > 4000) return reply({ error: "rules_too_long" }, 400);
-      const moderationActive = ["enabled","links","invites","bad_words","anti_flood","anti_spam","forwards"].some(key => moderation[key] === true);
+      const moderationActive = ["enabled","links","invites","anti_flood","anti_spam","forwards"].some(key => moderation[key] === true) || (Array.isArray(moderation.bad_words) && moderation.bad_words.length > 0);
       if (moderationActive && !botRights.can_delete_messages) {
         return reply({ error: "bot_delete_permission_required", message: "Для модерации выдай FLAMEXBOT право удалять сообщения." }, 409);
       }
