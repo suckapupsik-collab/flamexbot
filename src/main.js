@@ -4717,6 +4717,8 @@ async function clearUserScopedState() {
   for (const url of state.groupStickerPreviewUrls.values()) URL.revokeObjectURL(url);
   state.groupStickerPreviewUrls.clear();
   state.page='home';
+  state.pageStack=[];
+  syncMiniAppBackButton();
   state.businessMessages=[];
   state.businessMessagesHasMore=false;
   state.businessMessagesLoadingOlder=false;
