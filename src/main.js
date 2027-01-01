@@ -2829,7 +2829,7 @@ async function renderMySupport(host) {
     detailRoot.innerHTML='<div class="empty-state">Загружаем переписку…</div>';
     const data=await call({action:'my_detail',ticket_id:id});
     const ticket=data.ticket,messages=data.messages||[];
-    const attachments=message=>(message.attachments||[]).map(file=>'<span class="my-support-attachment">📎 '+esc(file.file_name||(file.type==='photo'?'Скриншот':'Вложение'))+'</span>').join('');
+    const attachments=message=>(message.attachments||[]).map((file,index)=>'<button type="button" class="my-support-attachment" data-my-support-attachment="'+esc(message.id)+'" data-attachment-index="'+index+'">📎 '+esc(file.file_name||(file.type==='photo'?'Скриншот':'Вложение'))+'</button>').join('');
     detailRoot.innerHTML='<header class="my-support-detail-head"><div><div class="eyebrow">ОБРАЩЕНИЕ #'+Number(ticket.ticket_number)+'</div><h2>'+esc(ticket.subject)+'</h2><p>'+esc(ticket.category)+' · создано '+esc(formatMskDateTime(ticket.created_at))+'</p></div><span class="support-status-pill">'+esc(labels[ticket.status]||ticket.status)+'</span></header>'+
       '<div class="my-support-thread">'+messages.map(message=>'<article class="my-support-message '+(['owner','agent'].includes(message.author_role)?'staff':'user')+'"><small>'+esc(({owner:'Владелец',agent:'Техподдержка',user:'Вы',system:'Система'}[message.author_role]||'Сообщение'))+' · '+esc(formatMskDateTime(message.created_at))+'</small><p>'+esc(message.message_text||'')+'</p>'+attachments(message)+'</article>').join('')+'</div>'+
       (['closed','resolved'].includes(ticket.status)?'<div class="my-support-closed"><p>Обращение '+(ticket.status==='closed'?'закрыто':'отмечено как решённое')+'. Если проблема осталась, его можно открыть повторно.</p><button class="outline" type="button" id="my-support-reopen" data-ticket-id="'+esc(ticket.id)+'">Открыть повторно</button></div>':'<form id="my-support-reply" data-ticket-id="'+esc(ticket.id)+'"><textarea name="content" rows="3" maxlength="10000" placeholder="Напиши дополнительное сообщение по этому обращению…" required></textarea><button class="primary" type="submit">Отправить сообщение</button></form>');
@@ -2850,6 +2850,25 @@ async function renderMySupport(host) {
       const choice=event.target.closest('[data-my-support-ticket]');
       if(choice){try{await loadDetail(choice.dataset.mySupportTicket);}catch(error){toast(error.message||'Не удалось открыть обращение.');}return;}
       if(event.target.closest('#my-support-refresh')){try{await loadList();toast('Список обновлён.');}catch(error){toast(error.message||'Не удалось обновить список.');}return;}
+      const attachment=event.target.closest('[data-my-support-attachment]');
+      if(attachment){
+        try{
+          const session=(await supabase.auth.getSession()).data.session;
+          const response=await fetch(SUPABASE_URL+'/functions/v1/flamexbot-support',{
+            method:'POST',headers:{Authorization:'Bearer '+session.access_token,apikey:SUPABASE_KEY,'Content-Type':'application/json'},
+            body:JSON.stringify({action:'my_download_attachment',ticket_id:selectedId,message_id:attachment.dataset.mySupportAttachment,index:Number(attachment.dataset.attachmentIndex||0)})
+          });
+          if(!response.ok)throw new Error('Не удалось открыть вложение.');
+          const blob=await response.blob(),url=URL.createObjectURL(blob);
+          const preview=document.createElement('div');preview.className='support-attachment-modal';
+          preview.innerHTML=blob.type.startsWith('image/')?'<div class="support-attachment-dialog"><button type="button" class="support-attachment-close" aria-label="Закрыть">×</button><img alt="Вложение обращения"></div>':'<div class="support-attachment-dialog"><button type="button" class="support-attachment-close" aria-label="Закрыть">×</button><p>Файл из обращения</p><a class="primary" download="support-attachment" href="'+url+'">Скачать вложение</a></div>';
+          if(blob.type.startsWith('image/'))preview.querySelector('img').src=url;
+          host.append(preview);
+          const close=()=>{preview.remove();URL.revokeObjectURL(url);};
+          preview.addEventListener('click',event=>{if(event.target===preview||event.target.closest('.support-attachment-close'))close();});
+        }catch(error){toast(error.message||'Не удалось открыть вложение.');}
+        return;
+      }
       if(event.target.closest('#my-support-new')){
         const url='https://t.me/Flamexgame';
         const webApp=window.Telegram?.WebApp;
