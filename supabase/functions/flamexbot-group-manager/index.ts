@@ -181,6 +181,77 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    if (["list_automations","save_automation","delete_automation","toggle_automation"].includes(action)) {
+      const groupId = String(body?.group_id || "");
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId)) return reply({ error: "invalid_group_id" }, 400);
+      const { data: group, error: groupError } = await admin.from("flamexbot_managed_groups")
+        .select("id,telegram_chat_id,owner_profile_id").eq("id", groupId).eq("owner_profile_id", profileId).maybeSingle();
+      if (groupError) throw groupError;
+      if (!group) return reply({ error: "group_not_found" }, 404);
+      const bot = await telegram("getMe", {});
+      const [userMember, botMember] = await Promise.all([
+        telegram("getChatMember", { chat_id: Number(group.telegram_chat_id), user_id: Number(profile.telegram_id) }),
+        telegram("getChatMember", { chat_id: Number(group.telegram_chat_id), user_id: Number(bot.id) }),
+      ]);
+      if (!isGroupAdmin(userMember)) return reply({ error: "telegram_admin_required" }, 403);
+      if (!isGroupAdmin(botMember)) return reply({ error: "bot_admin_required" }, 409);
+      if (action === "list_automations") {
+        const { data, error } = await admin.from("flamexbot_group_automation_rules").select("*")
+          .eq("group_id", groupId).order("priority", { ascending: true }).order("created_at", { ascending: false }).limit(50);
+        if (error) throw error;
+        return reply({ ok: true, rules: data || [] });
+      }
+      if (action === "save_automation") {
+        const input = body?.rule && typeof body.rule === "object" ? body.rule : {};
+        const name = String(input.name || "").trim();
+        const replyText = String(input.reply_text || "").trim();
+        const triggerType = String(input.trigger_type || "keyword");
+        const keywords = Array.isArray(input.keywords) ? [...new Set(input.keywords.map((item: unknown) => String(item).trim().toLocaleLowerCase()).filter((item: string) => item.length >= 2 && item.length <= 64))].slice(0, 20) : [];
+        const cooldown = Number(input.cooldown_seconds ?? 60);
+        const priority = Number(input.priority ?? 100);
+        const scheduleEnabled = input.schedule_enabled === true;
+        const start = String(input.active_start || ""), end = String(input.active_end || "");
+        if (name.length < 2 || name.length > 80 || replyText.length < 1 || replyText.length > 4000 ||
+          !["any","keyword"].includes(triggerType) || (triggerType === "keyword" && !keywords.length) ||
+          !Number.isInteger(cooldown) || cooldown < 0 || cooldown > 86400 ||
+          !Number.isInteger(priority) || priority < 0 || priority > 1000 ||
+          (scheduleEnabled && (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end)))) {
+          return reply({ error: "invalid_automation_rule" }, 400);
+        }
+        const record = { group_id: groupId, name, trigger_type: triggerType, keywords, reply_text: replyText,
+          schedule_enabled: scheduleEnabled, active_start: scheduleEnabled ? start : null, active_end: scheduleEnabled ? end : null,
+          cooldown_seconds: cooldown, priority, enabled: input.enabled !== false, updated_at: new Date().toISOString() };
+        const id = String(input.id || "");
+        let saved;
+        if (id) {
+          if (!/^[0-9a-f-]{36}$/i.test(id)) return reply({ error: "invalid_automation_id" }, 400);
+          const { data, error } = await admin.from("flamexbot_group_automation_rules").update(record)
+            .eq("id", id).eq("group_id", groupId).select("*").maybeSingle();
+          if (error) throw error;
+          if (!data) return reply({ error: "automation_not_found" }, 404);
+          saved = data;
+        } else {
+          const { data, error } = await admin.from("flamexbot_group_automation_rules").insert(record).select("*").single();
+          if (error) throw error;
+          saved = data;
+        }
+        await admin.from("flamexbot_group_events").insert({ group_id: groupId, event_type: "automation_updated",
+          actor_telegram_id: String(profile.telegram_id), details: { rule_id: saved.id, name } });
+        return reply({ ok: true, rule: saved });
+      }
+      const id = String(body?.id || "");
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return reply({ error: "invalid_automation_id" }, 400);
+      if (action === "delete_automation") {
+        const { error } = await admin.from("flamexbot_group_automation_rules").delete().eq("id", id).eq("group_id", groupId);
+        if (error) throw error;
+      } else {
+        const { error } = await admin.from("flamexbot_group_automation_rules").update({ enabled: body?.enabled === true, updated_at: new Date().toISOString() })
+          .eq("id", id).eq("group_id", groupId);
+        if (error) throw error;
+      }
+      return reply({ ok: true });
+    }
+
     if (action === "update_settings") {
       const groupId = String(body?.group_id || "");
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId)) return reply({ error: "invalid_group_id" }, 400);
