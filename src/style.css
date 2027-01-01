@@ -2815,3 +2815,7 @@ span.avatar-fallback{display:inline-grid;place-items:center;aspect-ratio:1/1}
 .donation-donor-row{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid #342b4c;border-radius:10px;background:rgba(35,29,53,.72);min-width:0}
 .donation-donor-row>b{flex:1;min-width:0;font-size:11px;overflow-wrap:anywhere}
 .donation-donor-row>strong{font-size:10px;color:#f4d45c;white-space:nowrap}
+
+.music-matched-lyrics{margin:7px 0 0;padding:7px 10px;border-left:2px solid #8c63ff;border-radius:0 8px 8px 0;background:rgba(140,99,255,.08);color:var(--text-secondary,#aaa);font-size:12px;line-height:1.45}
+.music-free-fallback{display:inline-flex;align-items:center;gap:7px;margin-top:12px;padding:10px 13px;border:1px solid rgba(140,99,255,.4);border-radius:10px;color:var(--text-primary,#fff);text-decoration:none;background:rgba(140,99,255,.09);font-weight:600}
+.music-free-fallback:hover{background:rgba(140,99,255,.16)}
