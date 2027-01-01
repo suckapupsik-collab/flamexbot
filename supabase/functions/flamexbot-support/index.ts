@@ -36,6 +36,38 @@ Deno.serve(async(req:Request)=>{
     const body=await req.json().catch(()=>({}));
     const action=String(body?.action||"list");
     const isAgent= !isOwner && isStaff;
+    if(action==="template_list"){
+      const {data,error}=await admin.from("flamexbot_support_reply_templates")
+        .select("id,title,content,updated_at").eq("is_active",true).order("updated_at",{ascending:false}).limit(100);
+      if(error)throw error;
+      return reply({ok:true,templates:data||[]});
+    }
+    if(action==="template_save"){
+      if(!isOwner)return reply({error:"owner_required"},403);
+      const id=String(body?.id||"");
+      const title=String(body?.title||"").trim();
+      const content=String(body?.content||"").trim();
+      if(title.length<2||title.length>80||content.length<1||content.length>10000)return reply({error:"invalid_template"},400);
+      const record={title,content,is_active:true,created_by:userId,updated_at:new Date().toISOString()};
+      if(id){
+        if(!/^[0-9a-f-]{36}$/i.test(id))return reply({error:"invalid_template_id"},400);
+        const {data,error}=await admin.from("flamexbot_support_reply_templates").update(record).eq("id",id).select("id,title,content,updated_at").maybeSingle();
+        if(error)throw error;
+        if(!data)return reply({error:"template_not_found"},404);
+        return reply({ok:true,template:data});
+      }
+      const {data,error}=await admin.from("flamexbot_support_reply_templates").insert(record).select("id,title,content,updated_at").single();
+      if(error)throw error;
+      return reply({ok:true,template:data});
+    }
+    if(action==="template_delete"){
+      if(!isOwner)return reply({error:"owner_required"},403);
+      const id=String(body?.id||"");
+      if(!/^[0-9a-f-]{36}$/i.test(id))return reply({error:"invalid_template_id"},400);
+      const {error}=await admin.from("flamexbot_support_reply_templates").delete().eq("id",id);
+      if(error)throw error;
+      return reply({ok:true});
+    }
     const ticketQuery=()=>admin.from("flamexbot_support_tickets");
     const ensureTicketAccess=async(ticketId:string)=>{
       const {data:ticket,error}=await ticketQuery().select("*").eq("id",ticketId).maybeSingle();
