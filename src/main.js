@@ -3126,7 +3126,7 @@ async function renderPersonalAssistant(host) {
     if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'Ошибка личного помощника');
     return data;
   };
-  let rules=[],availableGifts=[],userGifts=[],history=[],editingRule=null,businessStatus=null;
+  let rules=[],availableGifts=[],userGifts=[],history=[],quickReplies=[],editingRule=null,businessStatus=null,editingQuickReply=null;
   const giftCard=(gift,owned=false)=>{
     const details=gift.gift||gift;
     const sticker=details.sticker||gift.sticker||{};
@@ -3145,6 +3145,10 @@ async function renderPersonalAssistant(host) {
     const root=host.querySelector('#assistant-rules');if(!root)return;
     root.innerHTML=rules.map(rule=>'<article class="assistant-rule-card"><div><b>'+esc(rule.name)+'</b><small>'+(rule.trigger_type==='any'?'Любое входящее сообщение':rule.trigger_type==='phrase'?'Точная фраза: '+esc((rule.keywords||[]).join(', ')):rule.trigger_type==='user'?'Выбранные пользователи: '+(rule.target_telegram_ids||[]).length:rule.trigger_type==='absence'?'Режим отсутствия':'Ключевые слова: '+esc((rule.keywords||[]).join(', ')))+' · '+(rule.schedule_enabled?'По расписанию':'Всегда')+'</small><p>'+esc(rule.reply_text)+'</p></div><div class="assistant-rule-actions"><label><input type="checkbox" data-assistant-toggle="'+esc(rule.id)+'" '+(rule.enabled?'checked':'')+'> Вкл.</label><button type="button" class="outline small" data-assistant-edit="'+esc(rule.id)+'">Изменить</button><button type="button" class="outline small" data-assistant-delete="'+esc(rule.id)+'">Удалить</button></div></article>').join('')||'<p class="muted">Правил пока нет. Создай первое правило автоответа.</p>';
   };
+  const renderQuickReplies=()=>{
+    const root=host.querySelector('#assistant-quick-replies-list');if(!root)return;
+    root.innerHTML=quickReplies.map(item=>'<article class="assistant-quick-reply"><div><b>'+esc(item.name)+'</b><small>'+esc(item.category)+'</small><p>'+esc(item.content)+'</p></div><div class="assistant-rule-actions"><button type="button" class="outline small" data-quick-reply-copy="'+esc(item.id)+'">Копировать</button><button type="button" class="outline small" data-quick-reply-edit="'+esc(item.id)+'">Изменить</button><button type="button" class="outline small" data-quick-reply-delete="'+esc(item.id)+'">Удалить</button></div></article>').join('')||'<p class="muted">Шаблонов пока нет. Создай первый быстрый ответ.</p>';
+  };
   const renderGifts=()=>{
     const available=host.querySelector('#assistant-available-gifts'),owned=host.querySelector('#assistant-user-gifts');
     if(available)available.innerHTML=availableGifts.map(gift=>giftCard(gift)).join('')||'<p class="muted">Telegram не вернул доступные подарки.</p>';
@@ -3162,13 +3166,14 @@ async function renderPersonalAssistant(host) {
     });
   };
   const load=async()=>{
-    const [rulesData,statusData,historyData]=await Promise.all([call({action:'list_rules'}),call({action:'business_status'}),call({action:'history'})]);
-    rules=rulesData.rules||[];businessStatus=statusData;history=historyData.events||[];
+    const [rulesData,statusData,historyData,quickReplyData]=await Promise.all([call({action:'list_rules'}),call({action:'business_status'}),call({action:'history'}),call({action:'quick_replies_list'})]);
+    rules=rulesData.rules||[];businessStatus=statusData;history=historyData.events||[];quickReplies=quickReplyData.quick_replies||[];
     const status=host.querySelector('#assistant-business-status');
     if(status)status.innerHTML=statusData.connected&&statusData.can_reply?'<span class="assistant-status-ok">Telegram Business подключён · ответы разрешены</span>':'<span class="assistant-status-warning">Для автоответов подключи Telegram Business и разреши FLAMEXBOT отправлять ответы.</span>';
     const form=host.querySelector('#assistant-rule-form');
     if(form)form.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.name!=='cancel')el.disabled=!(statusData.connected&&statusData.can_reply);});
     renderRules();
+    renderQuickReplies();
     await loadBusinessChats();
     const historyRoot=host.querySelector('#assistant-history');
     if(historyRoot)historyRoot.innerHTML=history.slice(0,20).map(item=>'<div class="assistant-history-row"><b>'+esc(item.status==='sent'?'Ответ отправлен':item.status==='failed'?'Ошибка отправки':'Пропущено')+'</b><small>'+esc(item.reason||item.trigger_type)+' · '+esc(formatMskDateTime(item.created_at))+'</small></div>').join('')||'<p class="muted">История автоматизаций пока пуста.</p>';
@@ -3186,15 +3191,26 @@ async function renderPersonalAssistant(host) {
     }).join('')||'<p class="muted">Подключённых чатов пока нет.</p>';
   };
   const resetForm=()=>{editingRule=null;host.querySelector('#assistant-rule-form')?.reset();host.querySelector('#assistant-rule-id').value='';host.querySelector('#assistant-rule-submit').textContent='Создать правило';};
+  const resetQuickReply=()=>{editingQuickReply=null;host.querySelector('#assistant-quick-reply-form')?.reset();host.querySelector('#assistant-quick-reply-id').value='';host.querySelector('#assistant-quick-reply-submit').textContent='Добавить быстрый ответ';};
   host.innerHTML='<section class="page-heading"><div class="eyebrow">FLAMEXBOT · PERSONAL TOOLS</div><h1>Личный помощник</h1><p class="muted">Автоматизация личных Telegram Business-чатов и просмотр доступных подарков.</p></section>'+
     '<section class="assistant-connection-panel" id="assistant-business-status">Проверяем Telegram Business…</section>'+
     '<section class="assistant-panel assistant-business-chats-panel"><div class="section-heading"><h3>Подключённые чаты</h3><button class="outline small" type="button" id="assistant-refresh-chats">Обновить</button></div><p class="muted">Добавляй отдельные чаты в исключения конкретного правила автоответа.</p><div id="assistant-business-chats"><p class="muted">Загружаем чаты…</p></div></section>'+
     '<div class="assistant-layout"><section class="assistant-panel"><div class="section-heading"><h3>Автоответы</h3><span>Персональные правила</span></div><form id="assistant-rule-form"><input type="hidden" name="id" id="assistant-rule-id"><label>Название правила<input name="name" maxlength="80" placeholder="Например, Ночной режим" required></label><label>Условие<select name="trigger_type"><option value="keyword">По ключевым словам</option><option value="phrase">Точное совпадение фразы</option><option value="user">От выбранных пользователей</option><option value="absence">Режим отсутствия (по расписанию)</option><option value="any">Любое входящее сообщение</option></select></label><label>Ключевые слова или фразы<input name="keywords" maxlength="500" placeholder="привет, здравствуйте, помощь"></label><label>Telegram ID выбранных пользователей<input name="target_telegram_ids" maxlength="2000" placeholder="Только для условия «От выбранных пользователей»"></label><label>Текст ответа<textarea name="reply_text" rows="3" maxlength="2000" placeholder="Текст автоматического ответа" required></textarea></label><label class="assistant-schedule-toggle"><input type="checkbox" name="schedule_enabled"> Ограничить время работы</label><div class="assistant-time-row"><label>С<input type="time" name="active_start" value="22:00"></label><label>До<input type="time" name="active_end" value="08:00"></label></div><div class="assistant-time-row"><label>Задержка, сек.<input type="number" name="delay_seconds" min="0" max="30" value="0"></label><label>Пауза, сек.<input type="number" name="cooldown_seconds" min="0" max="86400" value="3600"></label><label>Ответов на чат<input type="number" name="max_replies_per_chat" min="1" max="20" value="1"></label></div><label>Исключения Telegram ID<input name="excluded_telegram_ids" maxlength="2000" placeholder="ID через запятую"></label><div class="assistant-form-actions"><button class="primary" id="assistant-rule-submit" type="submit">Создать правило</button><button class="outline small" type="button" name="cancel" id="assistant-rule-cancel">Сбросить</button></div></form><div id="assistant-rules"></div></section>'+
     '<section class="assistant-panel assistant-gifts-panel"><div class="section-heading"><h3>Подарки Telegram</h3><span>Данные из Bot API</span></div><div class="assistant-gift-actions"><button class="outline small" id="assistant-load-available" type="button">Доступные подарки</button><button class="outline small" id="assistant-load-owned" type="button">Мои подарки</button></div><div class="assistant-gift-section"><h4>Доступные для отправки ботом</h4><div id="assistant-available-gifts"><p class="muted">Нажми «Доступные подарки», чтобы загрузить список.</p></div></div><div class="assistant-gift-section"><h4>Подарки твоего Telegram-аккаунта</h4><div id="assistant-user-gifts"><p class="muted">Нажми «Мои подарки», чтобы проверить доступность данных.</p></div></div></section></div>'+
+    '<section class="assistant-panel assistant-quick-replies-panel"><div class="section-heading"><h3>Быстрые ответы</h3><span>Личные шаблоны</span></div><form id="assistant-quick-reply-form"><input type="hidden" name="id" id="assistant-quick-reply-id"><div class="assistant-quick-reply-fields"><label>Название<input name="name" maxlength="80" placeholder="Например, График работы" required></label><label>Категория<input name="category" maxlength="40" value="Общее" required></label></div><textarea name="content" rows="3" maxlength="2000" placeholder="Текст быстрого ответа" required></textarea><div class="assistant-form-actions"><button class="primary" type="submit" id="assistant-quick-reply-submit">Добавить быстрый ответ</button><button class="outline small" type="button" id="assistant-quick-reply-reset">Сбросить</button></div></form><div id="assistant-quick-replies-list"></div></section>'+
     '<section class="assistant-panel assistant-history-panel"><div class="section-heading"><h3>История автоответов</h3></div><div id="assistant-history"></div></section>';
   if(host.dataset.assistantHandlersBound!=='true'){
     host.dataset.assistantHandlersBound='true';
     host.addEventListener('submit',async event=>{
+      if(event.target.id==='assistant-quick-reply-form'){
+        event.preventDefault();const form=event.target,fd=new FormData(form),button=host.querySelector('#assistant-quick-reply-submit');button.disabled=true;
+        try{
+          await call({action:'quick_reply_save',quick_reply:{id:String(fd.get('id')||'')||null,name:String(fd.get('name')||''),category:String(fd.get('category')||'Общее'),content:String(fd.get('content')||'')}});
+          toast('Быстрый ответ сохранён.');resetQuickReply();await load();
+        }catch(error){toast(error.message||'Не удалось сохранить быстрый ответ.');}
+        finally{button.disabled=false;}
+        return;
+      }
       if(event.target.id!=='assistant-rule-form')return;
       event.preventDefault();const form=event.target,fd=new FormData(form),button=host.querySelector('#assistant-rule-submit');
       button.disabled=true;button.textContent='Сохраняем…';
@@ -3205,6 +3221,13 @@ async function renderPersonalAssistant(host) {
       finally{button.disabled=false;button.textContent=editingRule?'Сохранить правило':'Создать правило';}
     });
     host.addEventListener('click',async event=>{
+      if(event.target.closest('#assistant-quick-reply-reset')){resetQuickReply();return;}
+      const copyQuick=event.target.closest('[data-quick-reply-copy]');
+      if(copyQuick){const item=quickReplies.find(row=>row.id===copyQuick.dataset.quickReplyCopy);if(item){try{await navigator.clipboard.writeText(item.content);toast('Текст скопирован.');}catch{toast('Не удалось скопировать текст.');}}return;}
+      const editQuick=event.target.closest('[data-quick-reply-edit]');
+      if(editQuick){const item=quickReplies.find(row=>row.id===editQuick.dataset.quickReplyEdit);if(!item)return;editingQuickReply=item;const form=host.querySelector('#assistant-quick-reply-form');for(const [key,value] of Object.entries({id:item.id,name:item.name,category:item.category,content:item.content})){const field=form.elements.namedItem(key);if(field)field.value=value??'';}host.querySelector('#assistant-quick-reply-submit').textContent='Сохранить ответ';form.scrollIntoView({behavior:'smooth',block:'center'});return;}
+      const deleteQuick=event.target.closest('[data-quick-reply-delete]');
+      if(deleteQuick){if(!confirm('Удалить быстрый ответ?'))return;try{await call({action:'quick_reply_delete',id:deleteQuick.dataset.quickReplyDelete});toast('Быстрый ответ удалён.');await load();}catch(error){toast(error.message||'Не удалось удалить быстрый ответ.');}return;}
       if(event.target.closest('#assistant-refresh-chats')){await loadBusinessChats();return;}
       const excludeUser=event.target.closest('[data-assistant-exclude-user]');
       if(excludeUser){
