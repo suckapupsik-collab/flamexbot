@@ -595,7 +595,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
 }
 const PAGE_LABELS = {
   home:'Обзор', groups:'Группы', assistant:'Личный помощник', support_center:'Техподдержка', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
-  missions:'Ежедневные задания', wallet:'Баланс', music:'Музыка', steam:'Steam', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
+  missions:'Ежедневные задания', wallet:'Баланс', music:'Музыка', steam:'Steam', about:'О FLAMEXBOT', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
   commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи', channel_admin:'Публикации канала'
 };
 const BADGE_META = {
@@ -726,6 +726,7 @@ function renderApp() {
     ['wallet',featureIllustration('wallet','Баланс','menu-illustration'),'Баланс','Монеты и пополнение'],
     ['music',featureIllustration('music','Музыка','menu-illustration'),'Музыка','Поиск по названию, исполнителю и тексту'],
     ['steam',featureIllustration('steam','Steam','menu-illustration'),'Steam','Профиль и библиотека игр'],
+    ['about',featureIllustration('about','О FLAMEXBOT','menu-illustration'),'О FLAMEXBOT','Проект, разработчик и история обновлений'], 
     ['achievements',featureIllustration('achievements','Достижения','menu-illustration'),'Достижения','Коллекция наград'],
     ['commands',featureIllustration('tools','Все команды','menu-illustration'),'Все команды','Полный список команд'],
     ['tariffs',featureIllustration('tariffs','Тарифы','menu-illustration'),'Тарифы','Подписка и дополнения'],
@@ -880,6 +881,7 @@ async function loadPage() {
     else if(state.page==='wallet') await renderWallet(host);
     else if(state.page==='music') await renderMusic(host);
     else if(state.page==='steam') await renderSteam(host);
+    else if(state.page==='about') await renderAbout(host);
     else if(state.page==='season_hub') await renderSeasonHub(host);
     else if(state.page==='season') await renderSeasonPass(host);
     else if(state.page==='leaderboard') await renderSeasonLeaderboard(host);
@@ -4372,8 +4374,54 @@ ${donationRows.length?'<div class="section-heading"><div><div class="eyebrow">И
   });
 }
 
+
+async function renderAbout(host) {
+  host.innerHTML='<div class="loading-state">Загружаем информацию о FLAMEXBOT…</div>';
+  const [ownerResult,releasesResult]=await Promise.all([
+    supabase.rpc('get_flamexbot_owner_public_card'),
+    supabase.rpc('get_flamexbot_public_releases')
+  ]);
+  const owner=Array.isArray(ownerResult.data)?ownerResult.data[0]:null;
+  const releases=Array.isArray(releasesResult.data)?releasesResult.data:[];
+  const latest=releases[0]||null;
+  const safeAvatar=owner?.avatar_url&&/^https:\/\//i.test(owner.avatar_url)?esc(owner.avatar_url):'';
+  const ownerName=owner?.display_name||'Разработчик FLAMEXBOT';
+  const ownerLink=owner?.username?'https://t.me/'+encodeURIComponent(String(owner.username).replace(/^@/,'')):'';
+  const renderItems=value=>Array.isArray(value)&&value.length?'<ul>'+value.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'';
+  const releaseCards=releases.map((release,index)=>'<details class="about-release" '+(index===0?'open':'')+'><summary><span class="about-release-version">'+esc(release.version)+'</span><span class="about-release-title"><b>'+esc(release.title)+'</b><small>'+esc(release.summary)+'</small></span><time>'+formatMskDateTime(release.published_at,{day:'2-digit',month:'long',year:'numeric'})+'</time></summary><div class="about-release-details">'+
+    (renderItems(release.new_features)?'<section><b>✨ Новые возможности</b>'+renderItems(release.new_features)+'</section>':'')+
+    (renderItems(release.fixes)?'<section><b>🛠 Исправления</b>'+renderItems(release.fixes)+'</section>':'')+
+    (renderItems(release.improvements)?'<section><b>🚀 Улучшения</b>'+renderItems(release.improvements)+'</section>':'')+
+    (renderItems(release.security_changes)?'<section><b>🔐 Безопасность</b>'+renderItems(release.security_changes)+'</section>':'')+
+    (renderItems(release.design_changes)?'<section><b>🎨 Дизайн</b>'+renderItems(release.design_changes)+'</section>':'')+
+    '<p>'+esc(release.release_notes||'')+'</p>'+(release.telegram_url?'<a href="'+esc(release.telegram_url)+'" target="_blank" rel="noopener noreferrer">Публикация в Telegram ↗</a>':'')+'</div></details>').join('');
+  const admin=isFounderProfile(state.profile);
+  const adminResult=admin?await supabase.rpc('admin_list_flamexbot_releases'):{data:[]};
+  const adminReleases=Array.isArray(adminResult.data)?adminResult.data:[];
+  host.innerHTML='<div class="page-heading about-page-heading">'+featureIllustration('about','О FLAMEXBOT','feature-illustration')+'<div><div class="eyebrow">ABOUT THE PROJECT</div><h1>О FLAMEXBOT</h1><p class="muted">Информация о проекте, разработчике и выпущенных обновлениях.</p></div></div>'+
+    '<section class="business-card about-project-card"><div class="about-project-mark">✦</div><div><div class="eyebrow">PROJECT OVERVIEW</div><h2>FLAMEXBOT</h2><p>Инструменты для общения, персонализации Telegram и управления Telegram Business — в одном приложении.</p></div><div class="about-facts"><div><small>Текущая версия</small><b>'+(latest?esc(latest.version):'Пока не опубликована')+'</b></div><div><small>Последнее обновление</small><b>'+(latest?formatMskDateTime(latest.published_at,{day:'2-digit',month:'long',year:'numeric'}):'Нет опубликованных релизов')+'</b></div></div></section>'+
+    '<section class="business-card about-owner-card"><div class="section-heading"><div><div class="eyebrow">PROJECT DEVELOPER</div><h3>Разработчик</h3></div></div>'+(owner?'<div class="about-owner-profile">'+(safeAvatar?'<img src="'+safeAvatar+'" alt="" class="about-owner-avatar">':'<div class="about-owner-avatar-fallback">✦</div>')+'<div><b>'+esc(ownerName)+'</b><small>'+(owner.username?'@'+esc(owner.username):'Разработчик FLAMEXBOT')+'</small><span>Разработчик</span></div>'+(ownerLink?'<a class="outline" href="'+esc(ownerLink)+'" target="_blank" rel="noopener noreferrer">Открыть профиль ↗</a>':'')+'</div>':'<div class="empty-state">Информация о разработчике пока недоступна.</div>')+'</section>'+
+    '<section class="business-card about-channel-card"><div class="section-heading"><div><div class="eyebrow">OFFICIAL TELEGRAM</div><h3>Канал FLAMEXBOT</h3></div><span class="about-channel-mark">✈</span></div><p>Официальные новости, объявления и публикации об обновлениях проекта.</p><div class="about-channel-actions"><a class="primary" href="https://t.me/flamexbot1" target="_blank" rel="noopener noreferrer">Открыть канал</a><a class="outline" href="https://t.me/flamexbot1" target="_blank" rel="noopener noreferrer">Подписаться</a></div></section>'+
+    '<section class="business-card about-releases-card"><div class="section-heading"><div><div class="eyebrow">RELEASE HISTORY</div><h3>История обновлений</h3></div><span class="payment-history-count">'+releases.length+'</span></div>'+(releases.length?'<div class="about-release-list">'+releaseCards+'</div>':'<div class="empty-state">Опубликованных обновлений пока нет.</div>')+(releasesResult.error?'<p class="business-warning">Не удалось загрузить историю обновлений.</p>':'')+'</section>'+
+    '<section class="business-card about-info-card"><div class="section-heading"><div><div class="eyebrow">MORE INFORMATION</div><h3>О проекте</h3></div></div><div class="about-info-grid"><article><b>Возможности</b><p>Telegram Business, управление группами, личный помощник, стикеры, музыка, Steam и инструменты сообщества.</p></article><article><b>История проекта</b><p>Подтверждённая дата создания пока не опубликована.</p></article><article><b>Планы развития</b><p>Новые возможности будут объявляться по мере подготовки и выпуска.</p></article><article><b>Поддержка</b><p>Вопросы можно отправить через раздел «Техподдержка» в приложении.</p></article><article><b>Правила использования</b><p>Используй приложение законно и уважай правила Telegram и права других пользователей.</p></article><article><b>Конфиденциальность</b><p>Доступ к функциям и данным ограничивается настройками аккаунта и правами пользователя.</p></article></div></section>'+
+    (admin?'<section class="business-card about-admin-card"><div class="section-heading"><div><div class="eyebrow">OWNER RELEASE CONTROL</div><h3>Управление релизами</h3></div><span class="business-status">Владелец</span></div><form id="about-release-form" class="about-release-form"><label>Версия<input name="version" placeholder="1.2.0" required maxlength="40"></label><label>Название<input name="title" placeholder="Название обновления" required maxlength="120"></label><label>Краткое описание<textarea name="summary" rows="2" maxlength="1000" required></textarea></label><label>Новые возможности<textarea name="new_features" rows="3" placeholder="Одна функция на строку"></textarea></label><label>Исправления<textarea name="fixes" rows="3" placeholder="Одно исправление на строку"></textarea></label><label>Улучшения<textarea name="improvements" rows="3" placeholder="Одно улучшение на строку"></textarea></label><label>Безопасность<textarea name="security_changes" rows="2"></textarea></label><label>Дизайн<textarea name="design_changes" rows="2"></textarea></label><label>Дополнительные заметки<textarea name="release_notes" rows="3" required></textarea></label><button class="primary" type="submit">Сохранить черновик релиза</button></form><div class="about-admin-release-list">'+adminReleases.map(release=>'<article class="about-admin-release"><div><b>'+esc(release.version)+' · '+esc(release.title)+'</b><small>'+esc(({draft:'Черновик',publishing:'Публикуется',published:'Опубликован',failed:'Ошибка публикации'})[release.publication_status]||release.publication_status)+'</small></div>'+(release.publication_status==='published'&&release.telegram_url?'<a href="'+esc(release.telegram_url)+'" target="_blank" rel="noopener noreferrer">Открыть ↗</a>':(['draft','failed'].includes(release.publication_status)?'<button class="outline" type="button" data-release-publish="'+release.id+'">Опубликовать</button>':''))+'</article>').join('')+'</div>'+(adminResult.error?'<p class="business-warning">Не удалось загрузить черновики релизов.</p>':'')+'</section>':'');
+  host.querySelector('#about-release-form')?.addEventListener('submit',async event=>{
+    event.preventDefault();const form=event.currentTarget;const data=new FormData(form);const button=form.querySelector('button[type="submit"]');button.disabled=true;
+    const items=name=>String(data.get(name)||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).slice(0,20);
+    try{
+      const {error}=await supabase.rpc('admin_create_flamexbot_release',{p_version:String(data.get('version')||'').trim(),p_title:String(data.get('title')||'').trim(),p_summary:String(data.get('summary')||'').trim(),p_new_features:items('new_features'),p_fixes:items('fixes'),p_improvements:items('improvements'),p_security_changes:items('security_changes'),p_design_changes:items('design_changes'),p_release_notes:String(data.get('release_notes')||'').trim(),p_auto_publish:false});
+      if(error)throw error;toast('Черновик релиза сохранён.');await renderAbout(host);
+    }catch(error){toast(error?.message||'Не удалось сохранить релиз.');}finally{button.disabled=false;}
+  });
+  host.querySelectorAll('[data-release-publish]').forEach(button=>button.addEventListener('click',async()=>{
+    if(!confirm('Опубликовать этот релиз в @flamexbot1?'))return;button.disabled=true;
+    try{const {data,error}=await supabase.functions.invoke('flamexbot-release-publish',{body:{release_id:button.dataset.releasePublish}});if(error||data?.error)throw new Error(data?.message||'Не удалось опубликовать релиз.');toast('Релиз опубликован в Telegram.');await renderAbout(host);}
+    catch(error){toast(error?.message||'Не удалось опубликовать релиз.');button.disabled=false;}
+  }));
+}
+
 async function renderMusic(host) {
-  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · MUSIC DISCOVERY</div><h1>Музыка ♫</h1><p class="muted">Ищи треки по названию, исполнителю или строке из текста. Основной поиск использует Apple Music, резервный — Deezer и бесплатные текстовые каталоги.</p></div>
+  host.innerHTML=`<div class="page-heading"><div class="about-heading-art">${featureIllustration('music','Музыка','feature-illustration')}</div><div><div class="eyebrow">FLAMEXBOT · MUSIC DISCOVERY</div><h1>Музыка</h1></div><p class="muted">Ищи треки по названию, исполнителю или строке из текста. Основной поиск использует Apple Music, резервный — Deezer и бесплатные текстовые каталоги.</p></div>
     <section class="business-card music-search-card">
       <form id="music-search-form" class="music-search-form">
         <label>Что ищем<input name="query" type="search" minlength="2" maxlength="120" placeholder="Название песни, исполнитель или строка из текста" autocomplete="off" required></label>
@@ -4467,7 +4515,7 @@ async function renderSteam(host) {
     const achievements=Array.isArray(item.achievements)?item.achievements:[];
     return '<article class="steam-achievement-card"><div><b>'+esc(item.game_name||'Игра')+'</b><small>'+Number(item.achievements_unlocked||0)+' из '+Number(item.achievements_available||0)+' достижений · '+(item.achievement_percent==null?'нет данных':Number(item.achievement_percent).toLocaleString('ru-RU')+'%')+'</small></div>'+(achievements.length?'<ul>'+achievements.slice(0,5).map(a=>'<li><b>'+esc(a.name||'Достижение')+'</b>'+(a.description?'<small>'+esc(a.description)+'</small>':'')+'</li>').join('')+'</ul>':'<small class="muted">Список достижений для этой игры недоступен.</small>')+'</article>';
   }).join('');
-  host.innerHTML=`<div class="page-heading"><h1>Steam</h1><p class="muted">Подключение через официальный Steam OpenID. FLAMEXBOT не получает и не хранит пароль или Steam Guard.</p></div>
+  host.innerHTML=`<div class="page-heading steam-page-heading">${featureIllustration('steam','Steam','feature-illustration')}<div><h1>Steam</h1><p class="muted">Подключение через официальный Steam OpenID. FLAMEXBOT не получает и не хранит пароль или Steam Guard.</p></div></div>
     <section class="business-card steam-account-card">
       ${account?`<div class="steam-profile-head">${avatarUrl?'<img src="'+avatarUrl+'" alt="" class="steam-avatar">':'<div class="steam-avatar-fallback">◉</div>'}<div class="steam-profile-copy"><b>${esc(account.persona_name||'Steam пользователь')}</b><small>${visibility}</small>${profileUrl?'<a href="'+profileUrl+'" target="_blank" rel="noopener noreferrer">Открыть профиль Steam ↗</a>':''}</div><span class="business-status is-connected">ПОДКЛЮЧЁН</span></div>
         <div class="steam-stats"><div><b>${privateProfile||libraryUnavailable?'—':Number(account.game_count||games.length).toLocaleString('ru-RU')}</b><small>Игр в библиотеке</small></div><div><b>${privateProfile||libraryUnavailable?'—':(totalPlaytime/60).toLocaleString('ru-RU',{maximumFractionDigits:1})+' ч'}</b><small>Общее время</small></div><div><b>${privateProfile||libraryUnavailable?'—':achievementsUnlocked.toLocaleString('ru-RU')}</b><small>Открыто достижений</small></div><div><b>${privateProfile||account.steam_level==null?'—':Number(account.steam_level).toLocaleString('ru-RU')}</b><small>Уровень Steam</small></div></div>
