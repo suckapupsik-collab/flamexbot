@@ -30,7 +30,7 @@ test("supporter title thresholds and privacy defaults are fixed server-side", ()
     assert.match(donationsSql, new RegExp(`\\b${threshold}\\b`));
   }
   assert.match(donationsSql, /allow_public_name boolean not null default false/);
-  assert.match(donationsSql, /revoke insert, update, delete on public\.flamexbot_donations from anon, authenticated/);
+  assert.match(donationsSql, /revoke all on public\.flamexbot_donations from anon, authenticated/);
   assert.match(donationsSql, /get_flamexbot_donation_summary/);
 });
 
