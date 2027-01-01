@@ -887,6 +887,7 @@ async function loadPage() {
     else if(state.page==='promos') await renderSeasonPromos(host);
     else if(state.page==='wheel_admin'&&isFounderProfile()) await renderWheelAdmin(host);
     else if(state.page==='payments_admin'&&isFounderProfile()) await renderPaymentJournal(host);
+    else if(state.page==='channel_admin'&&isFounderProfile()) await renderChannelAdmin(host);
     else if(state.page==='promo_admin'&&isFounderProfile()) await renderSeasonPromoAdmin(host);
     else if(state.page==='season_events_admin'&&isFounderProfile()) await renderSeasonEventsAdmin(host);
     else if(state.page==='season_admin'&&isFounderProfile()) await renderSeasonAdmin(host);
