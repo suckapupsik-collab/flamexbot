@@ -2832,3 +2832,5 @@ span.avatar-fallback{display:inline-grid;place-items:center;aspect-ratio:1/1}
 .steam-achievement-card li{font-size:12px}
 .steam-connect-actions{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:520px){.steam-connect-actions>*{flex:1 1 100%}}
+
+.steam-stats{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}
