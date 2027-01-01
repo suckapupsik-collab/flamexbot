@@ -43,15 +43,6 @@ test("glass surfaces have a fallback when backdrop-filter is unsupported",()=>{
   assert.match(enhance,/@supports not \(\(backdrop-filter:blur\(1px\)\) or \(-webkit-backdrop-filter:blur\(1px\)\)\)/);
 });
 
-test("Username Finder exposes the minimalist style and uses phonetic quality signals",async()=>{
-  const edge=await readFile(new URL("../supabase/functions/flamexbot-username-finder/index.ts",import.meta.url),"utf8");
-  const main=await readFile(new URL("../src/main.js",import.meta.url),"utf8");
-  assert.match(main,/value="minimal">Минималистичные/);
-  assert.match(edge,/style==="minimal"/);
-  assert.match(edge,/const transitions=/);
-  assert.match(edge,/ratio>=\.28&&ratio<=\.56/);
-  assert.match(edge,/function generateCandidates/);
-});
 
 test("legacy support notification is removed without deleting ordinary bot inbox",()=>{
   assert.doesNotMatch(main,/support_message|Новое сообщение в техподдержку/);
@@ -86,4 +77,16 @@ test("PIN dialogs reuse the shared bottom-sheet primitives",async()=>{
   assert.doesNotMatch(pin,/^\.fx-sheet\{/m);
   assert.match(enhance,/^\.fx-sheet-backdrop\{/m);
   assert.match(pin,/Bottom-sheet primitives are shared from enhance\.css/);
+});
+
+test("retired Username Finder is absent from Mini App and the endpoint is disabled",async()=>{
+  const edge=await readFile(new URL("../supabase/functions/flamexbot-username-finder/index.ts",import.meta.url),"utf8");
+  const main=await readFile(new URL("../src/main.js",import.meta.url),"utf8");
+  const css=await readFile(new URL("../src/style.css",import.meta.url),"utf8");
+  const migration=await readFile(new URL("../supabase/migrations/20270101180000_remove_username_finder.sql",import.meta.url),"utf8");
+  assert.doesNotMatch(main,/username-finder|renderUsernameFinder|Поиск юзернеймов/);
+  assert.doesNotMatch(main,/functions\.invoke\(['"]flamexbot-username-finder/);
+  assert.doesNotMatch(css,/username-finder|username-result-card/);
+  assert.match(edge,/status:\s*410/);
+  assert.match(migration,/drop table if exists/i);
 });
