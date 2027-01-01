@@ -61,3 +61,16 @@ test('group message moderation is isolated from private account access gates', (
   assert.match(bot, /restrictChatMember/);
   assert.match(bot, /!\["group", "supergroup"\]\.includes\(String\(update\.message\?\.chat\?\.type/);
 });
+
+test('group member lookup is explicitly scoped to observed members and punishments call Telegram',async()=>{
+  const manager=await readFile(new URL('../supabase/functions/flamexbot-group-manager/index.ts',import.meta.url),'utf8');
+  const bot=await readFile(new URL('../supabase/functions/flamexbot-bot/index.ts',import.meta.url),'utf8');
+  const directory=await readFile(new URL('../supabase/migrations/20270101230000_group_member_directory.sql',import.meta.url),'utf8');
+  assert.match(manager,/directory_scope: "observed_members_only"/);
+  assert.match(manager,/action === "moderation_action"/);
+  assert.match(manager,/banChatMember/);
+  assert.match(manager,/restrictChatMember/);
+  assert.match(manager,/unbanChatMember/);
+  assert.match(bot,/record_flamexbot_group_member/);
+  assert.match(directory,/record_flamexbot_group_member/);
+});
