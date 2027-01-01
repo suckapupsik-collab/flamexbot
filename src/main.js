@@ -2833,9 +2833,10 @@ async function renderPersonalAssistant(host) {
     const quantity=details.total_count??null;
     const remaining=details.remaining_count??null;
     const unique=gift.unique_gift||details.unique_gift||null;
+    const traits=unique?[unique.name,unique.model?.name,unique.symbol?.name,unique.backdrop?.name,unique.rarity_per_mille!=null?'Редкость '+Number(unique.rarity_per_mille)+'/1000':null].filter(Boolean):[];
     const fileId=String(sticker.file_id||'');
     const art=fileId?'<span class="assistant-gift-art"><img data-gift-file-id="'+esc(fileId)+'" alt="" loading="lazy"><span>'+esc(emoji)+'</span></span>':'<span class="assistant-gift-emoji">'+esc(emoji)+'</span>';
-    return '<article class="assistant-gift-card">'+art+'<div><b>'+esc(title)+'</b><small>'+(price==null?'Стоимость не указана':Number(price).toLocaleString('ru-RU')+' ⭐')+(quantity==null?'':' · Тираж '+Number(quantity))+(remaining==null?'':' · Осталось '+Number(remaining))+'</small>'+(unique?'<small>Уникальный подарок'+(unique.name?' · '+esc(unique.name):'')+'</small>':'')+'</div></article>';
+    return '<article class="assistant-gift-card">'+art+'<div><b>'+esc(title)+'</b><small>'+(price==null?'Стоимость не указана':Number(price).toLocaleString('ru-RU')+' ⭐')+(quantity==null?'':' · Тираж '+Number(quantity))+(remaining==null?'':' · Осталось '+Number(remaining))+'</small>'+(traits.length?'<small>'+esc(traits.join(' · '))+'</small>':'')+'</div></article>';
   };
   const renderRules=()=>{
     const root=host.querySelector('#assistant-rules');if(!root)return;
