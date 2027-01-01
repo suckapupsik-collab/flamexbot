@@ -16,15 +16,22 @@ const timeout = { signal: AbortSignal.timeout(9000) };
 const safeText = (value: unknown, fallback = "") =>
   typeof value === "string" ? value.trim() : fallback;
 
+function secureProviderUrl(value: unknown) {
+  const url = safeText(value);
+  if (url.startsWith("https://")) return url;
+  if (url.startsWith("http://")) return "https://" + url.slice(7);
+  return "";
+}
+
 function mapDeezerTrack(track: any, source: string) {
   return {
     id: String(track.id ?? ""),
     title: safeText(track.title, "Без названия"),
     artist: safeText(track.artist?.name, "Неизвестный исполнитель"),
     album: safeText(track.album?.title),
-    artwork_url: safeText(track.album?.cover_medium ?? track.album?.cover),
-    track_url: safeText(track.link),
-    preview_url: safeText(track.preview),
+    artwork_url: secureProviderUrl(track.album?.cover_medium ?? track.album?.cover),
+    track_url: secureProviderUrl(track.link),
+    preview_url: secureProviderUrl(track.preview),
     duration_ms: Number(track.duration ?? 0) * 1000,
     source,
   };
