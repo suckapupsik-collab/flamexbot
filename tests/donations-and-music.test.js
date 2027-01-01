@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [bot, main, donationInvoice, musicSearch, donationsSql, rateLimitSql, steamStart, steamCallback, steamSql] = await Promise.all([
+const [bot, main, donationInvoice, musicSearch, donationsSql, rateLimitSql, steamStart, steamCallback, steamSql, channelSql] = await Promise.all([
   read("../supabase/functions/flamexbot-bot/index.ts"),
   read("../src/main.js"),
   read("../supabase/functions/create-donation-invoice/index.ts"),
@@ -13,6 +13,7 @@ const [bot, main, donationInvoice, musicSearch, donationsSql, rateLimitSql, stea
   read("../supabase/functions/steam-openid-start/index.ts"),
   read("../supabase/functions/steam-openid-callback/index.ts"),
   read("../supabase/migrations/20270101210631_steam_openid_and_game_library.sql"),
+  read("../supabase/migrations/20270101211107_channel_publications_and_holiday_scheduler.sql"),
 ]);
 
 test("Telegram Stars donations are fulfilled only after a validated successful payment", () => {
@@ -80,4 +81,17 @@ test("Steam linking uses one-time OpenID state and verifies the response server-
   assert.match(steamSql, /Users view own Steam account/);
   assert.match(main, /async function renderSteam\(host\)/);
   assert.match(main, /steam-openid-start/);
+});
+
+test("channel publishing is owner-only and scheduled by the existing minute tick", () => {
+  assert.match(channelSql, /flamexbot_is_current_user_owner/);
+  assert.match(channelSql, /revoke all on public\.flamexbot_channel_publications from anon, authenticated/);
+  assert.match(channelSql, /status in \('queued','scheduled','publishing','published','failed','cancelled'\)/);
+  assert.match(bot, /flamexbot_channel_publications/);
+  assert.match(bot, /getChatMember/);
+  assert.match(bot, /can_post_messages === true/);
+  assert.match(bot, /telegram\("sendMessage"/);
+  assert.match(main, /async function renderChannelAdmin\(host\)/);
+  assert.match(main, /admin_create_flamexbot_channel_publication/);
+  assert.match(main, /data-go="channel_admin"/);
 });
