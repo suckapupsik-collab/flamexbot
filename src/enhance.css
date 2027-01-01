@@ -20,9 +20,7 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 .primary:hover:not(:disabled)::after{transform:translateX(120%);transition:transform .7s var(--fx-ease)}
 .primary:disabled,.outline:disabled,.admin-action:disabled{cursor:not-allowed}
 :focus-visible{outline:2px solid color-mix(in srgb,var(--orange) 80%,#fff);outline-offset:2px}
-@keyframes fx-rise{from{opacity:0;transform:translate3d(0,14px,0)}to{opacity:1;transform:none}}
-.page-content.page-enter>*{animation:fx-rise .5s var(--fx-ease) both}
-.page-content.page-enter>*:nth-child(2){animation-delay:.05s}.page-content.page-enter>*:nth-child(3){animation-delay:.1s}.page-content.page-enter>*:nth-child(4){animation-delay:.15s}.page-content.page-enter>*:nth-child(5){animation-delay:.2s}.page-content.page-enter>*:nth-child(n+6){animation-delay:.25s}
+/* Child-level page animations are intentionally omitted: the page container owns the transition, while Overview has its own scoped stagger. */
 .home-feature-card,.stat-card,.admin-user-card,.streak-row,.leaderboard-row,.business-card{transition:transform .22s var(--fx-ease),border-color .22s,box-shadow .22s}
 @media(hover:hover){.home-feature-card:hover,.stat-card:hover,.admin-user-card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--orange) 45%,var(--line));box-shadow:0 14px 34px rgba(0,0,0,.28)}}
 .toast{bottom:calc(18px + var(--fx-safe-b))}.toast.show{animation:fx-toast .42s var(--fx-spring) both}
