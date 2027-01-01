@@ -381,3 +381,10 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 .managed-group-number-row label{display:grid;gap:5px;color:var(--muted);font-size:9px}
 .managed-group-number-row input{width:100%;min-width:0;padding:8px;border:1px solid var(--line);border-radius:9px;background:rgba(8,9,15,.55);color:var(--text);font:inherit}
 @media(max-width:380px){.managed-group-number-row{grid-template-columns:1fr}}
+
+
+/* Group member directory pagination */
+.managed-group-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}
+.managed-group-pagination>div{display:flex;gap:8px}
+.managed-group-pagination button:disabled{opacity:.38;cursor:not-allowed}
+@media(max-width:480px){.managed-group-pagination{align-items:flex-start;flex-direction:column}.managed-group-pagination>div{width:100%}.managed-group-pagination button{flex:1}}
