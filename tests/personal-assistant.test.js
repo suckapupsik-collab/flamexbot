@@ -68,3 +68,10 @@ test('personal assistant supports exact phrases, selected users and scheduled ab
   assert.match(main,/target_telegram_ids/);
   assert.match(advanced,/target_telegram_ids/);
 });
+
+test('personal assistant exposes connected Business chats and can add their IDs to rule exclusions',()=>{
+  assert.match(main,/business-chat-send.*list_chats/);
+  assert.match(main,/assistant-business-chats/);
+  assert.match(main,/data-assistant-exclude-user/);
+  assert.match(main,/excluded_telegram_ids/);
+});
