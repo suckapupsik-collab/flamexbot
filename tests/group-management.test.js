@@ -111,7 +111,7 @@ test('group automation rules are owner-scoped, validated, scheduled and idempote
   const migration=await readFile(new URL('../supabase/migrations/20270101241000_group_automation_rules.sql',import.meta.url),'utf8');
   assert.match(manager,/action === "list_automations"/);
   assert.match(manager,/action === "save_automation"/);
-  assert.match(manager,/eq\("owner_profile_id",profileId\)/);
+  assert.match(manager,/eq\("owner_profile_id",\s*profileId\)/);
   assert.match(bot,/flamexbot_group_automation_rules/);
   assert.match(bot,/flamexbot_group_automation_events/);
   assert.match(bot,/schedule_enabled/);
