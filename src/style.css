@@ -2729,3 +2729,26 @@ span.avatar-fallback{display:inline-grid;place-items:center;aspect-ratio:1/1}
 .donation-privacy-setting b{font-size:11px;line-height:1.45}
 .donation-privacy-setting small{font-size:10px;line-height:1.5;color:#888;font-weight:400}
 @media(max-width:540px){.donation-total strong{font-size:30px}.donation-title-row{padding:10px}.donation-title-row>strong{font-size:9px}}
+
+
+/* Music discovery */
+.music-search-card{background:radial-gradient(ellipse at 92% 0%,rgba(255,132,65,.07),transparent 44%),linear-gradient(145deg,#1b1b1b,#151515)}
+.music-search-form{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(180px,.8fr) auto;gap:12px;align-items:end}
+.music-search-form label{display:grid;gap:7px;color:#bcbcbc;font-size:11px;font-weight:700}
+.music-search-form input,.music-search-form select{width:100%;min-width:0;padding:13px 14px;border:1px solid #343434;border-radius:10px;background:#1b1b1b;color:#f5f5f5;outline:none}
+.music-search-form input:focus,.music-search-form select:focus{border-color:#d86d3e}
+.music-search-form button{white-space:nowrap;min-height:44px}
+.music-search-status{padding:14px 0;color:#929292;font-size:11px;line-height:1.6}
+.music-results{display:grid;gap:10px}
+.music-result{display:flex;align-items:center;gap:14px;padding:12px;border:1px solid #303030;border-radius:12px;background:#191919;min-width:0}
+.music-artwork{width:66px;height:66px;display:grid;place-items:center;flex:none;overflow:hidden;border-radius:9px;background:linear-gradient(135deg,#3b281f,#201b18);color:#ff9b65;font-size:27px}
+.music-artwork img{width:100%;height:100%;object-fit:cover}
+.music-track-copy{display:grid;gap:4px;min-width:0;flex:1}
+.music-track-copy>b{font-size:13px;color:#f3f3f3;overflow-wrap:anywhere}
+.music-track-copy>span{font-size:11px;color:#c3a28e}
+.music-track-copy>small{font-size:10px;color:#777;overflow-wrap:anywhere}
+.music-track-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px}
+.music-track-actions audio{width:min(100%,260px);height:34px}
+.music-track-actions a{font-size:10px;color:#ffad7b;text-decoration:none}
+.music-track-actions a:hover{text-decoration:underline}
+@media(max-width:700px){.music-search-form{grid-template-columns:1fr}.music-search-form button{width:100%;justify-content:center}.music-result{align-items:flex-start}.music-artwork{width:54px;height:54px}.music-track-actions audio{width:min(100%,220px)}}
