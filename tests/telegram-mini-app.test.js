@@ -55,6 +55,6 @@ test("bot start menu opens support, assistant and groups directly in the Mini Ap
 test("opening outside Telegram shows a return-to-bot action and keeps login disabled",()=>{
   assert.match(main,/Mini App работает внутри Telegram/);
   assert.match(main,/telegram-return-link/);
-  assert.match(main,/inTelegram \\? '' :/);
-  assert.match(main,/inTelegram \\? '' : 'disabled'/);
+  assert.match(main,/inTelegram \? '' : '<a class="primary telegram-return-link"/);
+  assert.match(main,/telegram-login" \$\{inTelegram \? '' : 'disabled'\}/);
 });
