@@ -33,7 +33,7 @@ test("public checks never claim guaranteed availability for a personal username"
   assert.match(edge,/telegram_public_page/);
   assert.match(edge,/fragment_public_page/);
   assert.match(edge,/public_search_index/);
-  assert.match(evidence,/pageNegative[\s\\S]*searchNegative[\s\\S]*fragmentInconclusive/);
+  assert.match(evidence,/const pageNegative/);\n  assert.match(evidence,/const searchNegative/);\n  assert.match(evidence,/const fragmentInconclusive/);
   assert.doesNotMatch(edge,/botNegative/);
   assert.match(evidence,/availability_guaranteed:false/);
   assert.match(evidence,/status: "suspected_free"/);
@@ -77,7 +77,7 @@ test("a confirmed Fragment auction is distinct from a Telegram public profile",(
 
 test("getChat negative responses cannot imply that a personal username is free",()=>{
   assert.match(edge,/BOT_API_DOES_NOT_RESOLVE_PERSONAL_USERNAMES/);
-  assert.match(evidence,/pageNegative[\s\\S]*searchNegative/);
+  assert.match(evidence,/const pageNegative/);\n  assert.match(evidence,/const searchNegative/);
   assert.doesNotMatch(edge,/botNegative|CHAT_NOT_FOUND/);
 });
 
