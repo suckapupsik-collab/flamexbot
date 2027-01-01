@@ -753,7 +753,7 @@ async function handleManagedGroupMessage(message: any) {
   const incomingText = String(message.text || message.caption || "").trim();
   if (sender?.id && !sender.is_bot && incomingText) {
     const { data: rules, error: rulesError } = await admin.from("flamexbot_group_automation_rules")
-      .select("id,name,trigger_type,keywords,reply_text,schedule_enabled,active_start,active_end,cooldown_seconds,enabled")
+      .select("id,name,trigger_type,keywords,reply_text,schedule_enabled,active_start,active_end,cooldown_seconds,delete_after_seconds,enabled")
       .eq("group_id", group.id).eq("enabled", true).order("priority", { ascending: true }).limit(50);
     if (rulesError) throw rulesError;
     const now = new Date();
@@ -792,7 +792,17 @@ async function handleManagedGroupMessage(message: any) {
       const responseText = String(rule.reply_text || "").replace(/\\{name\\}/g, name)
         .replace(/\\{username\\}/g, sender.username ? "@" + safeHtml(sender.username) : name).slice(0, 4000);
       try {
-        await telegram("sendMessage", { chat_id: Number(chatId), text: responseText, reply_to_message_id: message.message_id });
+        const sentMessage = await telegram("sendMessage", { chat_id: Number(chatId), text: responseText, reply_to_message_id: message.message_id });
+        const deleteAfterSeconds = Math.max(0, Math.min(172800, Number(rule.delete_after_seconds) || 0));
+        if (deleteAfterSeconds > 0 && Number.isSafeInteger(Number(sentMessage?.message_id))) {
+          const createdAt = new Date();
+          const { error: cleanupError } = await admin.from("flamexbot_group_message_cleanup").insert({
+            group_id: group.id, telegram_chat_id: chatId, telegram_message_id: Number(sentMessage.message_id),
+            delete_at: new Date(createdAt.getTime() + deleteAfterSeconds * 1000).toISOString(),
+            next_attempt_at: new Date(createdAt.getTime() + deleteAfterSeconds * 1000).toISOString(),
+          });
+          if (cleanupError) console.error("GROUP_AUTOMATION_CLEANUP_QUEUE_FAILED", cleanupError.message);
+        }
         await admin.from("flamexbot_group_automation_events").update({ status: "sent" })
           .eq("rule_id", rule.id).eq("telegram_chat_id", chatId).eq("telegram_message_id", Number(message.message_id));
       } catch (error) {
@@ -5785,12 +5795,60 @@ Deno.serve(async (req: Request) => {
       }));
     }
 
+    // Delete only bot-authored automation replies explicitly placed in the cleanup queue.
+    // Telegram does not allow deleting ordinary group messages after 48 hours.
+    const cleanupNow = new Date();
+    const staleProcessingBefore = new Date(cleanupNow.getTime() - 5 * 60_000).toISOString();
+    const { data: dueCleanup, error: cleanupQueryError } = await admin.from("flamexbot_group_message_cleanup")
+      .select("id,group_id,telegram_chat_id,telegram_message_id,attempts")
+      .lte("delete_at", cleanupNow.toISOString())
+      .or("and(status.eq.pending,next_attempt_at.lte." + cleanupNow.toISOString() + "),and(status.eq.processing,updated_at.lte." + staleProcessingBefore + ")")
+      .order("delete_at", { ascending: true }).limit(50);
+    if (cleanupQueryError) console.error("GROUP_MESSAGE_CLEANUP_QUERY_FAILED", cleanupQueryError.message);
+    let cleanupDeleted = 0, cleanupFailed = 0, cleanupRetried = 0;
+    for (const item of dueCleanup || []) {
+      const claimedAt = new Date().toISOString();
+      const { data: claimed, error: claimCleanupError } = await admin.from("flamexbot_group_message_cleanup")
+        .update({ status: "processing", updated_at: claimedAt })
+        .eq("id", item.id).in("status", ["pending", "processing"]).select("id").maybeSingle();
+      if (claimCleanupError || !claimed) continue;
+      try {
+        await telegram("deleteMessage", {
+          chat_id: Number(item.telegram_chat_id),
+          message_id: Number(item.telegram_message_id),
+        });
+        const { error: doneError } = await admin.from("flamexbot_group_message_cleanup")
+          .update({ status: "deleted", deleted_at: new Date().toISOString(), updated_at: new Date().toISOString(), last_error: null })
+          .eq("id", item.id).eq("status", "processing");
+        if (doneError) throw doneError;
+        cleanupDeleted++;
+      } catch (cleanupError) {
+        const attempts = Number(item.attempts || 0) + 1;
+        const reason = String((cleanupError as any)?.message || cleanupError).slice(0, 300);
+        const terminal = attempts >= 3;
+        const retryAt = new Date(Date.now() + attempts * 60_000).toISOString();
+        const { error: failError } = await admin.from("flamexbot_group_message_cleanup")
+          .update({ status: terminal ? "failed" : "pending", attempts, next_attempt_at: retryAt,
+            last_error: reason, updated_at: new Date().toISOString() }).eq("id", item.id).eq("status", "processing");
+        if (failError) console.error("GROUP_MESSAGE_CLEANUP_STATE_FAILED", failError.message);
+        if (terminal) cleanupFailed++; else cleanupRetried++;
+      }
+    }
+    if (cleanupDeleted || cleanupFailed || cleanupRetried) {
+      console.log("FLAMEXBOT_GROUP_MESSAGE_CLEANUP", JSON.stringify({
+        deleted: cleanupDeleted, retried: cleanupRetried, failed: cleanupFailed,
+      }));
+    }
+
     return new Response(JSON.stringify({
       ok: true,
       updated,
       sticker_packs_checked: stickerPacksChecked,
       sticker_packs_repaired: stickerPacksRepaired,
       sticker_packs_failed: stickerPacksFailed,
+      group_messages_deleted: cleanupDeleted,
+      group_messages_retried: cleanupRetried,
+      group_messages_failed: cleanupFailed,
     }), { status: 200, headers: { "content-type": "application/json" } });
   }
   const webhookHeader = req.headers.get("x-telegram-bot-api-secret-token") ?? "";
