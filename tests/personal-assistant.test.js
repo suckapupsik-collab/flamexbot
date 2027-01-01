@@ -46,3 +46,10 @@ test('auto-reply execution claims each Telegram message before sending',async()=
   assert.match(bot,/claimError\?\.code === "23505"/);
   assert.match(migration,/flamexbot_personal_auto_reply_message_once/);
 });
+
+test('gift artwork is fetched through the authenticated proxy and media-only messages are eligible',async()=>{
+  assert.match(api,/action==="gift_image"/);
+  assert.match(api,/getFile/);
+  assert.match(main,/data-gift-file-id/);
+  assert.match(bot,/hasContent = Boolean\(incoming \|\| message\.photo/);
+});
