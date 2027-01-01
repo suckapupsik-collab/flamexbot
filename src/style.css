@@ -2689,3 +2689,15 @@ span.avatar-fallback{display:inline-grid;place-items:center;aspect-ratio:1/1}
 @media(prefers-reduced-motion:reduce){img.menu-illustration,img.home-feature-art,img.feature-illustration{animation:none!important;transition:none!important}}
 
 .username-status.is-checking{color:#d7c3ff;background:rgba(151,111,225,.13);border-color:rgba(151,111,225,.3)}
+
+
+/* Support reply templates */
+.support-template-panel{margin:18px 0;padding:16px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:16px;background:var(--surface,rgba(255,255,255,.025))}
+.support-template-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.08))}
+.support-template-row:last-child{border-bottom:0}
+.support-template-row>div:first-child{display:grid;gap:4px;min-width:0}
+.support-template-row small{color:var(--muted,#9296a2);overflow-wrap:anywhere}
+.support-template-actions{display:flex;flex-wrap:wrap;gap:6px;flex-shrink:0}
+#support-template-form{display:grid;grid-template-columns:1fr;gap:10px;margin-top:14px}
+#support-template-form[hidden]{display:none}
+@media(max-width:640px){.support-template-row{align-items:flex-start;flex-direction:column}.support-template-actions{width:100%}}
