@@ -41,7 +41,8 @@ test("Mini App donation UI reads the user's ledger and saves explicit public-nam
 
 test("donation invoice endpoint verifies the session and creates an XTR invoice", () => {
   assert.match(donationInvoice, /auth\.getUser\(token\)/);
-  assert.match(donationInvoice, /profile\.id,stars_amount: stars/);
+  assert.match(donationInvoice, /user_id: profile\.id/);
+  assert.match(donationInvoice, /stars_amount: stars/);
   assert.match(donationInvoice, /createInvoiceLink/);
   assert.match(donationInvoice, /currency:\s*"XTR"/);
   assert.doesNotMatch(donationInvoice, /provider_token/);
