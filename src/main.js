@@ -2825,7 +2825,9 @@ async function renderPersonalAssistant(host) {
     const quantity=details.total_count??null;
     const remaining=details.remaining_count??null;
     const unique=gift.unique_gift||details.unique_gift||null;
-    return '<article class="assistant-gift-card"><span class="assistant-gift-emoji">'+esc(emoji)+'</span><div><b>'+esc(title)+'</b><small>'+(price==null?'Стоимость не указана':Number(price).toLocaleString('ru-RU')+' ⭐')+(quantity==null?'':' · Тираж '+Number(quantity))+(remaining==null?'':' · Осталось '+Number(remaining))+'</small>'+(unique?'<small>Уникальный подарок'+(unique.name?' · '+esc(unique.name):'')+'</small>':'')+'</div></article>';
+    const fileId=String(sticker.file_id||'');
+    const art=fileId?'<span class="assistant-gift-art"><img data-gift-file-id="'+esc(fileId)+'" alt="" loading="lazy"><span>'+esc(emoji)+'</span></span>':'<span class="assistant-gift-emoji">'+esc(emoji)+'</span>';
+    return '<article class="assistant-gift-card">'+art+'<div><b>'+esc(title)+'</b><small>'+(price==null?'Стоимость не указана':Number(price).toLocaleString('ru-RU')+' ⭐')+(quantity==null?'':' · Тираж '+Number(quantity))+(remaining==null?'':' · Осталось '+Number(remaining))+'</small>'+(unique?'<small>Уникальный подарок'+(unique.name?' · '+esc(unique.name):'')+'</small>':'')+'</div></article>';
   };
   const renderRules=()=>{
     const root=host.querySelector('#assistant-rules');if(!root)return;
@@ -2835,6 +2837,18 @@ async function renderPersonalAssistant(host) {
     const available=host.querySelector('#assistant-available-gifts'),owned=host.querySelector('#assistant-user-gifts');
     if(available)available.innerHTML=availableGifts.map(gift=>giftCard(gift)).join('')||'<p class="muted">Telegram не вернул доступные подарки.</p>';
     if(owned)owned.innerHTML=userGifts.map(gift=>giftCard(gift,true)).join('')||'<p class="muted">Полученные подарки не найдены или Telegram не предоставил данные.</p>';
+    host.querySelectorAll('img[data-gift-file-id]').forEach(async img=>{
+      try{
+        const session=(await supabase.auth.getSession()).data.session;
+        const response=await fetch(SUPABASE_URL+'/functions/v1/flamexbot-personal-assistant',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'gift_image',file_id:img.dataset.giftFileId})});
+        if(!response.ok)throw new Error('image unavailable');
+        const url=URL.createObjectURL(await response.blob());
+        img.onload=()=>URL.revokeObjectURL(url);
+        img.onerror=()=>URL.revokeObjectURL(url);
+        img.src=url;
+        img.closest('.assistant-gift-art')?.classList.add('has-image');
+      }catch{img.hidden=true;}
+    });
   };
   const load=async()=>{
     const [rulesData,statusData,historyData]=await Promise.all([call({action:'list_rules'}),call({action:'business_status'}),call({action:'history'})]);
