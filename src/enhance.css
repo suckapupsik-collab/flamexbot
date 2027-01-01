@@ -155,8 +155,6 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 .home-year-recap-copy strong{font:800 19px/1.15 Manrope,sans-serif;letter-spacing:-.03em}
 .home-year-recap-copy small{max-width:330px;color:var(--muted);font-size:11px;line-height:1.45}
 .home-year-recap-arrow{display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.09);font-size:17px}
-.username-finder-status.is-unavailable{color:#e8bd73}
-.username-finder-status.is-unavailable span{background:#e8bd73;box-shadow:0 0 0 4px rgba(232,189,115,.12)}
 @media(max-width:420px){.home-year-recap-card{gap:10px;padding:13px}.home-year-recap-art{flex-basis:60px;width:60px;height:60px;border-radius:16px}.home-year-recap-illustration{width:54px;height:54px}.home-year-recap-copy strong{font-size:17px}.home-year-recap-copy small{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.home-year-recap-card{transition:none}}
 
@@ -211,20 +209,17 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 
 /* Unified glass hierarchy for primary chrome and interactive surfaces. */
 .topbar,.profile-menu,.modal,.modal-content,.dialog,.bottom-nav,.bottom-navigation,
-.settings-panel,.username-finder-controls,.username-result-card,.recap-monthly,
 .recap-honesty,.recap-metric,.home-status-line,.hero-card,.home-referral-card,
 .home-feature-card,.chat-panel,.chat-sidebar,.profile-panel{
   border-color:var(--fx-glass-border);
   box-shadow:var(--fx-glass-shadow);
 }
 .topbar,.bottom-nav,.bottom-navigation,.profile-menu,.modal,.modal-content,.dialog,
-.settings-panel,.username-finder-controls,.username-result-card,.chat-panel,.chat-sidebar{
   background-color:rgba(17,20,29,.84);
   background-image:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.012) 62%);
   -webkit-backdrop-filter:blur(18px) saturate(1.16);
   backdrop-filter:blur(18px) saturate(1.16);
 }
-.profile-menu-item,.home-feature-card,.username-result-card,.recap-metric,
 .home-referral-card,.chat-choice,.primary,.outline{
   transition:transform .22s cubic-bezier(.2,.75,.25,1),border-color .22s ease,background-color .22s ease,box-shadow .22s ease;
 }
@@ -240,7 +235,6 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 .profile-title.compact{animation-duration:8s}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   .topbar,.bottom-nav,.bottom-navigation,.profile-menu,.modal,.modal-content,.dialog,
-  .settings-panel,.username-finder-controls,.username-result-card,.chat-panel,.chat-sidebar{
     background-color:#171a23;
     background-image:linear-gradient(145deg,rgba(255,255,255,.07),rgba(255,255,255,.018));
   }
@@ -248,10 +242,8 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 @media(max-width:600px){
   .recap-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .recap-metric{min-height:100px;padding:13px}
-  .topbar,.profile-menu,.username-finder-controls,.username-result-card{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 }
 @media(prefers-reduced-motion:reduce){
   .title-developer,.title-developer-friend,.title-premium{animation:none!important;filter:none!important;will-change:auto}
-  .profile-menu-item,.home-feature-card,.username-result-card,.recap-metric,.home-referral-card,.chat-choice,.primary,.outline{transition:none!important}
   .profile-menu-item:active,.home-feature-card:active,.chat-choice:active{transform:none}
 }
