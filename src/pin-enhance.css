@@ -25,11 +25,7 @@
 @keyframes pin-shake{0%,100%{transform:translateX(0)}18%{transform:translateX(-10px)}36%{transform:translateX(9px)}54%{transform:translateX(-6px)}72%{transform:translateX(4px)}}
 .pin-card.is-unlocked{animation:pin-out .34s var(--fx-ease) forwards}.pin-card.is-unlocked .pin-emblem{background:linear-gradient(140deg,#2fbf83,var(--fx-good))}
 @keyframes pin-out{to{opacity:0;transform:scale(1.07);filter:blur(6px)}}.pin-card.is-locked .pin-pad{opacity:.35;pointer-events:none;filter:grayscale(1)}
-.fx-sheet-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:end center;background:rgba(5,6,9,0);transition:background .26s ease;padding:0 10px}
-.fx-sheet-backdrop.open{background:rgba(5,6,9,.66);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-.fx-sheet{width:min(420px,100%);padding:22px 20px calc(20px + var(--fx-safe-b));border:1px solid var(--line);border-bottom:0;border-radius:26px 26px 0 0;background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 92%,var(--orange)),var(--panel));text-align:center;transform:translateY(105%);transition:transform .34s var(--fx-ease);box-shadow:0 -18px 60px rgba(0,0,0,.5)}
-.fx-sheet-backdrop.open .fx-sheet{transform:none}.fx-sheet h3{margin:6px 0 4px;font:800 21px Manrope,sans-serif}.fx-sheet p{margin:0 0 6px;font-size:13px}
-@media(min-width:700px){.fx-sheet-backdrop{place-items:center}.fx-sheet{border-radius:26px;border-bottom:1px solid var(--line);transform:translateY(24px) scale(.96);opacity:0;transition:transform .3s var(--fx-ease),opacity .3s}.fx-sheet-backdrop.open .fx-sheet{opacity:1}}
+/* Bottom-sheet primitives are shared from enhance.css; PIN-specific rules stay in this file. */
 @media(max-height:640px){.pin-card{padding:18px 18px 10px}.pin-emblem{width:56px;height:56px;font-size:21px;margin-bottom:8px}.pin-pad{gap:8px;max-width:230px}.pin-key{font-size:21px}}
 @media(prefers-reduced-motion:reduce){.pin-bg span,.pin-card,.pin-emblem span,.pin-emblem i,.pin-emblem b{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
