@@ -5799,10 +5799,13 @@ Deno.serve(async (req: Request) => {
     // Telegram does not allow deleting ordinary group messages after 48 hours.
     const cleanupNow = new Date();
     const staleProcessingBefore = new Date(cleanupNow.getTime() - 5 * 60_000).toISOString();
+    await admin.from("flamexbot_group_message_cleanup")
+      .update({ status: "pending", updated_at: cleanupNow.toISOString() })
+      .eq("status", "processing").lte("updated_at", staleProcessingBefore);
     const { data: dueCleanup, error: cleanupQueryError } = await admin.from("flamexbot_group_message_cleanup")
       .select("id,group_id,telegram_chat_id,telegram_message_id,attempts")
-      .lte("delete_at", cleanupNow.toISOString())
-      .or("and(status.eq.pending,next_attempt_at.lte." + cleanupNow.toISOString() + "),and(status.eq.processing,updated_at.lte." + staleProcessingBefore + ")")
+      .eq("status", "pending").lte("delete_at", cleanupNow.toISOString())
+      .lte("next_attempt_at", cleanupNow.toISOString())
       .order("delete_at", { ascending: true }).limit(50);
     if (cleanupQueryError) console.error("GROUP_MESSAGE_CLEANUP_QUERY_FAILED", cleanupQueryError.message);
     let cleanupDeleted = 0, cleanupFailed = 0, cleanupRetried = 0;
@@ -5810,7 +5813,7 @@ Deno.serve(async (req: Request) => {
       const claimedAt = new Date().toISOString();
       const { data: claimed, error: claimCleanupError } = await admin.from("flamexbot_group_message_cleanup")
         .update({ status: "processing", updated_at: claimedAt })
-        .eq("id", item.id).in("status", ["pending", "processing"]).select("id").maybeSingle();
+        .eq("id", item.id).eq("status", "pending").select("id").maybeSingle();
       if (claimCleanupError || !claimed) continue;
       try {
         await telegram("deleteMessage", {
