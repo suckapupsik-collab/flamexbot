@@ -204,3 +204,56 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
   .admin-module,.profile-menu-item,.nav-item,.chat-choice{transition:none!important}
   .admin-module:hover{transform:none}
 }
+
+
+/* FLAMEXBOT title identities: three independent, low-amplitude gradient cycles. */
+@keyframes title-developer-flow{0%,100%{background-position:0% 50%;filter:saturate(1)}50%{background-position:100% 50%;filter:saturate(1.16)}}
+@keyframes title-friend-flow{0%,100%{background-position:100% 50%;filter:hue-rotate(0deg)}50%{background-position:0% 50%;filter:hue-rotate(12deg)}}
+@keyframes title-premium-flow{0%,100%{background-position:0% 50%;filter:brightness(1)}50%{background-position:100% 50%;filter:brightness(1.12)}}
+
+/* Unified glass hierarchy for primary chrome and interactive surfaces. */
+.topbar,.profile-menu,.modal,.modal-content,.dialog,.bottom-nav,.bottom-navigation,
+.settings-panel,.username-finder-controls,.username-result-card,.recap-monthly,
+.recap-honesty,.recap-metric,.home-status-line,.hero-card,.home-referral-card,
+.home-feature-card,.chat-panel,.chat-sidebar,.profile-panel{
+  border-color:var(--fx-glass-border);
+  box-shadow:var(--fx-glass-shadow);
+}
+.topbar,.bottom-nav,.bottom-navigation,.profile-menu,.modal,.modal-content,.dialog,
+.settings-panel,.username-finder-controls,.username-result-card,.chat-panel,.chat-sidebar{
+  background-color:rgba(17,20,29,.84);
+  background-image:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.012) 62%);
+  -webkit-backdrop-filter:blur(18px) saturate(1.16);
+  backdrop-filter:blur(18px) saturate(1.16);
+}
+.profile-menu-item,.home-feature-card,.username-result-card,.recap-metric,
+.home-referral-card,.chat-choice,.primary,.outline{
+  transition:transform .22s cubic-bezier(.2,.75,.25,1),border-color .22s ease,background-color .22s ease,box-shadow .22s ease;
+}
+.profile-menu-item:active,.home-feature-card:active,.chat-choice:active{transform:scale(.985)}
+.profile-menu-item:focus-visible,.home-feature-card:focus-visible,.primary:focus-visible,.outline:focus-visible{
+  outline:2px solid rgba(184,151,255,.78);outline-offset:3px
+}
+.recap-metric-grid{align-items:stretch}
+.recap-metric{min-width:0;min-height:108px;display:flex;flex-direction:column;justify-content:space-between}
+.recap-metric small{line-height:1.35;overflow-wrap:anywhere}
+.recap-metric b{font-variant-numeric:tabular-nums}
+.profile-title{background-size:220% 100%;will-change:background-position}
+.profile-title.compact{animation-duration:8s}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .topbar,.bottom-nav,.bottom-navigation,.profile-menu,.modal,.modal-content,.dialog,
+  .settings-panel,.username-finder-controls,.username-result-card,.chat-panel,.chat-sidebar{
+    background-color:#171a23;
+    background-image:linear-gradient(145deg,rgba(255,255,255,.07),rgba(255,255,255,.018));
+  }
+}
+@media(max-width:600px){
+  .recap-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .recap-metric{min-height:100px;padding:13px}
+  .topbar,.profile-menu,.username-finder-controls,.username-result-card{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+}
+@media(prefers-reduced-motion:reduce){
+  .title-developer,.title-developer-friend,.title-premium{animation:none!important;filter:none!important;will-change:auto}
+  .profile-menu-item,.home-feature-card,.username-result-card,.recap-metric,.home-referral-card,.chat-choice,.primary,.outline{transition:none!important}
+  .profile-menu-item:active,.home-feature-card:active,.chat-choice:active{transform:none}
+}
