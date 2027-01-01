@@ -2625,6 +2625,7 @@ async function renderGroups(host) {
       '<div class="managed-group-number-row"><label>Предупреждений до мута<input type="number" name="warnings_before_mute" min="1" max="20" value="'+Number(moderation.warnings_before_mute||3)+'" '+disabled+'></label><label>До бана<input type="number" name="warnings_before_ban" min="1" max="30" value="'+Number(moderation.warnings_before_ban||4)+'" '+disabled+'></label><label>Срок предупреждения, ч<input type="number" name="warning_expiry_hours" min="1" max="8760" value="'+Number(moderation.warning_expiry_hours||168)+'" '+disabled+'></label></div>'+
       '<label class="managed-group-text">Правила группы<textarea name="rules_text" maxlength="4000" '+disabled+'>'+esc(settings.rules_text||'')+'</textarea></label>'+
       '<button class="primary" type="submit" '+disabled+'>Сохранить настройки</button></form>'+
+      '<section class="managed-group-automations"><h3>Автоматизация сообщений</h3><p class="muted">Автоответы по ключевым словам или на любое сообщение. Расписание указывается по UTC.</p><form id="managed-group-automation-form" data-group-id="'+esc(group.id)+'"><input name="name" maxlength="80" placeholder="Название правила" required '+disabled+'><select name="trigger_type" '+disabled+'><option value="keyword">По ключевым словам</option><option value="any">На любое сообщение</option></select><input name="keywords" maxlength="1200" placeholder="Ключевые слова через запятую" '+disabled+'><textarea name="reply_text" maxlength="4000" placeholder="Текст ответа. Переменные: {name}, {username}" required '+disabled+'></textarea><label class="managed-setting-row"><span><b>Ограничить время работы</b><small>Время UTC, включая переход через полночь</small></span><input type="checkbox" name="schedule_enabled" '+disabled+'></label><div class="managed-group-number-row"><label>С начала<input type="time" name="active_start" value="09:00" '+disabled+'></label><label>До<input type="time" name="active_end" value="18:00" '+disabled+'></label><label>Пауза, сек.<input type="number" name="cooldown_seconds" min="0" max="86400" value="60" '+disabled+'></label></div><button class="outline small" type="submit" '+disabled+'>Добавить автоматизацию</button></form><div id="managed-group-automations-list">Загружаем правила…</div></section>'+
       '<section class="managed-group-events"><h3>Последние события</h3>'+((group.events||[]).map(event=>'<div class="managed-group-event"><b>'+esc(({group_connected:'Группа подключена',bot_reconnected:'Бот переподключён',bot_permissions_lost:'Права бота изменились',settings_updated:'Настройки обновлены',member_punished:'Участник наказан',member_banned:'Участник заблокирован',member_muted:'Участнику выдан мут',restriction_revoked:'Наказание снято',raid_protection_triggered:'Сработала защита от рейда',member_join_batch:'Новые участники'}[event.event_type]||'Событие группы'))+'</b><small>'+esc(formatMskDateTime(event.created_at))+'</small></div>').join('')||'<p class="muted">Событий пока нет.</p>')+'</section>'+
       '<section class="managed-group-members"><h3>Участники группы</h3><p class="muted">Поиск работает по участникам, чьи сообщения FLAMEXBOT уже видел. Telegram Bot API не предоставляет полный список всех участников.</p><form id="managed-group-member-search" data-group-id="'+esc(group.id)+'"><input name="query" placeholder="Имя, @username или Telegram ID" maxlength="80"><button class="outline small" type="submit">Найти</button></form><div id="managed-group-members-results"></div></section>'+
       '<form id="managed-group-punish" data-group-id="'+esc(group.id)+'"><h3>Выдать наказание</h3><input name="target_telegram_id" inputmode="numeric" placeholder="Telegram ID участника" required><select name="kind"><option value="mute">Мут</option><option value="ban">Бан</option></select><select name="duration_seconds"><option value="3600">1 час</option><option value="86400">24 часа</option><option value="604800">7 дней</option><option value="2592000">30 дней</option><option value="0">Навсегда (только бан)</option></select><input name="reason" maxlength="500" placeholder="Причина (необязательно)"><button class="outline small" type="submit" '+disabled+'>Применить наказание</button></form>'+
@@ -2638,6 +2639,13 @@ async function renderGroups(host) {
     if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'Не удалось выполнить действие.');
     return data;
   };
+  const loadGroupAutomations=async groupId=>{
+    const root=host.querySelector('#managed-group-automations-list');if(!root)return;
+    try{
+      const data=await callGroup({action:'list_automations',group_id:groupId});
+      root.innerHTML=(data.rules||[]).map(rule=>'<article class="assistant-rule-card"><div><b>'+esc(rule.name)+'</b><small>'+(rule.trigger_type==='any'?'Любое сообщение':'Ключи: '+esc((rule.keywords||[]).join(', ')))+' · Пауза '+Number(rule.cooldown_seconds||0)+' сек. · '+(rule.schedule_enabled?esc(String(rule.active_start).slice(0,5))+'–'+esc(String(rule.active_end).slice(0,5))+' UTC':'Всегда')+'</small><p>'+esc(rule.reply_text)+'</p></div><div class="assistant-rule-actions"><label><input type="checkbox" data-group-automation-toggle="'+esc(rule.id)+'" '+(rule.enabled?'checked':'')+'> Вкл.</label><button type="button" class="outline small" data-group-automation-delete="'+esc(rule.id)+'">Удалить</button></div></article>').join('')||'<p class="muted">Автоматизаций пока нет.</p>';
+    }catch(error){root.textContent=error.message||'Не удалось загрузить автоматизации.';}
+  };
   const loadGroupModeration=async groupId=>{
     const root=host.querySelector('#managed-group-restrictions-list');if(!root)return;
     try{
@@ -2650,7 +2658,7 @@ async function renderGroups(host) {
   host.__managedGroups=groups;
   host.__managedGroupDetail=detail;
   host.__loadGroupModeration=loadGroupModeration;
-  if(selected)loadGroupModeration(selected.id);
+  if(selected){loadGroupModeration(selected.id);loadGroupAutomations(selected.id);}
   if(host.dataset.groupHandlersBound!=='true'){
     host.dataset.groupHandlersBound='true';
     host.addEventListener('click',event=>{
@@ -2660,7 +2668,7 @@ async function renderGroups(host) {
       const group=(host.__managedGroups||[]).find(item=>item.id===state.selectedManagedGroupId);
       host.querySelectorAll('[data-managed-group]').forEach(item=>item.classList.toggle('selected',item===button));
       const panel=host.querySelector('#managed-group-panel');if(panel)panel.innerHTML=host.__managedGroupDetail?.(group)||'';
-      if(group)host.__loadGroupModeration?.(group.id);
+      if(group){host.__loadGroupModeration?.(group.id);loadGroupAutomations(group.id);}
     });
     host.addEventListener('submit',async event=>{
       const form=event.target;
@@ -2677,6 +2685,13 @@ async function renderGroups(host) {
         };
         try{await callGroup({action:'update_settings',group_id:form.dataset.groupId,settings});toast('Настройки группы сохранены.');await renderGroups(host);}
         catch(error){toast(error?.message||'Не удалось сохранить настройки.');if(button){button.disabled=false;button.textContent='Сохранить настройки';}}
+      }else if(form.id==='managed-group-automation-form'){
+        event.preventDefault();const fd=new FormData(form),button=form.querySelector('button[type="submit"]');button.disabled=true;
+        try{
+          await callGroup({action:'save_automation',group_id:form.dataset.groupId,rule:{name:String(fd.get('name')||''),trigger_type:String(fd.get('trigger_type')||'keyword'),keywords:String(fd.get('keywords')||'').split(',').map(x=>x.trim()).filter(Boolean),reply_text:String(fd.get('reply_text')||''),schedule_enabled:fd.has('schedule_enabled'),active_start:String(fd.get('active_start')||''),active_end:String(fd.get('active_end')||''),cooldown_seconds:Number(fd.get('cooldown_seconds')||60)}});
+          toast('Автоматизация добавлена.');form.reset();await loadGroupAutomations(form.dataset.groupId);
+        }catch(error){toast(error.message||'Не удалось сохранить автоматизацию.');}
+        finally{button.disabled=false;}
       }else if(form.id==='managed-group-member-search'){
         event.preventDefault();const fd=new FormData(form),root=host.querySelector('#managed-group-members-results');
         root.innerHTML='<p class="muted">Ищем…</p>';
@@ -2694,6 +2709,10 @@ async function renderGroups(host) {
       }
     });
     host.addEventListener('click',async event=>{
+      const automationToggle=event.target.closest('[data-group-automation-toggle]');
+      if(automationToggle){try{await callGroup({action:'toggle_automation',group_id:state.selectedManagedGroupId,id:automationToggle.dataset.groupAutomationToggle,enabled:automationToggle.checked});await loadGroupAutomations(state.selectedManagedGroupId);}catch(error){automationToggle.checked=!automationToggle.checked;toast(error.message||'Не удалось изменить правило.');}return;}
+      const automationDelete=event.target.closest('[data-group-automation-delete]');
+      if(automationDelete){if(!confirm('Удалить эту автоматизацию?'))return;try{await callGroup({action:'delete_automation',group_id:state.selectedManagedGroupId,id:automationDelete.dataset.groupAutomationDelete});await loadGroupAutomations(state.selectedManagedGroupId);toast('Автоматизация удалена.');}catch(error){toast(error.message||'Не удалось удалить правило.');}return;}
       const target=event.target.closest('[data-group-target]');
       if(target){const form=host.querySelector('#managed-group-punish input[name="target_telegram_id"]');if(form)form.value=target.dataset.groupTarget;return;}
       const revoke=event.target.closest('[data-group-revoke]');
