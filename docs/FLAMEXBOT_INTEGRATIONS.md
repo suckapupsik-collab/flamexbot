@@ -50,3 +50,12 @@ For scheduled posts, add the existing FLAMEXBOT bot to **@flamexbot1** as an adm
 - Channel posts are scheduled by the existing one-minute `flamexbot-time-tick` job. No additional cron job is required.
 - Music search is limited to 20 requests per user per minute. Donation invoice creation is limited to 5 requests per user per 10 minutes.
 - Steam library results depend on Steam profile privacy settings. Private libraries cannot be retrieved through the Steam Web API.
+
+
+## Music and audio commands
+
+- `.music query` searches the Deezer public catalogue and returns official track pages and previews.
+- `.save query` stores the best matching Deezer result in the sender's private Telegram music collection; `.save` lists the last ten saved tracks and `.save remove <uuid>` removes one entry.
+- `.sounds [query]` opens free sound-effect catalogues at Pixabay, Mixkit and Freesound. Check the licence of an individual recording before reusing it.
+- `.shazam` recognizes a song in a replied-to Telegram audio/voice file through AudD. It requires the server-side Supabase Edge Function secret `AUDD_API_TOKEN`; create a token at https://dashboard.audd.io. The standard AudD endpoint accepts uploads up to 10 MB and analyzes the first short segment.
+- `.fast [1.1–2.0]` and `.volume [10–300]` decode replied-to OGG/Opus voice messages, apply actual sample-rate speed change or gain, and re-encode as MP3. These two processing commands currently accept OGG/Opus voice files up to 10 minutes; MP3/M4A input is not falsely reported as processed.
