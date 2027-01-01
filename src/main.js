@@ -13,7 +13,7 @@ const supabase = SUPABASE_URL && SUPABASE_KEY && !SUPABASE_KEY.startsWith('YOUR_
   ? createClient(SUPABASE_URL, SUPABASE_KEY)
   : null;
 
-const state = { access: null, session: null, profile: null, profileBadges: [], profileTitles: [], directoryQuery: '', directoryOffset: 0, recapData: null, subscription: null, businessConnection: null, businessRights: null, isAdmin: false, isSupportStaff: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, selectedManagedGroupId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, newYearSnowResize: null, newYearSnowMotionQuery: null, newYearSnowMotionHandler: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
+const state = { access: null, session: null, profile: null, profileBadges: [], profileTitles: [], directoryQuery: '', directoryOffset: 0, recapData: null, subscription: null, businessConnection: null, businessRights: null, isAdmin: false, isSupportStaff: false, page: 'home', pageStack: [], telegramBackButtonBound: false, busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, selectedManagedGroupId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, newYearSnowResize: null, newYearSnowMotionQuery: null, newYearSnowMotionHandler: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
 const app = document.querySelector('#app');
 const esc = (v = '') => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials = name => (name || 'F').trim().slice(0, 1).toUpperCase();
@@ -139,6 +139,19 @@ function initializeTelegramMiniApp() {
     webApp.onEvent('contentSafeAreaChanged', updateViewport);
     webApp.onEvent('themeChanged', updateTelegramTheme);
   }
+  if(!state.telegramBackButtonBound&&webApp.BackButton?.onClick){
+    webApp.BackButton.onClick(handleMiniAppBack);
+    state.telegramBackButtonBound=true;
+  }
+  if(!state.telegramBackButtonBound){
+    window.addEventListener('popstate',()=>{
+      if(!state.pageStack.length)return;
+      const previous=state.pageStack.pop();
+      navigateTo(previous,{fromPopstate:true});
+    });
+    state.telegramBackButtonBound=true;
+  }
+  syncMiniAppBackButton();
 
   window.addEventListener('resize', updateViewport, { passive: true });
   window.visualViewport?.addEventListener('resize', updateViewport, { passive: true });
@@ -644,9 +657,25 @@ function closeProfileMenu() {
   if(menu)menu.classList.remove('open');
   if(trigger)trigger.setAttribute('aria-expanded','false');
 }
-function navigateTo(page) {
+function syncMiniAppBackButton() {
+  const button=window.Telegram?.WebApp?.BackButton;
+  if(!button)return;
+  try {
+    if(state.pageStack.length)button.show?.();
+    else button.hide?.();
+  } catch(error) {
+    console.warn('Telegram BackButton state:',error?.message||error);
+  }
+}
+function navigateTo(page, options={}) {
   if(page==='group_stickers'&&!state.groupStickerContext){toast('Открой FLAMEXBOT по ссылке из нужной группы Telegram.');return;}
   if(!PAGE_LABELS[page] || (['users','admin','banners','inbox'].includes(page)&&!state.isAdmin) || (['season_admin','season_events_admin','promo_admin','wheel_admin','payments_admin'].includes(page)&&!isFounderProfile()))return;
+  if(page===state.page&&!options.forceReload)return;
+  if(!options.fromPopstate){
+    state.pageStack.push(state.page);
+    try{window.history.pushState({flamexbotMiniApp:true,page},'');}
+    catch(error){console.warn('Mini App navigation history:',error?.message||error);}
+  }
   if(state.page==='messages'&&page!=='messages'){
     if(state.businessChatChannel){supabase.removeChannel(state.businessChatChannel);state.businessChatChannel=null;}
     if(state.businessListChannel){supabase.removeChannel(state.businessListChannel);state.businessListChannel=null;}
@@ -664,8 +693,17 @@ function navigateTo(page) {
     next.className='page-content page-view page-enter';
     current.replaceWith(next);
   }
+  syncMiniAppBackButton();
   loadPage();
 }
+function handleMiniAppBack() {
+  if(state.pageStack.length){
+    window.history.back();
+    return;
+  }
+  if(state.page!=='home')navigateTo('home');
+}
+
 function renderApp() {
   const p=state.profile||{};
   const profileDisplayName=(p.display_name||p.username||'Пользователь')+(p.show_profile_time===false?'':' · '+formatMskTime()+' МСК');
