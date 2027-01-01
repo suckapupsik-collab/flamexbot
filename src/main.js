@@ -3177,7 +3177,9 @@ async function renderPersonalAssistant(host) {
     const [rulesData,statusData,historyData,quickReplyData]=await Promise.all([call({action:'list_rules'}),call({action:'business_status'}),call({action:'history'}),call({action:'quick_replies_list'})]);
     rules=rulesData.rules||[];businessStatus=statusData;history=historyData.events||[];quickReplies=quickReplyData.quick_replies||[];
     const status=host.querySelector('#assistant-business-status');
-    if(status)status.innerHTML=statusData.connected&&statusData.can_reply?'<span class="assistant-status-ok">Telegram Business подключён · ответы разрешены</span>':'<span class="assistant-status-warning">Для автоответов подключи Telegram Business и разреши FLAMEXBOT отправлять ответы.</span>';
+    if(status)status.innerHTML=statusData.connected
+      ? '<span class="assistant-status-ok">Telegram Business подключён</span><div class="right-chips">'+rightsChips(statusData.rights||{})+'</div><small class="muted">Доступные инструменты зависят от разрешений выше. Чтобы изменить права или отключить FLAMEXBOT: Telegram → Настройки → Telegram Business → Чат-боты.</small>'
+      : '<span class="assistant-status-warning">Telegram Business не подключён. Автоответы недоступны.</span><p class="muted">Открой Telegram → Настройки → Telegram Business → Чат-боты, выбери FLAMEXBOT и выдай необходимые разрешения. После подключения обнови этот экран.</p><div class="right-chips">'+rightsChips(statusData.rights||{})+'</div>';
     const form=host.querySelector('#assistant-rule-form');
     if(form)form.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.name!=='cancel')el.disabled=!(statusData.connected&&statusData.can_reply);});
     renderRules();
