@@ -204,3 +204,17 @@ test('group owners can export bounded member and moderation statistics as CSV da
   assert.match(main,/text\/csv;charset=utf-8/);
   assert.match(main,/5000 строками каждого раздела/);
 });
+
+
+test('group moderation exceptions are owner-scoped, audited and enforced by automoderation',async()=>{
+  const manager=await readFile(new URL('../supabase/functions/flamexbot-group-manager/index.ts',import.meta.url),'utf8');
+  const bot=await readFile(new URL('../supabase/functions/flamexbot-bot/index.ts',import.meta.url),'utf8');
+  const main=await readFile(new URL('../src/main.js',import.meta.url),'utf8');
+  for(const action of ['list_exceptions','add_exception','remove_exception'])assert.match(manager,new RegExp('action === "'+action+'"'));
+  assert.match(manager,/flamexbot_group_moderation_exceptions/);
+  assert.match(manager,/moderation_exception_added/);
+  assert.match(manager,/moderation_exception_removed/);
+  for(const kind of ['all_moderation','anti_flood','link_filter','word_filter','forward_filter'])assert.ok(bot.includes('"'+kind+'"'));
+  assert.match(main,/managed-group-exception/);
+  assert.match(main,/data-group-exception-remove/);
+});
