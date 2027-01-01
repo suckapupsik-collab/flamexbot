@@ -202,5 +202,5 @@ test('group owners can export bounded member and moderation statistics as CSV da
   assert.match(main,/data-group-stats-export/);
   assert.match(main,/action:'group_export'/);
   assert.match(main,/text\/csv;charset=utf-8/);
-  assert.match(main,/первые 5000 строк/);
+  assert.match(main,/5000 строками каждого раздела/);
 });
