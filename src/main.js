@@ -152,14 +152,14 @@ function stopNewYearSnow(preserveMotionListener = false) {
   state.newYearSnowResize = null;
   state.newYearSnowFrame = null;
   if (!preserveMotionListener && state.newYearSnowMotionQuery && state.newYearSnowMotionHandler) {
-    state.newYearSnowMotionQuery.removeEventListener?.('change', state.newYearSnowMotionHandler);
-    state.newYearSnowMotionQuery.removeListener?.(state.newYearSnowMotionHandler);
+    if (state.newYearSnowMotionQuery.removeEventListener) state.newYearSnowMotionQuery.removeEventListener('change', state.newYearSnowMotionHandler);
+    else state.newYearSnowMotionQuery.removeListener?.(state.newYearSnowMotionHandler);
     state.newYearSnowMotionQuery = null;
     state.newYearSnowMotionHandler = null;
   }
   state.newYearSnowCanvas?.remove();
   state.newYearSnowCanvas = null;
-  document.documentElement.classList.remove('new-year-active');
+  if (!preserveMotionListener) document.documentElement.classList.remove('new-year-active');
 }
 function startNewYearSnow() {
   if (state.newYearSnowCanvas || !state.newYearEvent?.active) return;
@@ -170,8 +170,8 @@ function startNewYearSnow() {
       if (motionQuery.matches) stopNewYearSnow(true);
       else startNewYearSnow();
     };
-    motionQuery.addEventListener?.('change', state.newYearSnowMotionHandler);
-    motionQuery.addListener?.(state.newYearSnowMotionHandler);
+    if (motionQuery.addEventListener) motionQuery.addEventListener('change', state.newYearSnowMotionHandler);
+    else motionQuery.addListener?.(state.newYearSnowMotionHandler);
   }
   if (motionQuery?.matches === true) return;
   const canvas = document.createElement('canvas');
@@ -185,7 +185,6 @@ function startNewYearSnow() {
   state.newYearSnowCanvas = canvas;
   const context = canvas.getContext('2d', { alpha: true });
   if (!context) { canvas.remove(); state.newYearSnowCanvas = null; return; }
-  const reducedMotion = false;
   const cores = Number(navigator.hardwareConcurrency || 4);
   const memory = Number(navigator.deviceMemory || 4);
   const lowPower = cores <= 4 || memory <= 4 || window.innerWidth < 430;
@@ -219,20 +218,15 @@ function startNewYearSnow() {
       context.fillStyle = 'rgba(238,247,255,' + flake.alpha + ')';
       context.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
       context.fill();
-      {
-        flake.y += flake.speed;
+      flake.y += flake.speed;
         flake.x += flake.drift + Math.sin(flake.phase + flake.y / 70) * 0.22;
         if (flake.y > height + 10) Object.assign(flake, makeFlake(false));
         if (flake.x < -10) flake.x = width + 10;
-        if (flake.x > width + 10) flake.x = -10;
-      }
+      if (flake.x > width + 10) flake.x = -10;
     }
     state.newYearSnowFrame = requestAnimationFrame(draw);
   };
-  const resizeHandler = () => {
-    resize();
-    draw();
-  };
+  const resizeHandler = () => resize();
   state.newYearSnowResize = resizeHandler;
   window.addEventListener('resize', resizeHandler, { passive: true });
   draw();
