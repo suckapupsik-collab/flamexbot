@@ -13,7 +13,7 @@ const supabase = SUPABASE_URL && SUPABASE_KEY && !SUPABASE_KEY.startsWith('YOUR_
   ? createClient(SUPABASE_URL, SUPABASE_KEY)
   : null;
 
-const state = { access: null, session: null, profile: null, profileBadges: [], profileTitles: [], directoryQuery: '', directoryOffset: 0, recapData: null, subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, newYearSnowResize: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
+const state = { access: null, session: null, profile: null, profileBadges: [], profileTitles: [], directoryQuery: '', directoryOffset: 0, recapData: null, subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, selectedManagedGroupId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, newYearSnowResize: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
 const app = document.querySelector('#app');
 const esc = (v = '') => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials = name => (name || 'F').trim().slice(0, 1).toUpperCase();
@@ -22,7 +22,7 @@ const toast = message => { const el = document.querySelector('.toast'); if (!el)
 const applyTheme = theme => { document.documentElement.dataset.theme = ['orange','blue','green','red','violet'].includes(theme) ? theme : 'orange'; };
 
 const ILLUSTRATION_GLYPHS = {
-  home:'✦',chats:'⌁','sticker-packs':'▣',sticker:'◇',
+  home:'✦',chats:'⌁','sticker-packs':'▣',sticker:'◇',groups:'♙',
   friends:'♧',directory:'◎',requests:'↗',developer:'⌘',premium:'✧',
   fire:'♨','year-recap':'✳',commands:'⌘',wheel:'◌',
   tariffs:'◇',wallet:'◈',settings:'⚙',users:'◎',achievements:'✦',
@@ -567,7 +567,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
   }
 }
 const PAGE_LABELS = {
-  home:'Обзор', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
+  home:'Обзор', groups:'Группы', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
   missions:'Ежедневные задания', wallet:'Баланс', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
   commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
 };
@@ -662,6 +662,7 @@ function renderApp() {
   const items=[
     ['home',featureIllustration('home','Обзор','menu-illustration'),'Обзор','Главная'],
     ['messages',featureIllustration('chats','Переписки','menu-illustration'),'Переписки','Telegram Business'],
+    ['groups',featureIllustration('groups','Группы','menu-illustration'),'Группы','Управление Telegram-группами'],
     ['sticker_pack',featureIllustration('sticker-packs','Стикер пак','menu-illustration'),'Стикер пак','Персональные наборы'],
     ['directory',featureIllustration('directory','Все пользователи','menu-illustration'),'Все пользователи','Открытые профили FLAMEXBOT'],
     ...(state.groupStickerContext?[['group_stickers',featureIllustration('sticker','Групповой пак','menu-illustration'),'Групповой пак','Совместный набор текущего чата']]:[]),
@@ -810,6 +811,7 @@ async function loadPage() {
       if(refCodeError||refCountError)console.warn('Referral panel load:',refCodeError?.message||refCountError?.message);
     } else if(state.page==='tariffs') await renderTariffs(host);
     else if(state.page==='messages') await renderBusinessMessages(host);
+    else if(state.page==='groups') await renderGroups(host);
     else if(state.page==='sticker_pack') await renderStickerPack(host);
     else if(state.page==='group_stickers') await renderGroupStickerStudio(host);
     else if(state.page==='friends') await renderFriends(host);
@@ -2565,6 +2567,76 @@ async function renderProfile(host) {
   });
 }
 
+
+async function renderGroups(host) {
+  host.innerHTML='<div class="empty-state">Загружаем подключённые группы…</div>';
+  const { data, error } = await supabase.functions.invoke('flamexbot-group-manager', { body: { action: 'list' } });
+  if (error || data?.error) {
+    host.innerHTML='<section class="page-heading"><div class="eyebrow">FLAMEXBOT · GROUP CONTROL</div><h1>Группы</h1><p class="muted">Не удалось загрузить список групп. Проверь подключение Telegram и повтори попытку.</p></section><button class="outline" type="button" id="groups-refresh">Повторить</button>';
+    host.querySelector('#groups-refresh')?.addEventListener('click',()=>renderGroups(host));
+    return;
+  }
+  const groups = Array.isArray(data?.groups) ? data.groups : [];
+  const selected = groups.find(group=>group.id===state.selectedManagedGroupId) || groups[0] || null;
+  if (selected) state.selectedManagedGroupId=selected.id;
+  const connectUrl='https://t.me/Flamexgame?startgroup=connect_group';
+  const groupCard = group => '<button type="button" class="managed-group-choice '+(group.id===selected?.id?'selected':'')+'" data-managed-group="'+esc(group.id)+'"><span class="managed-group-avatar">♙</span><span class="managed-group-copy"><b>'+esc(group.title)+'</b><small>'+(group.username?'@'+esc(group.username)+' · ':'')+esc(group.member_count==null?'Участники недоступны':Number(group.member_count)+' участников')+'</small></span><i>'+(group.manageable?'●':'!')+'</i></button>';
+  const detail = group => {
+    if(!group) return '<div class="empty-state">Пока нет подключённых групп. Добавь FLAMEXBOT в свою группу администратором.</div>';
+    const settings=group.settings||{};
+    const moderation=settings.moderation||{};
+    const welcome=settings.welcome||{};
+    const goodbye=settings.goodbye||{};
+    const disabled=group.manageable?'':'disabled';
+    return '<section class="managed-group-detail"><div class="managed-group-detail-head"><div><div class="eyebrow">GROUP CONTROL</div><h2>'+esc(group.title)+'</h2><p class="muted">'+(group.manageable?'Права администратора подтверждены через Telegram.':'Нет подтверждённых прав управления. Верни боту и аккаунту права администратора.')+'</p></div><span class="managed-group-status '+(group.manageable?'is-online':'is-warning')+'">'+(group.manageable?'Подключена':'Нет доступа')+'</span></div>'+
+      '<div class="managed-group-metrics"><div><b>'+(group.member_count==null?'—':Number(group.member_count).toLocaleString('ru-RU'))+'</b><small>Участники</small></div><div><b>'+Number(group.warnings_count||0)+'</b><small>Предупреждения</small></div><div><b>'+Number(group.active_restrictions||0)+'</b><small>Активные наказания</small></div></div>'+
+      '<div class="managed-group-permissions"><span>Бот: '+esc(group.bot_status)+'</span><span>'+(group.bot_permissions?.can_delete_messages?'Удаление сообщений ✓':'Удаление сообщений ✕')+'</span><span>'+(group.bot_permissions?.can_restrict_members?'Ограничения ✓':'Ограничения ✕')+'</span></div>'+
+      '<form id="managed-group-settings" data-group-id="'+esc(group.id)+'"><h3>Модерация</h3>'+
+      '<label class="managed-setting-row"><span><b>Автомодерация</b><small>Включить правила фильтрации</small></span><input type="checkbox" name="mod_enabled" '+(moderation.enabled?'checked':'')+' '+disabled+'></label>'+
+      '<label class="managed-setting-row"><span><b>Фильтр ссылок</b><small>Удалять сообщения с внешними ссылками</small></span><input type="checkbox" name="links" '+(moderation.links?'checked':'')+' '+disabled+'></label>'+
+      '<label class="managed-setting-row"><span><b>Фильтр приглашений</b><small>Удалять ссылки-приглашения Telegram</small></span><input type="checkbox" name="invites" '+(moderation.invites?'checked':'')+' '+disabled+'></label>'+
+      '<label class="managed-setting-row"><span><b>Антифлуд</b><small>Подготовка защиты от частых сообщений</small></span><input type="checkbox" name="anti_flood" '+(moderation.anti_flood?'checked':'')+' '+disabled+'></label>'+
+      '<label class="managed-setting-row"><span><b>Защита от пересылок</b><small>Фильтровать пересланные сообщения</small></span><input type="checkbox" name="forwards" '+(moderation.forwards?'checked':'')+' '+disabled+'></label>'+
+      '<h3>Автоматические сообщения</h3>'+
+      '<label class="managed-setting-row"><span><b>Приветствие новых участников</b><small>Отправлять сообщение при вступлении</small></span><input type="checkbox" name="welcome_enabled" '+(welcome.enabled?'checked':'')+' '+disabled+'></label>'+
+      '<label class="managed-group-text">Текст приветствия<textarea name="welcome_text" maxlength="1000" '+disabled+'>'+esc(welcome.text||'')+'</textarea></label>'+
+      '<label class="managed-setting-row"><span><b>Сообщение при выходе</b><small>Отправлять сообщение при выходе участника</small></span><input type="checkbox" name="goodbye_enabled" '+(goodbye.enabled?'checked':'')+' '+disabled+'></label>'+
+      '<label class="managed-group-text">Текст при выходе<textarea name="goodbye_text" maxlength="1000" '+disabled+'>'+esc(goodbye.text||'')+'</textarea></label>'+
+      '<label class="managed-group-text">Правила группы<textarea name="rules_text" maxlength="4000" '+disabled+'>'+esc(settings.rules_text||'')+'</textarea></label>'+
+      '<button class="primary" type="submit" '+disabled+'>Сохранить настройки</button></form>'+
+      '<section class="managed-group-events"><h3>Последние события</h3>'+(group.events||[]).map(event=>'<div class="managed-group-event"><b>'+esc(({group_connected:'Группа подключена',bot_reconnected:'Бот переподключён',bot_permissions_lost:'Права бота изменились',settings_updated:'Настройки обновлены'}[event.event_type]||event.event_type))+'</b><small>'+esc(formatMskDateTime(event.created_at))+'</small></div>').join('')||'<p class="muted">Событий пока нет.</p>'+'</section></section>';
+  };
+  host.innerHTML='<section class="page-heading"><div class="eyebrow">FLAMEXBOT · GROUP CONTROL</div><h1>Группы</h1><p class="muted">Подключай свои Telegram-группы и управляй настройками из одного места.</p><a class="primary managed-group-add" href="'+connectUrl+'" target="_blank" rel="noopener noreferrer">＋ Добавить группу</a></section>'+
+    '<div class="managed-groups-layout"><aside class="managed-group-list"><div class="section-heading"><h3>Мои группы</h3><span>'+groups.length+'</span></div>'+(groups.map(groupCard).join('')||'<p class="muted">Подключённых групп пока нет.</p>')+'</aside><div id="managed-group-panel">'+detail(selected)+'</div></div>'+
+    '<section class="managed-group-connect-help"><b>Как подключить группу</b><ol><li>Нажми «Добавить группу» и выбери нужный чат.</li><li>Добавь FLAMEXBOT в группу и назначь администратором.</li><li>Убедись, что у бота есть права удалять сообщения и ограничивать участников для соответствующих функций.</li><li>Группа появится здесь автоматически, если Telegram-аккаунт администратора привязан к FLAMEXBOT.</li></ol></section>';
+  host.addEventListener('click',event=>{
+    const button=event.target.closest('[data-managed-group]');
+    if(!button||!host.contains(button))return;
+    state.selectedManagedGroupId=button.dataset.managedGroup;
+    const group=groups.find(item=>item.id===state.selectedManagedGroupId);
+    host.querySelectorAll('[data-managed-group]').forEach(item=>item.classList.toggle('selected',item===button));
+    const panel=host.querySelector('#managed-group-panel');if(panel)panel.innerHTML=detail(group);
+  });
+  host.addEventListener('submit',async event=>{
+    if(event.target.id!=='managed-group-settings')return;
+    event.preventDefault();
+    const form=event.target,button=form.querySelector('button[type="submit"]');
+    if(button){button.disabled=true;button.textContent='Сохраняем…';}
+    const fd=new FormData(form);
+    const settings={
+      moderation:{enabled:fd.has('mod_enabled'),links:fd.has('links'),invites:fd.has('invites'),anti_flood:fd.has('anti_flood'),forwards:fd.has('forwards')},
+      welcome:{enabled:fd.has('welcome_enabled'),text:String(fd.get('welcome_text')||'')},
+      goodbye:{enabled:fd.has('goodbye_enabled'),text:String(fd.get('goodbye_text')||'')},
+      rules_text:String(fd.get('rules_text')||'')
+    };
+    try{
+      const {data,error}=await supabase.functions.invoke('flamexbot-group-manager',{body:{action:'update_settings',group_id:form.dataset.groupId,settings}});
+      if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'Не удалось сохранить настройки.');
+      toast('Настройки группы сохранены.');
+      await renderGroups(host);
+    }catch(error){toast(error?.message||'Не удалось сохранить настройки.');if(button){button.disabled=false;button.textContent='Сохранить настройки';}}
+  });
+}
 
 async function renderDailyMissions(host) {
   const uid=state.session.user.id;
