@@ -2683,6 +2683,7 @@ async function renderSupportCenter(host) {
     const data = await call({ action: 'detail', ticket_id: id });
     const ticket = data.ticket;
     const messages = data.messages || [];
+    const audit = data.audit || [];
     detailRoot.innerHTML = '<div class="support-ticket-detail-head"><div><div class="eyebrow">ОБРАЩЕНИЕ #' + Number(ticket.ticket_number) + '</div><h2>' + esc(ticket.subject) + '</h2><p>' + esc(ticket.display_name) + ' · ' + esc(ticket.category) + '</p></div><span class="support-status-pill">' + esc(labels[ticket.status] || ticket.status) + '</span></div>' +
       '<div class="support-ticket-thread">' + messages.map(message => {
         const role = message.author_role === 'internal' ? 'internal' : (['owner', 'agent'].includes(message.author_role) ? 'staff' : 'user');
@@ -2691,6 +2692,7 @@ async function renderSupportCenter(host) {
         ).join('');
         return '<article class="support-ticket-message ' + role + '"><small>' + esc(labels[message.author_role] || ({ user: 'Пользователь', agent: 'Поддержка', owner: 'Владелец', internal: 'Внутренняя заметка' }[message.author_role] || message.author_role)) + ' · ' + esc(formatMskDateTime(message.created_at)) + '</small><p>' + esc(message.message_text || '') + '</p>' + attachments + '</article>';
       }).join('') + '</div>' +
+      (audit.length ? '<div class="support-ticket-audit"><b>История действий</b>' + audit.map(item => '<small>' + esc(({ticket_created:'Обращение создано',reply_sent:'Ответ отправлен',internal_note:'Добавлена заметка',status_changed:'Изменён статус',assigned:'Назначен сотрудник'}[item.action] || item.action)) + ' · ' + esc(formatMskDateTime(item.created_at)) + '</small>').join('') + '</div>' : '') +
       '<form id="support-ticket-status-form" data-ticket-id="' + esc(ticket.id) + '"><label>Статус<select name="status">' + Object.entries(labels).map(([key, value]) => '<option value="' + key + '" ' + (ticket.status === key ? 'selected' : '') + '>' + value + '</option>').join('') + '</select></label>' + (state.isAdmin ? '<label>Ответственный<select name="assignee_profile_id"><option value="">Не назначен</option>' + staffRows.map(item => '<option value="' + esc(item.profile_id) + '" ' + (ticket.assigned_to === item.profile_id ? 'selected' : '') + '>' + esc(item.profiles?.display_name || item.profiles?.username || item.profiles?.telegram_id || item.profile_id) + '</option>').join('') + '</select></label>' : '') + '<button class="outline small" type="submit">Сохранить</button></form>' +
       '<form id="support-ticket-reply-form" data-ticket-id="' + esc(ticket.id) + '"><textarea name="content" rows="3" maxlength="10000" placeholder="Ответ пользователю или внутренняя заметка…" required></textarea><label class="support-internal-toggle"><input type="checkbox" name="internal"> Внутренняя заметка</label><button class="primary" type="submit">Отправить</button></form>';
     renderList();
