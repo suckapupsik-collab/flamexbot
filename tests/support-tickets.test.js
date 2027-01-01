@@ -45,3 +45,10 @@ test('support ticket tables use RLS and block direct client writes', () => {
   assert.match(schema, /revoke insert, update, delete on public\.flamexbot_support_staff/);
   assert.match(intake, /flamexbot_support_intake_sessions/);
 });
+
+test('support search includes ticket number and user identity fields',async()=>{
+  assert.match(support,/telegram_username\.ilike/);
+  assert.match(support,/display_name\.ilike/);
+  assert.match(support,/ticket_number\.eq/);
+  assert.match(support,/action==="download_attachment"/);
+});
