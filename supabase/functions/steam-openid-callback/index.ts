@@ -33,8 +33,12 @@ Deno.serve(async (req: Request) => {
     if (url.searchParams.get("openid.mode") !== "id_res") return redirect("error", "steam_auth_cancelled");
     const claimedId = url.searchParams.get("openid.claimed_id") ?? "";
     const identity = url.searchParams.get("openid.identity") ?? "";
+    const openidNamespace = url.searchParams.get("openid.ns") ?? "";
+    const openidEndpoint = url.searchParams.get("openid.op_endpoint") ?? "";
     const match = /^https?:\/\/steamcommunity\.com\/openid\/id\/(\d{17})\/?$/i.exec(claimedId);
-    if (!match || identity !== claimedId) return redirect("error", "invalid_steam_identity");
+    if (openidNamespace !== "http://specs.openid.net/auth/2.0"
+        || !/^https:\/\/steamcommunity\.com\/openid\/?$/i.test(openidEndpoint)
+        || !match || identity !== claimedId) return redirect("error", "invalid_steam_identity");
 
     const returnTo = url.searchParams.get("openid.return_to") ?? "";
     const expectedReturnTo = new URL("/functions/v1/steam-openid-callback", SUPABASE_URL);
@@ -82,7 +86,7 @@ Deno.serve(async (req: Request) => {
           avatarUrl = typeof player.avatarfull === "string" ? player.avatarfull : null;
           profileUrl = typeof player.profileurl === "string" ? player.profileurl : null;
           visibilityState = Number(player.communityvisibilitystate) === 3 ? "public"
-            : Number(player.communityvisibilitystate) === 1 ? "private" : "unknown";
+            : [1, 2].includes(Number(player.communityvisibilitystate)) ? "private" : "unknown";
         }
       }
 
