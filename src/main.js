@@ -13,7 +13,7 @@ const supabase = SUPABASE_URL && SUPABASE_KEY && !SUPABASE_KEY.startsWith('YOUR_
   ? createClient(SUPABASE_URL, SUPABASE_KEY)
   : null;
 
-const state = { access: null, session: null, profile: null, profileBadges: [], profileTitles: [], directoryQuery: '', directoryOffset: 0, recapData: null, subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, selectedManagedGroupId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, newYearSnowResize: null, newYearSnowMotionQuery: null, newYearSnowMotionHandler: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
+const state = { access: null, session: null, profile: null, profileBadges: [], profileTitles: [], directoryQuery: '', directoryOffset: 0, recapData: null, subscription: null, businessConnection: null, businessRights: null, isAdmin: false, isSupportStaff: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, selectedManagedGroupId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, newYearSnowResize: null, newYearSnowMotionQuery: null, newYearSnowMotionHandler: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
 const app = document.querySelector('#app');
 const esc = (v = '') => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials = name => (name || 'F').trim().slice(0, 1).toUpperCase();
@@ -578,7 +578,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
   }
 }
 const PAGE_LABELS = {
-  home:'Обзор', groups:'Группы', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
+  home:'Обзор', groups:'Группы', support_center:'Техподдержка', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
   missions:'Ежедневные задания', wallet:'Баланс', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
   commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
 };
@@ -646,7 +646,7 @@ function closeProfileMenu() {
 }
 function navigateTo(page) {
   if(page==='group_stickers'&&!state.groupStickerContext){toast('Открой FLAMEXBOT по ссылке из нужной группы Telegram.');return;}
-  if(!PAGE_LABELS[page] || (['users','admin','banners','inbox'].includes(page)&&!state.isAdmin) || (['season_admin','season_events_admin','promo_admin','wheel_admin','payments_admin'].includes(page)&&!isFounderProfile()))return;
+  if(!PAGE_LABELS[page] || (['users','admin','banners','inbox'].includes(page)&&!state.isAdmin) || (page==='support_center'&&!state.isAdmin&&!state.isSupportStaff) || (['season_admin','season_events_admin','promo_admin','wheel_admin','payments_admin'].includes(page)&&!isFounderProfile()))return;
   if(state.page==='messages'&&page!=='messages'){
     if(state.businessChatChannel){supabase.removeChannel(state.businessChatChannel);state.businessChatChannel=null;}
     if(state.businessListChannel){supabase.removeChannel(state.businessListChannel);state.businessListChannel=null;}
@@ -686,6 +686,7 @@ function renderApp() {
     ['commands',featureIllustration('tools','Все команды','menu-illustration'),'Все команды','Полный список команд'],
     ['tariffs',featureIllustration('tariffs','Тарифы','menu-illustration'),'Тарифы','Подписка и дополнения'],
     ['profile',featureIllustration('profile','Профиль','menu-illustration'),'Профиль','Настройки аккаунта'],
+    ...((state.isAdmin||state.isSupportStaff)?[['support_center',featureIllustration('support','Техподдержка','menu-illustration'),'Техподдержка','Обращения пользователей']]:[]),
     ...(state.isAdmin?[['users',featureIllustration('users','Управление пользователями','menu-illustration'),'Управление пользователями','Поиск, карточки и действия'],['admin',featureIllustration('settings','Админ-панель','menu-illustration'),'Админ-панель','Управление проектом']]:[])
   ];
   app.innerHTML=`
@@ -823,6 +824,7 @@ async function loadPage() {
     } else if(state.page==='tariffs') await renderTariffs(host);
     else if(state.page==='messages') await renderBusinessMessages(host);
     else if(state.page==='groups') await renderGroups(host);
+    else if(state.page==='support_center'&&(state.isAdmin||state.isSupportStaff)) await renderSupportCenter(host);
     else if(state.page==='sticker_pack') await renderStickerPack(host);
     else if(state.page==='group_stickers') await renderGroupStickerStudio(host);
     else if(state.page==='friends') await renderFriends(host);
@@ -4167,6 +4169,7 @@ async function clearUserScopedState() {
   state.businessConnection=null;
   state.businessRights=null;
   state.isAdmin=false;
+  state.isSupportStaff=false;
   state.streaks=[];
   state.businessChats=[];
   state.activeBusinessChat=null;
@@ -4235,12 +4238,13 @@ async function boot(session) {
     if (profileSyncError) console.warn('Telegram profile refresh:', profileSyncError.message);
   }
   app.innerHTML=`<main class="app-boot-loading"><div class="loader-mark"><span>✦</span><i></i><b></b></div><h2>FLAMEXBOT</h2><p>Подготавливаем твоё пространство…</p></main>`;
-  const [profileResult,preferencesResult,badgesResult,subscriptionResult,adminResult]=await Promise.all([
+  const [profileResult,preferencesResult,badgesResult,subscriptionResult,adminResult,supportStaffResult]=await Promise.all([
     supabase.from('profiles').select('*').eq('id',session.user.id).maybeSingle(),
     supabase.from('flamexbot_user_preferences').select('timezone_offset').eq('profile_id',session.user.id).maybeSingle(),
     supabase.from('profile_badges').select('badge_code').eq('user_id',session.user.id),
     supabase.from('user_subscriptions').select('plan,starts_at,expires_at').eq('user_id',session.user.id).maybeSingle(),
-    supabase.rpc('is_flamexbot_admin')
+    supabase.rpc('is_flamexbot_admin'),
+    supabase.from('flamexbot_support_staff').select('is_active').eq('profile_id',session.user.id).maybeSingle()
   ]);
   if(profileResult.error)console.warn('Profile load:',profileResult.error.message);
   if(profileResult.data?.is_banned){
@@ -4274,6 +4278,7 @@ async function boot(session) {
   state.subscription=subscription&&(!subscription.expires_at||new Date(subscription.expires_at).getTime()>Date.now())?subscription:{plan:'free',expires_at:null};
   applyTheme(state.profile.theme);
   state.isAdmin=!adminResult.error&&adminResult.data===true;
+  state.isSupportStaff=!supportStaffResult.error&&supportStaffResult.data?.is_active===true;
   renderApp();
   startNewYearEventStatusPolling();
   Promise.all([
