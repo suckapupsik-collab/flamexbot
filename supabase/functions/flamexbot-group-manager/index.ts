@@ -139,7 +139,7 @@ Deno.serve(async (req: Request) => {
       }, { onConflict: "group_id" });
       if (saveError) throw saveError;
       const { error: groupUpdateError } = await admin.from("flamexbot_managed_groups")
-        .update({ moderation_enabled: moderationActive && moderation.enabled === true, bot_status: "administrator", bot_permissions: botRights, updated_at: now, last_error: null })
+        .update({ moderation_enabled: moderationActive && moderation.enabled === true, bot_status: "administrator", bot_permissions: { ...(group.bot_permissions || {}), ...botRights }, updated_at: now, last_error: null })
         .eq("id", groupId);
       if (groupUpdateError) throw groupUpdateError;
       await admin.from("flamexbot_group_events").insert({
