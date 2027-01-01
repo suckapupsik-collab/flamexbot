@@ -61,7 +61,7 @@ Deno.serve(async (req: Request) => {
       "openid.ns": "http://specs.openid.net/auth/2.0",
       "openid.mode": "checkid_setup",
       "openid.return_to": callback.toString(),
-      "openid.realm": new URL(APP_URL).origin + "/",
+      "openid.realm": new URL(SUPABASE_URL).origin + "/",
       "openid.identity": "http://specs.openid.net/auth/2.0/identifier_select",
       "openid.claimed_id": "http://specs.openid.net/auth/2.0/identifier_select",
     });
