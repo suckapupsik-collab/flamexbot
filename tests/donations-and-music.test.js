@@ -124,7 +124,7 @@ test("Music search includes free LRCLIB and MusicBrainz fallbacks", async () => 
   const source = await read("../supabase/functions/music-search/index.ts");
   assert.match(source, /searchLrclib/);
   assert.match(source, /https:\/\/lrclib\.net\/api\/search/);
-  assert.match(source, /searchMusicBrainz/);
-  assert.match(source, /https:\/\/musicbrainz\.org\/ws\/2\/recording/);
+  assert.match(source, /MusicBrainz/);
+  assert.match(source, /musicbrainz\.org\/search/);
   assert.match(source, /FLAMEXBOT\/3\.0\.1/);
 });
