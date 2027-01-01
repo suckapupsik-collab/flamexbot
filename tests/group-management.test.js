@@ -135,9 +135,10 @@ test('group settings copy verifies both Telegram groups and clones automation ru
 test('group activity statistics are owner-scoped and shown in the group control panel',async()=>{
   const manager=await readFile(new URL('../supabase/functions/flamexbot-group-manager/index.ts',import.meta.url),'utf8');
   const main=await readFile(new URL('../src/main.js',import.meta.url),'utf8');
+  const analytics=await readFile(new URL('../supabase/migrations/20270101205000_group_member_stats_rpc.sql',import.meta.url),'utf8');
   assert.match(manager,/action === "group_stats"/);
   assert.match(manager,/eq\("owner_profile_id", profileId\)/);
-  assert.match(manager,/active_members_7d/);
+  assert.match(analytics,/active_members_7d/);
   assert.match(manager,/top_members/);
   assert.match(manager,/getChatMember/);
   assert.match(main,/action:'group_stats'/);
