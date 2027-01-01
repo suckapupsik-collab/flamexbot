@@ -436,3 +436,5 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 .assistant-quick-reply small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
 .assistant-quick-reply p{font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0}
 @media(max-width:600px){.assistant-quick-reply{flex-direction:column}.assistant-quick-reply-fields{grid-template-columns:1fr}}
+
+.telegram-return-link{display:flex;align-items:center;justify-content:center;min-height:44px;margin-top:12px;text-decoration:none}
