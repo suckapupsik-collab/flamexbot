@@ -798,6 +798,20 @@ async function sendSupportDraft(chatId: number, session: any) {
     ],
   });
 }
+async function notifySupportStaff(text: string) {
+  if (!admin) return;
+  await ensureFounderIdentity();
+  const ids = new Set<string>();
+  if (FOUNDER_TELEGRAM_ID) ids.add(FOUNDER_TELEGRAM_ID);
+  const { data: staffRows, error } = await admin.from("flamexbot_support_staff")
+    .select("profiles(telegram_id)").eq("is_active", true);
+  if (error) console.warn("Support staff notification lookup failed:", error.message);
+  for (const row of staffRows || []) {
+    const id = String((row as any)?.profiles?.telegram_id || "");
+    if (/^\d{5,20}$/.test(id)) ids.add(id);
+  }
+  await Promise.allSettled([...ids].map(id => sendRichTelegramMessage(Number(id), text)));
+}
 async function handleSupportIntakeMessage(message: any) {
   if (!admin || message?.chat?.type !== "private" || !message?.from?.id || message.from.is_bot) return false;
   const telegramUserId = String(message.from.id);
@@ -841,7 +855,6 @@ async function handleSupportIntakeMessage(message: any) {
   if (session.step === "attachment") {
     let attachment: any = null;
     if (Array.isArray(message.photo) && message.photo.length) {
-      const photo = [...message.photo].sort((a: any, b: any) => Number(b.file_size || 0) - Number(a.file_size || 0)).at(-1);
       const largest = message.photo[message.photo.length - 1];
       attachment = { type: "photo", file_id: largest.file_id, file_unique_id: largest.file_unique_id, file_size: largest.file_size || null };
     } else if (message.document?.file_id) {
@@ -890,8 +903,7 @@ async function handleSupportIntakeMessage(message: any) {
     await admin.from("flamexbot_support_tickets").update({ status: "open", updated_at: new Date().toISOString() }).eq("id", ticket.id);
     await admin.from("flamexbot_support_intake_sessions").delete().eq("telegram_user_id", telegramUserId);
     await sendRichTelegramMessage(message.chat.id, "Ответ добавлен в обращение #" + ticket.ticket_number + ". Сотрудник поддержки получит уведомление.");
-    await ensureFounderIdentity();
-    if (FOUNDER_TELEGRAM_ID) await sendRichTelegramMessage(Number(FOUNDER_TELEGRAM_ID), "Новое сообщение в обращении #" + ticket.ticket_number + ".");
+    await notifySupportStaff("Новое сообщение в обращении #" + ticket.ticket_number + ".");
     return true;
   }
   return false;
@@ -990,8 +1002,7 @@ async function handleSupportCallback(callback: any) {
     await sendRichTelegramMessage(chatId, "Обращение #" + ticket.ticket_number + " принято. Ответ поддержки придёт сюда в Telegram.", "HTML", {
       inline_keyboard: [[{ text: "Ответить в обращении", callback_data: "fx:support:reply:" + ticket.id }]],
     });
-    await ensureFounderIdentity();
-    if (FOUNDER_TELEGRAM_ID) await sendRichTelegramMessage(Number(FOUNDER_TELEGRAM_ID), "Новое обращение #" + ticket.ticket_number + "\n" + String(session.subject || "").slice(0, 150));
+    await notifySupportStaff("Новое обращение #" + ticket.ticket_number + "\n" + String(session.subject || "").slice(0, 150));
     return true;
   }
   if (data.startsWith("fx:support:reply:")) {
