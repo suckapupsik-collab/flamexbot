@@ -1024,6 +1024,74 @@ async function handleSupportCallback(callback: any) {
   return false;
 }
 
+async function processPersonalAutoReplies(message: any, connection: any) {
+  if (!admin || !connection?.profile_id || connection?.is_enabled !== true || connection?.rights?.can_reply !== true) return;
+  const senderId = String(message?.from?.id || "");
+  const ownerId = String(connection.telegram_user_id || "");
+  const chatId = String(message?.chat?.id || "");
+  if (!senderId || !chatId || senderId === ownerId || message?.from?.is_bot || message?.sender_business_bot?.id) return;
+  const incoming = String(message.text || message.caption || "").trim();
+  if (!incoming) return;
+  const { data: rules, error: rulesError } = await admin.from("flamexbot_personal_auto_reply_rules")
+    .select("*").eq("profile_id", connection.profile_id).eq("enabled", true).order("priority", { ascending: true }).limit(30);
+  if (rulesError) throw rulesError;
+  if (!rules?.length) return;
+  const { data: preferences } = await admin.from("flamexbot_user_preferences")
+    .select("timezone_offset").eq("profile_id", connection.profile_id).maybeSingle();
+  const offset = Number.isFinite(Number(preferences?.timezone_offset)) ? Number(preferences.timezone_offset) : 3;
+  const localNow = new Date(Date.now() + offset * 3600000);
+  const localTime = localNow.toISOString().slice(11, 16);
+  const normalized = incoming.toLocaleLowerCase();
+  for (const rule of rules) {
+    const excluded = Array.isArray(rule.excluded_telegram_ids) && rule.excluded_telegram_ids.map(String).includes(senderId);
+    if (excluded) continue;
+    if (rule.trigger_type === "keyword") {
+      const keywords = Array.isArray(rule.keywords) ? rule.keywords.map((word: any) => String(word).trim().toLocaleLowerCase()).filter(Boolean) : [];
+      if (!keywords.some((word: string) => normalized.includes(word))) continue;
+    }
+    if (rule.schedule_enabled === true) {
+      const start = String(rule.active_start || "").slice(0, 5);
+      const end = String(rule.active_end || "").slice(0, 5);
+      if (!start || !end) continue;
+      const inSchedule = start <= end ? localTime >= start && localTime <= end : localTime >= start || localTime <= end;
+      if (!inSchedule) continue;
+    }
+    const { count: totalSent, error: totalError } = await admin.from("flamexbot_personal_automation_events")
+      .select("id", { count: "exact", head: true }).eq("profile_id", connection.profile_id)
+      .eq("rule_id", rule.id).eq("telegram_chat_id", chatId).eq("status", "sent");
+    if (totalError) throw totalError;
+    if (Number(totalSent || 0) >= Math.max(1, Number(rule.max_replies_per_chat) || 1)) continue;
+    const cooldown = Math.max(0, Number(rule.cooldown_seconds) || 0);
+    if (cooldown > 0) {
+      const since = new Date(Date.now() - cooldown * 1000).toISOString();
+      const { count: recent, error: recentError } = await admin.from("flamexbot_personal_automation_events")
+        .select("id", { count: "exact", head: true }).eq("profile_id", connection.profile_id)
+        .eq("rule_id", rule.id).eq("telegram_chat_id", chatId).eq("status", "sent").gte("created_at", since);
+      if (recentError) throw recentError;
+      if (Number(recent || 0) > 0) continue;
+    }
+    const delay = Math.min(30, Math.max(0, Number(rule.delay_seconds) || 0));
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay * 1000));
+    try {
+      await sendBusinessReply(message.business_connection_id, message.chat.id, String(rule.reply_text || "").slice(0, 2000));
+      const { error: eventError } = await admin.from("flamexbot_personal_automation_events").insert({
+        profile_id: connection.profile_id, rule_id: rule.id, telegram_chat_id: chatId,
+        telegram_user_id: senderId, message_id: message.message_id, trigger_type: rule.trigger_type,
+        status: "sent", reason: null,
+      });
+      if (eventError) throw eventError;
+    } catch (error) {
+      await admin.from("flamexbot_personal_automation_events").insert({
+        profile_id: connection.profile_id, rule_id: rule.id, telegram_chat_id: chatId,
+        telegram_user_id: senderId, message_id: message.message_id, trigger_type: rule.trigger_type,
+        status: "failed", reason: String((error as any)?.message || error).slice(0, 300),
+      });
+      console.warn("FLAMEXBOT_PERSONAL_AUTO_REPLY_FAILED", (error as any)?.message || error);
+    }
+    return;
+  }
+}
+
 let telegramGlobalSetupPromise: Promise<void> | null = null;
 const telegramChatMenuSetup = new Map<string, Promise<void>>();
 
@@ -5232,6 +5300,11 @@ async function processTelegramUpdate(update: any) {
       // Messages from the other participant (including dot-prefixed text) stay in the archive.
       if (!isBusinessCommand && !isAntimutEcho) {
         await saveBusinessMessage(businessMessage, ownerConnection);
+        if (!ownerAuthored) {
+          EdgeRuntime.waitUntil(processPersonalAutoReplies(businessMessage, ownerConnection).catch((automationError: any) => {
+            console.warn("FLAMEXBOT_PERSONAL_AUTO_REPLY_PROCESSING_FAILED", automationError?.message || automationError);
+          }));
+        }
         try {
           // Antimut restores a message only after Telegram reports its deletion.
         } catch (antimutProcessingError) {
