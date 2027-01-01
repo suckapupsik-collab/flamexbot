@@ -2849,7 +2849,7 @@ async function renderMySupport(host) {
   const listRoot=host.querySelector('#my-support-list');
   const detailRoot=host.querySelector('#my-support-detail');
   const renderList=()=>{
-    listRoot.innerHTML=tickets.map(ticket=>'<button type="button" class="my-support-ticket '+(ticket.id===selectedId?'selected':'')+'" data-my-support-ticket="'+esc(ticket.id)+'"><span><b>#'+Number(ticket.ticket_number)+' · '+esc(ticket.subject)+'</b><small>'+esc(ticket.category)+' · '+esc(formatMskDateTime(ticket.updated_at))+'</small></span><i class="support-status-pill">'+esc(labels[ticket.status]||ticket.status)+'</i></button>').join('')||'<div class="empty-state">Обращений пока нет. Создай первое через Telegram-бота.</div>';
+    listRoot.innerHTML=tickets.map(ticket=>'<button type="button" class="my-support-ticket '+(ticket.id===selectedId?'selected':'')+'" data-my-support-ticket="'+esc(ticket.id)+'"><span><b>#'+Number(ticket.ticket_number)+' · '+esc(ticket.subject)+'</b><small>'+esc(ticket.category)+' · '+esc(formatMskDateTime(ticket.updated_at))+' · '+esc(({normal:'Обычный',high:'Повышенный',critical:'Критический'}[ticket.priority]||'Обычный'))+'</small></span><i class="support-status-pill">'+esc(labels[ticket.status]||ticket.status)+'</i></button>').join('')||'<div class="empty-state">Обращений пока нет. Создай первое через Telegram-бота.</div>';
   };
   const loadDetail=async id=>{
     selectedId=id;
