@@ -2745,7 +2745,7 @@ async function renderGroups(host) {
 }
 
 async function renderSupportCenter(host) {
-  host.innerHTML = '<section class="page-heading"><div class="eyebrow">FLAMEXBOT · SUPPORT DESK</div><h1>Техническая поддержка</h1><p class="muted">Обращения пользователей и история ответов.</p></section><section class="support-template-panel"><div class="section-heading"><h3>Шаблоны ответов</h3></div><div id="support-template-list"><p class="muted">Загружаем шаблоны…</p></div><form id="support-template-form" hidden><input type="hidden" name="id"><input name="title" maxlength="80" placeholder="Название шаблона" required><textarea name="content" rows="3" maxlength="10000" placeholder="Текст ответа. Переменные: {name}, {ticket_number}" required></textarea><button class="outline small" type="submit">Сохранить шаблон</button><button class="outline small" type="button" id="support-template-cancel">Отмена</button></form></section><div class="support-ticket-toolbar"><input id="support-ticket-search" type="search" placeholder="Номер обращения или тема…"><select id="support-ticket-filter"><option value="">Все статусы</option><option value="open">Открытые</option><option value="in_progress">В работе</option><option value="waiting_user">Ожидают пользователя</option><option value="resolved">Решённые</option><option value="closed">Закрытые</option></select><button class="outline small" id="support-ticket-refresh" type="button">↻</button></div><div class="support-ticket-workspace"><aside class="support-ticket-list-panel"><div class="section-heading"><h3>Обращения</h3></div><div id="support-ticket-list"></div></aside><section id="support-ticket-detail" class="support-ticket-detail-panel"><div class="empty-state">Выбери обращение.</div></section></div><section class="support-staff-panel" id="support-staff-panel" hidden><div class="section-heading"><h3>Сотрудники поддержки</h3></div><form id="support-staff-add"><input name="profile_id" placeholder="UUID профиля сотрудника" required><button class="outline small" type="submit">Добавить</button></form><div id="support-staff-list"></div></section>';
+  host.innerHTML = '<section class="page-heading"><div class="eyebrow">FLAMEXBOT · SUPPORT DESK</div><h1>Техническая поддержка</h1><p class="muted">Обращения пользователей и история ответов.</p></section><section class="support-template-panel"><div class="section-heading"><h3>Шаблоны ответов</h3></div><div id="support-template-list"><p class="muted">Загружаем шаблоны…</p></div><form id="support-template-form" hidden><input type="hidden" name="id"><input name="title" maxlength="80" placeholder="Название шаблона" required><textarea name="content" rows="3" maxlength="10000" placeholder="Текст ответа. Переменные: {name}, {ticket_number}" required></textarea><button class="outline small" type="submit">Сохранить шаблон</button><button class="outline small" type="button" id="support-template-cancel">Отмена</button></form></section><section class="support-template-panel"><div class="section-heading"><h3>Категории обращений</h3></div><div id="support-category-list"><p class="muted">Загружаем категории…</p></div><form id="support-category-form" hidden><input type="hidden" name="slug"><input name="title" maxlength="60" placeholder="Название категории" required><input name="description" maxlength="160" placeholder="Краткое описание (необязательно)"><input name="sort_order" type="number" min="0" max="10000" value="100" placeholder="Порядок"><button class="outline small" type="submit">Сохранить категорию</button><button class="outline small" type="button" id="support-category-cancel">Отмена</button></form></section><div class="support-ticket-toolbar"><input id="support-ticket-search" type="search" placeholder="Номер обращения или тема…"><select id="support-ticket-filter"><option value="">Все статусы</option><option value="open">Открытые</option><option value="in_progress">В работе</option><option value="waiting_user">Ожидают пользователя</option><option value="resolved">Решённые</option><option value="closed">Закрытые</option></select><button class="outline small" id="support-ticket-refresh" type="button">↻</button></div><div class="support-ticket-workspace"><aside class="support-ticket-list-panel"><div class="section-heading"><h3>Обращения</h3></div><div id="support-ticket-list"></div></aside><section id="support-ticket-detail" class="support-ticket-detail-panel"><div class="empty-state">Выбери обращение.</div></section></div><section class="support-staff-panel" id="support-staff-panel" hidden><div class="section-heading"><h3>Сотрудники поддержки</h3></div><form id="support-staff-add"><input name="profile_id" placeholder="UUID профиля сотрудника" required><button class="outline small" type="submit">Добавить</button></form><div id="support-staff-list"></div></section>';
   const call = async body => {
     const result = await supabase.functions.invoke('flamexbot-support', { body });
     if (result.error || result.data?.error) throw new Error(result.data?.message || result.data?.error || result.error?.message || 'Ошибка поддержки');
@@ -2756,6 +2756,16 @@ async function renderSupportCenter(host) {
   const templateRoot = host.querySelector('#support-template-list');
   const templateForm = host.querySelector('#support-template-form');
   if(state.isAdmin&&templateForm)templateForm.hidden=false;
+  const categoryRoot=host.querySelector('#support-category-list');
+  const categoryForm=host.querySelector('#support-category-form');
+  if(state.isAdmin&&categoryForm)categoryForm.hidden=false;
+  const loadSupportCategories=async()=>{
+    const data=await call({action:'category_list'});
+    const categories=data.categories||[];
+    host.__supportCategories=categories;
+    const root=host.querySelector('#support-category-list');
+    if(root)root.innerHTML=categories.map(item=>'<article class="support-template-row"><div><b>'+esc(item.title)+(item.is_active?'':' · выключена')+'</b><small>'+esc(item.slug)+(item.description?' · '+esc(item.description):'')+' · порядок '+Number(item.sort_order||0)+'</small></div>'+(state.isAdmin?'<div class="support-template-actions"><button type="button" class="outline small" data-support-category-edit="'+esc(item.slug)+'">Изменить</button>'+(item.is_active?'<button type="button" class="outline small" data-support-category-disable="'+esc(item.slug)+'">Отключить</button>':'')+'</div>':'')+'</article>').join('')||'<p class="muted">Категорий пока нет.</p>';
+  };
   const loadTemplates = async () => {
     const data = await call({ action: 'template_list' });
     templates = data.templates || [];
@@ -2808,6 +2818,11 @@ async function renderSupportCenter(host) {
   if (host.dataset.supportHandlersBound !== 'true') {
     host.dataset.supportHandlersBound = 'true';
     host.addEventListener('click', async event => {
+      const categoryEdit=event.target.closest('[data-support-category-edit]');
+      if(categoryEdit){const formNow=host.querySelector('#support-category-form');const item=(host.__supportCategories||[]).find(row=>row.slug===categoryEdit.dataset.supportCategoryEdit);if(item&&formNow){formNow.elements.slug.value=item.slug;formNow.elements.title.value=item.title;formNow.elements.description.value=item.description||'';formNow.elements.sort_order.value=Number(item.sort_order||100);formNow.scrollIntoView({behavior:'smooth',block:'center'});}return;}
+      const categoryDisable=event.target.closest('[data-support-category-disable]');
+      if(categoryDisable){if(!confirm('Отключить категорию? Существующие обращения сохранят свою категорию.'))return;try{await call({action:'category_disable',slug:categoryDisable.dataset.supportCategoryDisable});await loadSupportCategories();toast('Категория отключена.');}catch(error){toast(error.message||'Не удалось отключить категорию.');}return;}
+      if(event.target.closest('#support-category-cancel')){const formNow=host.querySelector('#support-category-form');formNow?.reset();if(formNow)formNow.elements.slug.value='';return;}
       const templateUse=event.target.closest('[data-support-template-use]');
       if(templateUse){
         const item=(host.__supportTemplates||[]).find(row=>row.id===templateUse.dataset.supportTemplateUse);
@@ -2855,6 +2870,12 @@ async function renderSupportCenter(host) {
     host.addEventListener('submit', async event => {
 
       const form = event.target;
+      if(form.id==='support-category-form'){
+        event.preventDefault();const fd=new FormData(form);
+        try{await call({action:'category_save',slug:String(fd.get('slug')||''),title:String(fd.get('title')||''),description:String(fd.get('description')||''),sort_order:Number(fd.get('sort_order')||100)});form.reset();form.elements.slug.value='';await loadSupportCategories();toast('Категория сохранена.');}
+        catch(error){toast(error.message||'Не удалось сохранить категорию.');}
+        return;
+      }
       if(form.id==='support-template-form'){
         event.preventDefault();const fd=new FormData(form);
         try{await call({action:'template_save',id:String(fd.get('id')||''),title:String(fd.get('title')||''),content:String(fd.get('content')||'')});form.reset();form.elements.id.value='';await loadTemplates();toast('Шаблон сохранён.');}
@@ -2898,7 +2919,7 @@ async function renderSupportCenter(host) {
     const root = host.querySelector('#support-staff-list');
     if (root) root.innerHTML = staffRows.map(item => '<div class="support-staff-row"><span><b>' + esc(item.profiles?.display_name || item.profiles?.username || item.profiles?.telegram_id || item.profile_id) + '</b><small>' + esc(item.role) + '</small></span><button type="button" class="outline small" data-support-staff-remove="' + esc(item.profile_id) + '">Убрать</button></div>').join('') || '<p class="muted">Дополнительных сотрудников нет.</p>';
   }
-  try { await loadStaff(); await loadTemplates(); await loadList(); } catch (error) { toast(error.message || 'Не удалось загрузить обращения.'); }
+  try { await loadStaff(); await loadTemplates(); await loadSupportCategories(); await loadList(); } catch (error) { toast(error.message || 'Не удалось загрузить обращения.'); }
 }
 
 async function renderPersonalAssistant(host) {
