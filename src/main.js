@@ -2674,7 +2674,7 @@ async function renderGroups(host) {
       '<form id="managed-group-warn" data-group-id="'+esc(group.id)+'"><h3>Выдать предупреждение</h3><input name="target_telegram_id" inputmode="numeric" placeholder="Telegram ID участника" required><input name="reason" maxlength="500" minlength="2" placeholder="Причина предупреждения" required><select name="expires_in_hours"><option value="24">1 день</option><option value="168" selected>7 дней</option><option value="720">30 дней</option><option value="2160">90 дней</option></select><button class="outline small" type="submit" '+disabled+'>Выдать предупреждение</button></form>'+
       '<section class="managed-group-restrictions"><h3>Активные наказания</h3><div id="managed-group-restrictions-list">Загружаем…</div><h3>Предупреждения</h3><div id="managed-group-warnings-list"></div></section></section>';
   };
-  host.innerHTML='<section class="page-heading"><div class="eyebrow">FLAMEXBOT · GROUP CONTROL</div><h1>Группы</h1><p class="muted">Подключай свои Telegram-группы и управляй настройками из одного места.</p><a class="primary managed-group-add" href="'+connectUrl+'" target="_blank" rel="noopener noreferrer">＋ Добавить группу</a></section>'+
+  host.innerHTML='<section class="page-heading"><div class="eyebrow">FLAMEXBOT · GROUP CONTROL</div><h1>Группы</h1><p class="muted">Подключай свои Telegram-группы и управляй настройками из одного места.</p><button class="primary managed-group-add" type="button" data-managed-group-add>＋ Добавить группу</button></section>'+
     '<div class="managed-groups-layout"><aside class="managed-group-list"><div class="section-heading"><h3>Мои группы</h3><span>'+groups.length+'</span></div>'+(groups.map(groupCard).join('')||'<p class="muted">Подключённых групп пока нет.</p>')+'</aside><div id="managed-group-panel">'+detail(selected)+'</div></div>'+
     '<section class="managed-group-connect-help"><b>Как подключить группу</b><ol><li>Нажми «Добавить группу» и выбери нужный чат.</li><li>Добавь FLAMEXBOT в группу и назначь администратором.</li><li>Убедись, что у бота есть права удалять сообщения и ограничивать участников для соответствующих функций.</li><li>Группа появится здесь автоматически, если Telegram-аккаунт администратора привязан к FLAMEXBOT.</li></ol></section>';
   const callGroup=async body=>{
@@ -2749,6 +2749,13 @@ async function renderGroups(host) {
   if(host.dataset.groupHandlersBound!=='true'){
     host.dataset.groupHandlersBound='true';
     host.addEventListener('click',event=>{
+      const addGroup=event.target.closest('[data-managed-group-add]');
+      if(addGroup){
+        const webApp=window.Telegram?.WebApp;
+        if(typeof webApp?.openTelegramLink==='function')webApp.openTelegramLink(connectUrl);
+        else toast('Открой Mini App в Telegram, чтобы добавить группу.');
+        return;
+      }
       const button=event.target.closest('[data-managed-group]');
       if(!button||!host.contains(button))return;
       state.selectedManagedGroupId=button.dataset.managedGroup;
