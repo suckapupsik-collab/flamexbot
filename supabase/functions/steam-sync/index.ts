@@ -167,8 +167,22 @@ Deno.serve(async (req: Request) => {
     const gamesData = await steamJson(buildSteamUrl("IPlayerService/GetOwnedGames/v1/", {
       steamid: steamId, include_appinfo: "true", include_played_free_games: "true",
     }), 15000);
-    if (!gamesData?.response || !Array.isArray(gamesData.response.games ?? [])) {
-      throw new Error("Steam did not return an owned-games list");
+    if (!gamesData?.response || !Array.isArray(gamesData.response.games)) {
+      const { error } = await admin.from("flamexbot_steam_accounts").update({
+        ...profileValues,
+        game_count: 0,
+        owned_games: [],
+        total_playtime_minutes: 0,
+        game_achievements: [],
+        last_synced_at: syncedAt,
+        sync_error: "library_unavailable",
+      }).eq("user_id", auth.user.id);
+      if (error) throw error;
+      return reply({
+        ok: true, library_unavailable: true, visibility_state: visibility,
+        message: "Steam не предоставил список игр. Проверь отдельную настройку приватности библиотеки.",
+        last_synced_at: syncedAt,
+      });
     }
     const games = gamesData.response.games.map(normalizeGame)
       .filter((game: any) => game.app_id > 0)
