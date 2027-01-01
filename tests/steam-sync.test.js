@@ -48,7 +48,7 @@ test("Steam Mini App exposes sync, achievements, privacy state and unlink contro
   assert.match(main, /steam-unlink/);
   assert.match(main, /game_achievements/);
   assert.match(main, /Закрытый профиль/);
-  assert.match(main, /SteamID64/);
+  assert.doesNotMatch(main.slice(main.indexOf("async function renderSteam(host)"), main.indexOf("\\n\\nfunction seasonLocalDateTime")), /STEAM_WEB_API_KEY|SteamID64|Supabase|Edge Function/);
 });
 
 test("Steam statistics storage is private and bounded to JSON arrays", () => {
