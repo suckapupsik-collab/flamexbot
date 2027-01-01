@@ -2656,6 +2656,106 @@ async function renderGroups(host) {
   }
 }
 
+async function renderSupportCenter(host) {
+  host.innerHTML = '<section class="page-heading"><div class="eyebrow">FLAMEXBOT · SUPPORT DESK</div><h1>Техническая поддержка</h1><p class="muted">Обращения пользователей и история ответов.</p></section><div class="support-ticket-toolbar"><input id="support-ticket-search" type="search" placeholder="Номер обращения или тема…"><select id="support-ticket-filter"><option value="">Все статусы</option><option value="open">Открытые</option><option value="in_progress">В работе</option><option value="waiting_user">Ожидают пользователя</option><option value="resolved">Решённые</option><option value="closed">Закрытые</option></select><button class="outline small" id="support-ticket-refresh" type="button">↻</button></div><div class="support-ticket-workspace"><aside class="support-ticket-list-panel"><div class="section-heading"><h3>Обращения</h3></div><div id="support-ticket-list"></div></aside><section id="support-ticket-detail" class="support-ticket-detail-panel"><div class="empty-state">Выбери обращение.</div></section></div><section class="support-staff-panel" id="support-staff-panel" hidden><div class="section-heading"><h3>Сотрудники поддержки</h3></div><form id="support-staff-add"><input name="profile_id" placeholder="UUID профиля сотрудника" required><button class="outline small" type="submit">Добавить</button></form><div id="support-staff-list"></div></section>';
+  const call = async body => {
+    const result = await supabase.functions.invoke('flamexbot-support', { body });
+    if (result.error || result.data?.error) throw new Error(result.data?.message || result.data?.error || result.error?.message || 'Ошибка поддержки');
+    return result.data;
+  };
+  const labels = { open: 'Открыт', in_progress: 'В работе', waiting_user: 'Ожидает пользователя', resolved: 'Решён', closed: 'Закрыт' };
+  let tickets = [];
+  let selectedId = null;
+  const listRoot = host.querySelector('#support-ticket-list');
+  const detailRoot = host.querySelector('#support-ticket-detail');
+  const renderList = () => {
+    listRoot.innerHTML = tickets.map(ticket =>
+      '<button type="button" class="support-ticket-choice ' + (ticket.id === selectedId ? 'selected' : '') + '" data-support-ticket="' + esc(ticket.id) + '">' +
+      '<span><b>#' + Number(ticket.ticket_number) + ' · ' + esc(ticket.subject) + '</b><small>' + esc(ticket.display_name || ticket.telegram_username || ticket.telegram_user_id) + ' · ' + esc(ticket.category) + '</small></span>' +
+      '<i class="support-status-pill">' + esc(labels[ticket.status] || ticket.status) + '</i></button>'
+    ).join('') || '<p class="muted">Обращений пока нет.</p>';
+  };
+  const loadDetail = async id => {
+    selectedId = id;
+    const data = await call({ action: 'detail', ticket_id: id });
+    const ticket = data.ticket;
+    const messages = data.messages || [];
+    detailRoot.innerHTML = '<div class="support-ticket-detail-head"><div><div class="eyebrow">ОБРАЩЕНИЕ #' + Number(ticket.ticket_number) + '</div><h2>' + esc(ticket.subject) + '</h2><p>' + esc(ticket.display_name) + ' · ' + esc(ticket.category) + '</p></div><span class="support-status-pill">' + esc(labels[ticket.status] || ticket.status) + '</span></div>' +
+      '<div class="support-ticket-thread">' + messages.map(message => {
+        const role = message.author_role === 'internal' ? 'internal' : (['owner', 'agent'].includes(message.author_role) ? 'staff' : 'user');
+        const attachments = (message.attachments || []).map((file, index) =>
+          '<button type="button" class="support-attachment-open" data-support-attachment="' + esc(message.id) + '" data-attachment-index="' + index + '">📎 ' + esc(file.file_name || (file.type === 'photo' ? 'Скриншот' : 'Вложение')) + '</button>'
+        ).join('');
+        return '<article class="support-ticket-message ' + role + '"><small>' + esc(labels[message.author_role] || ({ user: 'Пользователь', agent: 'Поддержка', owner: 'Владелец', internal: 'Внутренняя заметка' }[message.author_role] || message.author_role)) + ' · ' + esc(formatMskDateTime(message.created_at)) + '</small><p>' + esc(message.message_text || '') + '</p>' + attachments + '</article>';
+      }).join('') + '</div>' +
+      '<form id="support-ticket-status-form" data-ticket-id="' + esc(ticket.id) + '"><label>Статус<select name="status">' + Object.entries(labels).map(([key, value]) => '<option value="' + key + '" ' + (ticket.status === key ? 'selected' : '') + '>' + value + '</option>').join('') + '</select></label><button class="outline small" type="submit">Обновить статус</button></form>' +
+      '<form id="support-ticket-reply-form" data-ticket-id="' + esc(ticket.id) + '"><textarea name="content" rows="3" maxlength="10000" placeholder="Ответ пользователю или внутренняя заметка…" required></textarea><label class="support-internal-toggle"><input type="checkbox" name="internal"> Внутренняя заметка</label><button class="primary" type="submit">Отправить</button></form>';
+    renderList();
+  };
+  const loadList = async () => {
+    const search = host.querySelector('#support-ticket-search').value || '';
+    const status = host.querySelector('#support-ticket-filter').value || '';
+    const data = await call({ action: 'list', search, status });
+    tickets = data.tickets || [];
+    if (selectedId && tickets.some(ticket => ticket.id === selectedId)) await loadDetail(selectedId);
+    else if (tickets.length) await loadDetail(tickets[0].id);
+    else { selectedId = null; detailRoot.innerHTML = '<div class="empty-state">Нет обращений по выбранному фильтру.</div>'; }
+    renderList();
+  };
+  if (host.dataset.supportHandlersBound !== 'true') {
+    host.dataset.supportHandlersBound = 'true';
+    host.addEventListener('click', async event => {
+      const ticketButton = event.target.closest('[data-support-ticket]');
+      if (ticketButton) { try { await loadDetail(ticketButton.dataset.supportTicket); } catch (error) { toast(error.message); } return; }
+      const attachment = event.target.closest('[data-support-attachment]');
+      if (attachment) {
+        try {
+          const session = (await supabase.auth.getSession()).data.session;
+          const response = await fetch(SUPABASE_URL + '/functions/v1/flamexbot-support', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + session.access_token, apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'download_attachment', ticket_id: selectedId, message_id: attachment.dataset.supportAttachment, index: Number(attachment.dataset.attachmentIndex || 0) })
+          });
+          if (!response.ok) throw new Error('Не удалось открыть вложение.');
+          const url = URL.createObjectURL(await response.blob());
+          window.open(url, '_blank', 'noopener');
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } catch (error) { toast(error.message || 'Не удалось открыть вложение.'); }
+        return;
+      }
+      if (event.target.closest('#support-ticket-refresh')) loadList().catch(error => toast(error.message));
+    });
+    host.addEventListener('submit', async event => {
+      const form = event.target;
+      if (form.id === 'support-ticket-reply-form') {
+        event.preventDefault();
+        const button = form.querySelector('button[type="submit]');
+        button.disabled = true;
+        const fd = new FormData(form);
+        try {
+          await call({ action: fd.has('internal') ? 'internal_note' : 'reply', ticket_id: form.dataset.ticketId, content: String(fd.get('content') || '') });
+          toast(fd.has('internal') ? 'Заметка сохранена.' : 'Ответ отправлен пользователю.');
+          await loadList();
+        } catch (error) { toast(error.message || 'Не удалось отправить ответ.'); button.disabled = false; }
+      } else if (form.id === 'support-ticket-status-form') {
+        event.preventDefault();
+        const fd = new FormData(form);
+        try { await call({ action: 'status', ticket_id: form.dataset.ticketId, status: String(fd.get('status') || 'open') }); toast('Статус обновлён.'); await loadList(); }
+        catch (error) { toast(error.message || 'Не удалось обновить статус.'); }
+      } else if (form.id === 'support-staff-add') {
+        event.preventDefault();
+        const fd = new FormData(form);
+        try { await call({ action: 'staff_add', profile_id: String(fd.get('profile_id') || '') }); toast('Сотрудник добавлен.'); form.reset(); }
+        catch (error) { toast(error.message || 'Не удалось добавить сотрудника.'); }
+      }
+    });
+    host.addEventListener('change', event => { if (event.target.id === 'support-ticket-filter') loadList().catch(error => toast(error.message)); });
+    host.addEventListener('keydown', event => { if (event.target.id === 'support-ticket-search' && event.key === 'Enter') { event.preventDefault(); loadList().catch(error => toast(error.message)); } });
+  }
+  if (state.isAdmin) host.querySelector('#support-staff-panel').hidden = false;
+  try { await loadList(); } catch (error) { toast(error.message || 'Не удалось загрузить обращения.'); }
+}
+
 async function renderDailyMissions(host) {
   const uid=state.session.user.id;
   const today=moscowDateKey();
