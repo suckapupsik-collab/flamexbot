@@ -363,3 +363,9 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 #managed-group-members-results{margin-top:8px}
 .managed-group-restrictions .managed-group-event{align-items:center}
 @media(max-width:380px){#managed-group-punish{grid-template-columns:1fr}}
+
+
+.assistant-gift-art{position:relative;width:48px;height:48px;display:grid;place-items:center;flex:none;border-radius:13px;background:rgba(160,120,230,.1);overflow:hidden}
+.assistant-gift-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0}
+.assistant-gift-art.has-image img{opacity:1}.assistant-gift-art>span{font-size:23px}
+.assistant-gift-art.has-image>span{opacity:0}
