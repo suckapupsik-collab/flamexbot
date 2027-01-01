@@ -4373,7 +4373,7 @@ ${donationRows.length?'<div class="section-heading"><div><div class="eyebrow">И
 }
 
 async function renderMusic(host) {
-  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · MUSIC DISCOVERY</div><h1>Музыка ♫</h1><p class="muted">Ищи треки по названию, исполнителю или строке из текста. Поиск по тексту работает через бесплатный индекс без API-ключа.</p></div>
+  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · MUSIC DISCOVERY</div><h1>Музыка ♫</h1><p class="muted">Ищи треки по названию, исполнителю или строке из текста. Основной поиск использует Apple Music, резервный — Deezer и бесплатные текстовые каталоги.</p></div>
     <section class="business-card music-search-card">
       <form id="music-search-form" class="music-search-form">
         <label>Что ищем<input name="query" type="search" minlength="2" maxlength="120" placeholder="Название песни, исполнитель или строка из текста" autocomplete="off" required></label>
@@ -4399,22 +4399,31 @@ async function renderMusic(host) {
       if(error||data?.error)throw new Error(data?.error||error?.message||'Музыкальный поиск недоступен');
       const tracks=Array.isArray(data?.results)?data.results:[];
       const safeUrl=value=>/^https:\/\//i.test(String(value||''))?esc(String(value)):'';
-      status.textContent=data?.unavailable?String(data.message||'Бесплатный индекс временно недоступен.'):(tracks.length?'Найдено: '+tracks.length+' · Источник: '+String(data.source||'музыкальный каталог')+(data.note?' · '+data.note:''):'Ничего не найдено. Попробуй другую строку или открой расширенный поиск.');
-      if(!tracks.length&&mode==='lyrics'&&data?.fallback_url){
-        results.innerHTML='<a class="music-free-fallback" href="'+safeUrl(data.fallback_url)+'" target="_blank" rel="noopener noreferrer">Открыть бесплатный поиск по тексту ↗</a>';
+      const fallbackLinks=Array.isArray(data?.fallback_links)?data.fallback_links:[];
+      status.textContent=data?.unavailable?String(data.message||'Бесплатные каталоги временно недоступны.'):(tracks.length?'Найдено: '+tracks.length+' · Источник: '+String(data.source||'музыкальный каталог')+(data.note?' · '+data.note:''):'Ничего не найдено. Попробуй другую строку или открой резервный поиск.');
+      const fallbackHtml=fallbackLinks.map(link=>{
+        const url=safeUrl(link?.url);
+        return url?'<a class="music-free-fallback" href="'+url+'" target="_blank" rel="noopener noreferrer">'+esc(link.label||'Резервный поиск')+' ↗</a>':'';
+      }).join('');
+      if(!tracks.length){
+        results.innerHTML=fallbackHtml;
+        if(mode==='lyrics'&&!fallbackHtml){
+          results.innerHTML='<a class="music-free-fallback" href="https://lyricfinder.net/?q='+encodeURIComponent(query)+'" target="_blank" rel="noopener noreferrer">LyricFinder ↗</a><a class="music-free-fallback" href="https://genius.com/search?q='+encodeURIComponent(query)+'" target="_blank" rel="noopener noreferrer">Genius ↗</a>';
+        }
         return;
       }
       results.innerHTML=tracks.map(track=>{
         const artwork=safeUrl(track.artwork_url);
         const trackUrl=safeUrl(track.track_url);
+        const previewUrl=safeUrl(track.preview_url);
         const duration=Number(track.duration_ms)>0?Math.floor(Number(track.duration_ms)/60000)+':'+String(Math.floor(Number(track.duration_ms)%60000/1000)).padStart(2,'0'):'';
         return `<article class="music-result">
           <div class="music-artwork">${artwork?'<img src="'+artwork+'" alt="" loading="lazy">':'<span>♫</span>'}</div>
-          <div class="music-track-copy"><b>${esc(track.title||'Без названия')}</b><span>${esc(track.artist||'Неизвестный исполнитель')}</span><small>${esc(track.album||'')}${duration?' · '+duration:''}</small>${track.matched_lyrics?'<blockquote class="music-matched-lyrics">'+esc(track.matched_lyrics)+'</blockquote>':''}
-            <div class="music-track-actions">${trackUrl?'<a href="'+trackUrl+'" target="_blank" rel="noopener noreferrer">Найти трек ↗</a>':''}</div>
+          <div class="music-track-copy"><b>${esc(track.title||'Без названия')}</b><span>${esc(track.artist||'Неизвестный исполнитель')}</span><small>${esc(track.album||'')}${duration?' · '+duration:''}${track.source?' · '+esc(track.source):''}</small>${track.matched_lyrics?'<blockquote class="music-matched-lyrics">'+esc(track.matched_lyrics)+'</blockquote>':''}
+            <div class="music-track-actions">${trackUrl?'<a href="'+trackUrl+'" target="_blank" rel="noopener noreferrer">Открыть трек ↗</a>':''}${previewUrl?'<audio controls preload="none" src="'+previewUrl+'" aria-label="Предпрослушивание '+esc(track.title||'трека')+'"></audio>':''}</div>
           </div>
         </article>`;
-      }).join('');
+      }).join('')+fallbackHtml;
     }catch(error){
       status.textContent=error?.message||'Не удалось выполнить поиск.';
       toast('Ошибка музыкального поиска');
