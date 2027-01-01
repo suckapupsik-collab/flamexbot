@@ -121,3 +121,13 @@ test('group automation rules are owner-scoped, validated, scheduled and idempote
   assert.match(migration,/unique\(rule_id, telegram_chat_id, telegram_message_id\)/);
   assert.match(migration,/revoke all on public\.flamexbot_group_automation_rules/);
 });
+
+test('group settings copy verifies both Telegram groups and clones automation rules',async()=>{
+  const manager=await readFile(new URL('../supabase/functions/flamexbot-group-manager/index.ts',import.meta.url),'utf8');
+  const main=await readFile(new URL('../src/main.js',import.meta.url),'utf8');
+  assert.match(manager,/action === "copy_settings"/);
+  assert.match(manager,/both_groups_admin_required/);
+  assert.match(manager,/flamexbot_group_automation_rules/);
+  assert.match(main,/managed-group-copy-settings/);
+  assert.match(main,/source_group_id:form\.dataset\.groupId/);
+});
