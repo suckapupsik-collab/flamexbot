@@ -2843,10 +2843,9 @@ async function renderPersonalAssistant(host) {
         const response=await fetch(SUPABASE_URL+'/functions/v1/flamexbot-personal-assistant',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'gift_image',file_id:img.dataset.giftFileId})});
         if(!response.ok)throw new Error('image unavailable');
         const url=URL.createObjectURL(await response.blob());
-        img.onload=()=>URL.revokeObjectURL(url);
-        img.onerror=()=>URL.revokeObjectURL(url);
+        img.onload=()=>{img.closest('.assistant-gift-art')?.classList.add('has-image');URL.revokeObjectURL(url);};
+        img.onerror=()=>{img.hidden=true;URL.revokeObjectURL(url);};
         img.src=url;
-        img.closest('.assistant-gift-art')?.classList.add('has-image');
       }catch{img.hidden=true;}
     });
   };
