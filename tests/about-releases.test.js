@@ -45,3 +45,13 @@ test("Steam OpenID realm covers the Supabase callback and section art exists", a
   assert.match(steam, /<svg/);
   assert.match(music, /<svg/);
 });
+
+test("Creating an owner release automatically publishes it to the official Telegram channel", async () => {
+  const main = await read("../src/main.js");
+  const publisher = await read("../supabase/functions/flamexbot-release-publish/index.ts");
+  assert.match(main, /p_auto_publish:true/);
+  assert.match(main, /functions\.invoke\('flamexbot-release-publish'/);
+  assert.match(main, /Обновление опубликовано в Telegram-канале/);
+  assert.match(publisher, /const CHANNEL = "@flamexbot1"/);
+  assert.match(publisher, /sendMessage/);
+});
