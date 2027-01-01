@@ -2604,21 +2604,25 @@ async function renderGroups(host) {
       '<label class="managed-group-text">Текст при выходе<textarea name="goodbye_text" maxlength="1000" '+disabled+'>'+esc(goodbye.text||'')+'</textarea></label>'+
       '<label class="managed-group-text">Правила группы<textarea name="rules_text" maxlength="4000" '+disabled+'>'+esc(settings.rules_text||'')+'</textarea></label>'+
       '<button class="primary" type="submit" '+disabled+'>Сохранить настройки</button></form>'+
-      '<section class="managed-group-events"><h3>Последние события</h3>'+(group.events||[]).map(event=>'<div class="managed-group-event"><b>'+esc(({group_connected:'Группа подключена',bot_reconnected:'Бот переподключён',bot_permissions_lost:'Права бота изменились',settings_updated:'Настройки обновлены'}[event.event_type]||event.event_type))+'</b><small>'+esc(formatMskDateTime(event.created_at))+'</small></div>').join('')||'<p class="muted">Событий пока нет.</p>'+'</section></section>';
+      '<section class="managed-group-events"><h3>Последние события</h3>'+((group.events||[]).map(event=>'<div class="managed-group-event"><b>'+esc(({group_connected:'Группа подключена',bot_reconnected:'Бот переподключён',bot_permissions_lost:'Права бота изменились',settings_updated:'Настройки обновлены'}[event.event_type]||event.event_type))+'</b><small>'+esc(formatMskDateTime(event.created_at))+'</small></div>').join('')||'<p class="muted">Событий пока нет.</p>')+'</section></section>';
   };
   host.innerHTML='<section class="page-heading"><div class="eyebrow">FLAMEXBOT · GROUP CONTROL</div><h1>Группы</h1><p class="muted">Подключай свои Telegram-группы и управляй настройками из одного места.</p><a class="primary managed-group-add" href="'+connectUrl+'" target="_blank" rel="noopener noreferrer">＋ Добавить группу</a></section>'+
     '<div class="managed-groups-layout"><aside class="managed-group-list"><div class="section-heading"><h3>Мои группы</h3><span>'+groups.length+'</span></div>'+(groups.map(groupCard).join('')||'<p class="muted">Подключённых групп пока нет.</p>')+'</aside><div id="managed-group-panel">'+detail(selected)+'</div></div>'+
     '<section class="managed-group-connect-help"><b>Как подключить группу</b><ol><li>Нажми «Добавить группу» и выбери нужный чат.</li><li>Добавь FLAMEXBOT в группу и назначь администратором.</li><li>Убедись, что у бота есть права удалять сообщения и ограничивать участников для соответствующих функций.</li><li>Группа появится здесь автоматически, если Telegram-аккаунт администратора привязан к FLAMEXBOT.</li></ol></section>';
-  host.addEventListener('click',event=>{
-    const button=event.target.closest('[data-managed-group]');
-    if(!button||!host.contains(button))return;
-    state.selectedManagedGroupId=button.dataset.managedGroup;
-    const group=groups.find(item=>item.id===state.selectedManagedGroupId);
-    host.querySelectorAll('[data-managed-group]').forEach(item=>item.classList.toggle('selected',item===button));
-    const panel=host.querySelector('#managed-group-panel');if(panel)panel.innerHTML=detail(group);
-  });
-  host.addEventListener('submit',async event=>{
-    if(event.target.id!=='managed-group-settings')return;
+  host.__managedGroups=groups;
+  host.__managedGroupDetail=detail;
+  if(host.dataset.groupHandlersBound!=='true'){
+    host.dataset.groupHandlersBound='true';
+    host.addEventListener('click',event=>{
+      const button=event.target.closest('[data-managed-group]');
+      if(!button||!host.contains(button))return;
+      state.selectedManagedGroupId=button.dataset.managedGroup;
+      const group=(host.__managedGroups||[]).find(item=>item.id===state.selectedManagedGroupId);
+      host.querySelectorAll('[data-managed-group]').forEach(item=>item.classList.toggle('selected',item===button));
+      const panel=host.querySelector('#managed-group-panel');if(panel)panel.innerHTML=host.__managedGroupDetail?.(group)||'';
+    });
+    host.addEventListener('submit',async event=>{
+      if(event.target.id!=='managed-group-settings')return;
     event.preventDefault();
     const form=event.target,button=form.querySelector('button[type="submit"]');
     if(button){button.disabled=true;button.textContent='Сохраняем…';}
@@ -2635,7 +2639,8 @@ async function renderGroups(host) {
       toast('Настройки группы сохранены.');
       await renderGroups(host);
     }catch(error){toast(error?.message||'Не удалось сохранить настройки.');if(button){button.disabled=false;button.textContent='Сохранить настройки';}}
-  });
+    });
+  }
 }
 
 async function renderDailyMissions(host) {
