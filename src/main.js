@@ -739,6 +739,7 @@ async function loadPage() {
   const host=document.querySelector('#page-content');
   if(!host)return;
   const p=state.profile||{};
+  host.classList.toggle('is-home-page',state.page==='home');
   host.classList.remove('page-enter');void host.offsetWidth;host.classList.add('page-enter');
   host.innerHTML=`<div class="page-loading"><div class="loader-mark"><span>✦</span><i></i><b></b></div><strong>Загружаем FLAMEXBOT</strong><small>Подготавливаем твоё пространство…</small></div>`;
   try {
