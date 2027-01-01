@@ -50,3 +50,14 @@ test('New Year snow stays decorative and responds to reduced-motion changes with
   assert.match(styles, /#flamex-new-year-snow\{pointer-events:none/);
   assert.match(main, /const resizeHandler = \(\) => resize\(\)/);
 });
+
+test('group message moderation is isolated from private account access gates', () => {
+  assert.match(bot, /handleManagedGroupMessage\(update\.message\)/);
+  assert.match(bot, /moderation\.links === true/);
+  assert.match(bot, /moderation\.invites === true/);
+  assert.match(bot, /moderation\.forwards === true/);
+  assert.match(bot, /record_flamexbot_group_message/);
+  assert.match(bot, /banChatMember/);
+  assert.match(bot, /restrictChatMember/);
+  assert.match(bot, /!\["group", "supergroup"\]\.includes\(String\(update\.message\?\.chat\?\.type/);
+});
