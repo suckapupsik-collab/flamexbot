@@ -95,7 +95,7 @@ Deno.serve(async (req: Request) => {
       return reply({ ok: true, groups: items });
     }
 
-    if (action === "list_members" || action === "list_moderation" || action === "list_moderation_events" || action === "moderation_action" || action === "revoke_restriction" || action === "issue_warning" || action === "revoke_warning" || action === "group_stats") {
+    if (action === "list_members" || action === "list_moderation" || action === "list_moderation_events" || action === "moderation_action" || action === "revoke_restriction" || action === "issue_warning" || action === "revoke_warning" || action === "group_stats" || action === "group_export") {
       const groupId = String(body?.group_id || "");
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId)) return reply({ error: "invalid_group_id" }, 400);
       const { data: group, error: groupError } = await admin.from("flamexbot_managed_groups")
@@ -130,6 +130,31 @@ Deno.serve(async (req: Request) => {
           top_members: topMembers || [],
           recent_events: recentEvents || [],
         }});
+      }
+
+      if (action === "group_export") {
+        const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+        const [
+          { data: aggregate, error: aggregateError },
+          { data: members, error: membersError, count: memberCount },
+          { data: events, error: eventsError, count: eventCount },
+        ] = await Promise.all([
+          admin.rpc("flamexbot_group_stats", { p_group_id: groupId }),
+          admin.from("flamexbot_group_members")
+            .select("telegram_user_id,username,first_name,last_name,message_count,first_seen_at,last_seen_at", { count: "exact" })
+            .eq("group_id", groupId).order("last_seen_at", { ascending: false }).range(0, 4999),
+          admin.from("flamexbot_group_events")
+            .select("event_type,created_at,details,actor_telegram_id,target_telegram_id", { count: "exact" })
+            .eq("group_id", groupId).gte("created_at", since).order("created_at", { ascending: false }).range(0, 4999),
+        ]);
+        if (aggregateError) throw aggregateError;
+        if (membersError) throw membersError;
+        if (eventsError) throw eventsError;
+        return reply({ ok: true, stats: aggregate || {}, members: members || [], events: events || [],
+          limits: { members_total: memberCount || 0, events_total: eventCount || 0,
+            members_truncated: (memberCount || 0) > (members || []).length,
+            events_truncated: (eventCount || 0) > (events || []).length,
+            events_since: since } });
       }
 
       if (action === "list_members") {
