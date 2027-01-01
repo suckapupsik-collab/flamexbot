@@ -8,10 +8,13 @@ No external API key is required for music search.
 
 | Service | Purpose | Authentication |
 |---|---|---|
-| Apple iTunes Search API | Search by track title or artist; album artwork and store links | No API key |
-| music-utils public API | Search by a remembered lyric line against its already-indexed lyrics catalog | No API key |
+| Apple iTunes Search API | Primary search by track title or artist; artwork and store links | No API key |
+| Deezer public catalogue | Automatic backup when Apple returns no results or is unavailable; includes 30-second previews where available | No API key for public catalogue search |
+| music-utils public API | Primary search by a remembered lyric line against its already-indexed lyrics catalog | No API key |
+| Lyrics.ovh suggestions | Backup suggestions for lyric-search words; the suggestion catalogue is powered by Deezer and searches track metadata, not full lyric text | No API key |
+| LyricFinder and Genius | External backup destinations for lyric-fragment search when in-app indexes do not find a match | No API key |
 
-The lyric-line endpoint is `https://music.gru0.dev/api/lyrics/find`. It searches the provider's existing index and does not initiate upstream lookups for the lyric query. Coverage is not exhaustive; songs not yet indexed may not appear. If this public index is unavailable or has no match, the Mini App offers a direct free search at `https://lyricfinder.net/?q=...`. FLAMEXBOT does not require a paid lyrics API or a music API secret.
+The lyric-line endpoint is `https://music.gru0.dev/api/lyrics/find`. It searches the provider's existing index and does not initiate upstream lookups for the lyric query. Coverage is not exhaustive; songs not yet indexed may not appear. When the index is unavailable or has no match, FLAMEXBOT tries `https://api.lyrics.ovh/suggest/{query}`. This fallback searches track metadata through the Deezer catalogue; it is not a full-text lyric search. If neither in-app source returns tracks, the Mini App offers LyricFinder and Genius search links. Title/artist search tries Apple first and automatically falls back to Deezer; SoundCloud and Deezer web search links are shown if both catalogues fail. FLAMEXBOT does not require Musixmatch, a paid lyrics API, or a music API secret.
 
 ## Steam Web API Key
 
