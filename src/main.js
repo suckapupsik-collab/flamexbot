@@ -4490,11 +4490,20 @@ async function renderSteam(host) {
   const params=new URLSearchParams(window.location.search);
   const steamStatus=params.get('steam'),steamReason=params.get('steam_reason');
   if(steamStatus){
-    if(steamStatus==='linked')toast(steamReason==='api_key_missing'?'Steam подключён. Профиль готов, библиотека пока не загружена.':'Steam успешно подключён.');
-    else toast(steamReason==='steam_auth_cancelled'?'Подключение Steam отменено.':'Не удалось подключить Steam. Попробуй ещё раз.');
     params.delete('steam');params.delete('steam_reason');
     const cleanUrl=window.location.pathname+(params.toString()?'?'+params.toString():'')+window.location.hash;
     window.history.replaceState(window.history.state,'',cleanUrl);
+    if(steamStatus==='linked'){
+      const {data:syncData,error:syncError}=await supabase.functions.invoke('steam-sync',{body:{}});
+      if(syncError||syncData?.error){
+        toast('Steam подключён, но игровые данные пока не загрузились. Попробуй синхронизировать позже.');
+      }else{
+        toast(syncData.private_profile?'Steam подключён. Профиль закрыт настройками приватности.':syncData.library_unavailable?'Steam подключён. Библиотека скрыта настройками приватности.':'Steam успешно подключён и синхронизирован.');
+      }
+      await renderSteam(host);
+      return;
+    }
+    toast(steamReason==='steam_auth_cancelled'?'Подключение Steam отменено.':'Не удалось подключить Steam. Попробуй ещё раз.');
   }
   if(error){
     host.innerHTML='<div class="page-heading"><h1>Steam</h1></div><section class="business-card"><p class="business-warning">Не удалось загрузить данные Steam.</p><button class="outline" id="steam-retry">Повторить</button></section>';
