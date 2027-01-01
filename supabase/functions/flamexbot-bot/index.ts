@@ -750,6 +750,58 @@ async function handleManagedGroupMessage(message: any) {
     return true;
   }
   const sender = message.from;
+  const incomingText = String(message.text || message.caption || "").trim();
+  if (sender?.id && !sender.is_bot && incomingText) {
+    const { data: rules, error: rulesError } = await admin.from("flamexbot_group_automation_rules")
+      .select("id,name,trigger_type,keywords,reply_text,schedule_enabled,active_start,active_end,cooldown_seconds,enabled")
+      .eq("group_id", group.id).eq("enabled", true).order("priority", { ascending: true }).limit(50);
+    if (rulesError) throw rulesError;
+    const now = new Date();
+    const utcMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+    for (const rule of rules || []) {
+      const normalized = incomingText.toLocaleLowerCase();
+      const matches = rule.trigger_type === "any" ||
+        (Array.isArray(rule.keywords) && rule.keywords.some((keyword: unknown) => {
+          const value = String(keyword || "").trim().toLocaleLowerCase();
+          return value.length >= 2 && normalized.includes(value);
+        }));
+      if (!matches) continue;
+      if (rule.schedule_enabled === true) {
+        const toMinutes = (value: unknown) => {
+          const match = /^(\\d{2}):(\\d{2})$/.exec(String(value || ""));
+          return match ? Number(match[1]) * 60 + Number(match[2]) : -1;
+        };
+        const start = toMinutes(rule.active_start), end = toMinutes(rule.active_end);
+        if (start < 0 || end < 0 || (start <= end ? utcMinutes < start || utcMinutes > end : utcMinutes < start && utcMinutes > end)) continue;
+      }
+      const cooldownSeconds = Math.max(0, Math.min(86400, Number(rule.cooldown_seconds) || 0));
+      if (cooldownSeconds > 0) {
+        const since = new Date(now.getTime() - cooldownSeconds * 1000).toISOString();
+        const { data: recent, error: recentError } = await admin.from("flamexbot_group_automation_events")
+          .select("id").eq("rule_id", rule.id).eq("telegram_chat_id", chatId).gte("created_at", since).limit(1);
+        if (recentError) throw recentError;
+        if (recent?.length) continue;
+      }
+      const { error: claimError } = await admin.from("flamexbot_group_automation_events").insert({
+        group_id: group.id, rule_id: rule.id, telegram_chat_id: chatId,
+        telegram_message_id: Number(message.message_id), telegram_user_id: String(sender.id), status: "processing",
+      });
+      if (claimError?.code === "23505") continue;
+      if (claimError) throw claimError;
+      const name = safeHtml([sender.first_name, sender.last_name].filter(Boolean).join(" ") || sender.username || "участник");
+      const responseText = String(rule.reply_text || "").replace(/\\{name\\}/g, name)
+        .replace(/\\{username\\}/g, sender.username ? "@" + safeHtml(sender.username) : name).slice(0, 4000);
+      try {
+        await telegram("sendMessage", { chat_id: Number(chatId), text: responseText, reply_to_message_id: message.message_id });
+        await admin.from("flamexbot_group_automation_events").update({ status: "sent" })
+          .eq("rule_id", rule.id).eq("telegram_chat_id", chatId).eq("telegram_message_id", Number(message.message_id));
+      } catch (error) {
+        await admin.from("flamexbot_group_automation_events").update({ status: "failed", error_message: String((error as any)?.message || error).slice(0, 300) })
+          .eq("rule_id", rule.id).eq("telegram_chat_id", chatId).eq("telegram_message_id", Number(message.message_id));
+        console.warn("GROUP_AUTOMATION_SEND_FAILED", (error as any)?.message || error);
+      }
+    }
+  }
   if (!sender?.id || sender.is_bot || settings?.moderation?.enabled !== true || group.bot_permissions?.can_delete_messages !== true) return false;
   const moderation = settings.moderation || {};
   if (moderation.admin_exempt !== false) {
