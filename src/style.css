@@ -2665,7 +2665,6 @@ html,body,#app{
 .streak-page-art-wrap{width:58px;height:58px;display:grid;place-items:center;flex:none}
 .streak-page-art{display:block;width:52px!important;height:52px!important;max-width:52px!important;max-height:52px!important;object-fit:contain}
 .streak-page-copy{min-width:0}.streak-page-copy .eyebrow{margin-bottom:5px}.streak-page-copy h1{margin:0;font:800 clamp(24px,4vw,32px) Manrope;letter-spacing:-.7px}.streak-page-copy .muted{margin:5px 0 0;font-size:12px;line-height:1.55}
-.username-result-disclaimer{margin:12px 0;padding:10px 12px;border-left:2px solid #d5ab55;background:rgba(213,171,85,.07);color:#e6d3ac;font-size:11px;line-height:1.6}
 .avatar-load-failed{outline:2px solid rgba(244,105,105,.65);outline-offset:1px;position:relative}
 .avatar-load-failed::after{content:"!";position:absolute;right:-2px;bottom:-2px;width:13px;height:13px;display:grid;place-items:center;border-radius:50%;background:#a53e44;color:#fff;font:800 9px/1 Manrope}
 .asset-load-failed{opacity:.42;filter:grayscale(1);outline:1px dashed rgba(248,112,112,.7);outline-offset:2px}
