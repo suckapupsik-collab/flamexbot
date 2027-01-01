@@ -89,3 +89,9 @@ test('personal assistant quick replies are private, categorized and editable',as
   assert.match(migration,/profile_id = auth\.uid\(\)/);
   assert.match(migration,/revoke insert, update, delete/);
 });
+
+test('Business connection panel shows only actual granted Telegram permissions and disconnect instructions',()=>{
+  assert.match(main,/rightsChips\(statusData\.rights\|\|\{\}\)/);
+  assert.match(main,/Telegram → Настройки → Telegram Business → Чат-боты/);
+  assert.match(main,/statusData\.can_reply/);
+});
