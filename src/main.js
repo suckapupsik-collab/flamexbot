@@ -13,7 +13,7 @@ const supabase = SUPABASE_URL && SUPABASE_KEY && !SUPABASE_KEY.startsWith('YOUR_
   ? createClient(SUPABASE_URL, SUPABASE_KEY)
   : null;
 
-const state = { access: null, session: null, profile: null, profileBadges: [], profileTitles: [], directoryQuery: '', directoryOffset: 0, recapData: null, subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, selectedManagedGroupId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, newYearSnowResize: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
+const state = { access: null, session: null, profile: null, profileBadges: [], profileTitles: [], directoryQuery: '', directoryOffset: 0, recapData: null, subscription: null, businessConnection: null, businessRights: null, isAdmin: false, page: 'home', busy: false, streaks: [], businessChats: [], activeBusinessChat: null, businessMessages: [], businessMessagesHasMore: false, businessMessagesLoadingOlder: false, businessMessagesInitialLoaded: false, businessMessagesOldestAt: null, businessChatChannel: null, businessListChannel: null, presenceChannel: null, moderationChannel: null, onlineUserIds: [], notificationChannel: null, notificationCount: 0, menuListenersBound: false, blockedReason: null, friendSearchQuery: '', selectedAdminUserId: null, selectedManagedGroupId: null, avatarRefreshAttempted: new Set(), stickerPreviewUrls: new Map(), stickerPackRefreshTimer: null, selectedStickerPackId: null, groupStickerContext: null, groupStickerPreviewUrls: new Map(), newYearEvent: null, newYearTimer: null, newYearSnowCanvas: null, newYearSnowFrame: null, newYearSnowResize: null, newYearSnowMotionQuery: null, newYearSnowMotionHandler: null, webhookSetupAttempted: false, businessMediaUrlCache: new Map(), messageRefreshInFlight: new Set(), messageRefreshPending: new Set(), messageRefreshTimers: new Map(), businessListRefreshTimer: null, userFilters: { search: '', verified: 'all', premium: 'all', banned: 'all', offset: 0 } };
 const app = document.querySelector('#app');
 const esc = (v = '') => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials = name => (name || 'F').trim().slice(0, 1).toUpperCase();
@@ -146,17 +146,34 @@ function initializeTelegramMiniApp() {
 
 initializeTelegramMiniApp();
 
-function stopNewYearSnow() {
+function stopNewYearSnow(preserveMotionListener = false) {
   if (state.newYearSnowFrame) cancelAnimationFrame(state.newYearSnowFrame);
   if (state.newYearSnowResize) window.removeEventListener('resize', state.newYearSnowResize);
   state.newYearSnowResize = null;
   state.newYearSnowFrame = null;
+  if (!preserveMotionListener && state.newYearSnowMotionQuery && state.newYearSnowMotionHandler) {
+    state.newYearSnowMotionQuery.removeEventListener?.('change', state.newYearSnowMotionHandler);
+    state.newYearSnowMotionQuery.removeListener?.(state.newYearSnowMotionHandler);
+    state.newYearSnowMotionQuery = null;
+    state.newYearSnowMotionHandler = null;
+  }
   state.newYearSnowCanvas?.remove();
   state.newYearSnowCanvas = null;
   document.documentElement.classList.remove('new-year-active');
 }
 function startNewYearSnow() {
   if (state.newYearSnowCanvas || !state.newYearEvent?.active) return;
+  const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)') || null;
+  if (motionQuery && !state.newYearSnowMotionHandler) {
+    state.newYearSnowMotionQuery = motionQuery;
+    state.newYearSnowMotionHandler = () => {
+      if (motionQuery.matches) stopNewYearSnow(true);
+      else startNewYearSnow();
+    };
+    motionQuery.addEventListener?.('change', state.newYearSnowMotionHandler);
+    motionQuery.addListener?.(state.newYearSnowMotionHandler);
+  }
+  if (motionQuery?.matches === true) return;
   const canvas = document.createElement('canvas');
   canvas.id = 'flamex-new-year-snow';
   canvas.setAttribute('aria-hidden', 'true');
@@ -168,11 +185,11 @@ function startNewYearSnow() {
   state.newYearSnowCanvas = canvas;
   const context = canvas.getContext('2d', { alpha: true });
   if (!context) { canvas.remove(); state.newYearSnowCanvas = null; return; }
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  const reducedMotion = false;
   const cores = Number(navigator.hardwareConcurrency || 4);
   const memory = Number(navigator.deviceMemory || 4);
   const lowPower = cores <= 4 || memory <= 4 || window.innerWidth < 430;
-  const count = reducedMotion ? 18 : (lowPower ? 22 : 46);
+  const count = lowPower ? 22 : 46;
   let width = 0, height = 0;
   const flakes = [];
   const resize = () => {
@@ -202,7 +219,7 @@ function startNewYearSnow() {
       context.fillStyle = 'rgba(238,247,255,' + flake.alpha + ')';
       context.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
       context.fill();
-      if (!reducedMotion) {
+      {
         flake.y += flake.speed;
         flake.x += flake.drift + Math.sin(flake.phase + flake.y / 70) * 0.22;
         if (flake.y > height + 10) Object.assign(flake, makeFlake(false));
@@ -210,11 +227,11 @@ function startNewYearSnow() {
         if (flake.x > width + 10) flake.x = -10;
       }
     }
-    if (!reducedMotion) state.newYearSnowFrame = requestAnimationFrame(draw);
+    state.newYearSnowFrame = requestAnimationFrame(draw);
   };
   const resizeHandler = () => {
     resize();
-    if (reducedMotion) draw();
+    draw();
   };
   state.newYearSnowResize = resizeHandler;
   window.addEventListener('resize', resizeHandler, { passive: true });
