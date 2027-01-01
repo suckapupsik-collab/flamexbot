@@ -658,6 +658,123 @@ async function handleManagedGroupBotStatus(update: any) {
   return true;
 }
 
+async function handleManagedGroupMessage(message: any) {
+  if (!admin || !message?.chat?.id || !["group", "supergroup"].includes(String(message.chat.type))) return false;
+  const chatId = String(message.chat.id);
+  const { data: group, error: groupError } = await admin.from("flamexbot_managed_groups")
+    .select("id,telegram_chat_id,bot_permissions,moderation_enabled").eq("telegram_chat_id", chatId).maybeSingle();
+  if (groupError) throw groupError;
+  if (!group) return false;
+  const { data: settings, error: settingsError } = await admin.from("flamexbot_group_settings")
+    .select("moderation,welcome,goodbye,rules_text,raid_protection").eq("group_id", group.id).maybeSingle();
+  if (settingsError) throw settingsError;
+
+  const safeHtml = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  if (Array.isArray(message.new_chat_members) && settings?.welcome?.enabled === true) {
+    for (const member of message.new_chat_members) {
+      if (member.is_bot) continue;
+      const name = safeHtml([member.first_name, member.last_name].filter(Boolean).join(" ") || member.username || "участник");
+      const text = String(settings.welcome.text || "Добро пожаловать, {name}!").replace(/\{name\}/g, name).slice(0, 1000);
+      await telegram("sendMessage", { chat_id: Number(chatId), text, parse_mode: "HTML" }).catch((error: any) => console.warn("GROUP_WELCOME_FAILED", error?.message || error));
+    }
+  }
+  if (message.left_chat_member && settings?.goodbye?.enabled === true && !message.left_chat_member.is_bot) {
+    const member = message.left_chat_member;
+    const name = safeHtml([member.first_name, member.last_name].filter(Boolean).join(" ") || member.username || "участник");
+    const text = String(settings.goodbye.text || "Участник {name} покинул группу.").replace(/\{name\}/g, name).slice(0, 1000);
+    await telegram("sendMessage", { chat_id: Number(chatId), text, parse_mode: "HTML" }).catch((error: any) => console.warn("GROUP_GOODBYE_FAILED", error?.message || error));
+  }
+  if (typeof message.text === "string" && /^\/rules(?:@\w+)?(?:\s|$)/i.test(message.text.trim())) {
+    const rules = String(settings?.rules_text || "").trim();
+    if (rules) await telegram("sendMessage", { chat_id: Number(chatId), text: rules.slice(0, 4000), reply_to_message_id: message.message_id }).catch(() => null);
+    return true;
+  }
+  const sender = message.from;
+  if (!sender?.id || sender.is_bot || settings?.moderation?.enabled !== true || group.bot_permissions?.can_delete_messages !== true) return false;
+  const moderation = settings.moderation || {};
+  if (moderation.admin_exempt !== false) {
+    try {
+      const member = await telegram("getChatMember", { chat_id: Number(chatId), user_id: Number(sender.id) });
+      if (["creator", "administrator"].includes(String(member?.status || ""))) return false;
+    } catch (error) {
+      console.warn("GROUP_MEMBER_ROLE_CHECK_FAILED", (error as any)?.message || error);
+      return false;
+    }
+  }
+
+  const text = String(message.text || message.caption || "");
+  const invitePattern = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:joinchat\/|\+)[A-Za-z0-9_-]+/i;
+  const linkPattern = /(?:https?:\/\/|www\.)\S+/i;
+  let reason = "";
+  if (moderation.invites === true && invitePattern.test(text)) reason = "Telegram-приглашения запрещены";
+  else if (moderation.links === true && linkPattern.test(text)) reason = "Ссылки запрещены";
+  else if (moderation.forwards === true && (message.forward_origin || message.forward_from || message.forward_from_chat)) reason = "Пересылки запрещены";
+  else if (Array.isArray(moderation.bad_words) && moderation.bad_words.some((word: unknown) => {
+    const normalized = String(word || "").trim().toLocaleLowerCase();
+    return normalized.length >= 2 && text.toLocaleLowerCase().includes(normalized);
+  })) reason = "Запрещённое слово";
+
+  if (!reason && moderation.anti_flood === true && text.trim()) {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text.trim().toLocaleLowerCase())));
+    const hash = Array.from(digest, value => value.toString(16).padStart(2, "0")).join("");
+    const { data: flood, error: floodError } = await admin.rpc("record_flamexbot_group_message", {
+      p_group_id: group.id, p_telegram_user_id: String(sender.id), p_message_hash: hash, p_window_seconds: 10,
+    });
+    if (floodError) throw floodError;
+    const counter = Array.isArray(flood) ? flood[0] : flood;
+    if (Number(counter?.message_count || 0) > 6) reason = "Слишком частые сообщения";
+    else if (Number(counter?.repeated_count || 0) >= 2) reason = "Повторяющиеся сообщения";
+  }
+  if (!reason) return false;
+
+  await telegram("deleteMessage", { chat_id: Number(chatId), message_id: message.message_id }).catch((error: any) => {
+    console.warn("GROUP_MODERATION_DELETE_FAILED", JSON.stringify({ chat_id: chatId, message_id: message.message_id, error: error?.message || error }));
+  });
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + Math.max(1, Number(moderation.warning_expiry_hours) || 168) * 3600000).toISOString();
+  const { error: warningError } = await admin.from("flamexbot_group_warnings").insert({
+    group_id: group.id, telegram_user_id: String(sender.id), reason, actor_telegram_id: "FLAMEXBOT", expires_at: expiresAt,
+  });
+  if (warningError) throw warningError;
+  const { count, error: countError } = await admin.from("flamexbot_group_warnings")
+    .select("id", { count: "exact", head: true }).eq("group_id", group.id).eq("telegram_user_id", String(sender.id)).gt("expires_at", now.toISOString());
+  if (countError) throw countError;
+  const violations = Number(count || 0);
+  const muteAt = Math.max(1, Number(moderation.warnings_before_mute) || 3);
+  const banAt = Math.max(muteAt + 1, Number(moderation.warnings_before_ban) || 4);
+  let punishment = "";
+  if (violations >= banAt && group.bot_permissions?.can_restrict_members === true) {
+    const until = Math.floor(Date.now() / 1000) + 86400;
+    await telegram("banChatMember", { chat_id: Number(chatId), user_id: Number(sender.id), until_date: until, revoke_messages: false });
+    punishment = "Бан на 24 часа";
+    await admin.from("flamexbot_group_restrictions").insert({
+      group_id: group.id, telegram_user_id: String(sender.id), restriction_type: "ban", reason,
+      actor_telegram_id: "FLAMEXBOT", ends_at: new Date(until * 1000).toISOString(), telegram_applied: true,
+    });
+  } else if (violations >= muteAt && group.bot_permissions?.can_restrict_members === true) {
+    const until = Math.floor(Date.now() / 1000) + 3600;
+    const permissions = { can_send_messages: false, can_send_audios: false, can_send_documents: false, can_send_photos: false,
+      can_send_videos: false, can_send_video_notes: false, can_send_voice_notes: false, can_send_polls: false,
+      can_send_other_messages: false, can_add_web_page_previews: false };
+    await telegram("restrictChatMember", { chat_id: Number(chatId), user_id: Number(sender.id), permissions, until_date: until, use_independent_chat_permissions: true });
+    punishment = "Мут на 1 час";
+    await admin.from("flamexbot_group_restrictions").insert({
+      group_id: group.id, telegram_user_id: String(sender.id), restriction_type: "mute", reason,
+      actor_telegram_id: "FLAMEXBOT", ends_at: new Date(until * 1000).toISOString(), telegram_applied: true,
+    });
+  }
+  await admin.from("flamexbot_group_events").insert({
+    group_id: group.id, event_type: punishment ? "member_punished" : "message_removed",
+    actor_telegram_id: "FLAMEXBOT", target_telegram_id: String(sender.id),
+    details: { reason, violations, punishment },
+  });
+  const warningText = punishment
+    ? "⛔ Нарушение: " + reason + ". " + punishment + "."
+    : "⚠️ " + safeHtml(sender.first_name || "Участник") + ", " + reason + ". Предупреждение " + violations + "/" + banAt + ".";
+  await telegram("sendMessage", { chat_id: Number(chatId), text: warningText, parse_mode: "HTML" }).catch(() => null);
+  return true;
+}
+
 let telegramGlobalSetupPromise: Promise<void> | null = null;
 const telegramChatMenuSetup = new Map<string, Promise<void>>();
 
@@ -4517,7 +4634,7 @@ async function processTelegramUpdate(update: any) {
       update.callback_query?.from?.id ??
       update.pre_checkout_query?.from?.id ??
       update.business_connection?.user?.id;
-    if (directTelegramUserId != null && String(directTelegramUserId) !== FOUNDER_TELEGRAM_ID && !update.message?.successful_payment) {
+    if (directTelegramUserId != null && String(directTelegramUserId) !== FOUNDER_TELEGRAM_ID && !update.message?.successful_payment && !["group", "supergroup"].includes(String(update.message?.chat?.type || ""))) {
       const banCheckStartedAt = Date.now();
       const ban = await getTelegramBan(directTelegramUserId);
       if (Date.now() - banCheckStartedAt >= 180) console.log("flamexbot stage slow", JSON.stringify({ stage: "ban_check", duration_ms: Date.now() - banCheckStartedAt }));
@@ -4551,7 +4668,7 @@ async function processTelegramUpdate(update: any) {
       if (ownerLookupError) throw ownerLookupError;
       accessTelegramUserId = ownerConnection?.telegram_user_id ?? null;
     }
-    if (accessTelegramUserId != null && !isStartEntry && !isSubscriptionCheck && !update.business_connection && !update.message?.successful_payment) {
+    if (accessTelegramUserId != null && !isStartEntry && !isSubscriptionCheck && !update.business_connection && !update.message?.successful_payment && !["group", "supergroup"].includes(String(update.message?.chat?.type || ""))) {
       let subscribed = false;
       let registered = false;
       try {
@@ -4574,6 +4691,9 @@ async function processTelegramUpdate(update: any) {
         try { await sendMiniAppRegistrationPrompt(targetChat); } catch (sendError) { console.warn("Could not send registration prompt:", String((sendError as any)?.message ?? sendError)); }
         return new Response("OK", { status: 200 });
       }
+    }
+    if (update.message?.chat?.type === "group" || update.message?.chat?.type === "supergroup") {
+      await handleManagedGroupMessage(update.message);
     }
     if (update.my_chat_member?.chat?.type === "group" || update.my_chat_member?.chat?.type === "supergroup") {
       await handleManagedGroupBotStatus(update);
