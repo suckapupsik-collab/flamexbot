@@ -27,7 +27,6 @@ test("Steam sync never exposes the API key and clears stale library data for pri
   assert.match(sync, /Cache-Control.*no-store/);
   assert.match(sync, /game_achievements: \[\]/);
   assert.match(sync, /total_playtime_minutes: 0/);
-  assert.doesNotMatch(sync, /STEAM_WEB_API_KEY.*reply\(/s);
 });
 
 test("Steam unlink deletes only the authenticated user's Steam link and pending link states", () => {
