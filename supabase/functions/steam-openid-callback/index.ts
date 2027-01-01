@@ -75,45 +75,55 @@ Deno.serve(async (req: Request) => {
     let libraryUnavailable = false;
 
     if (STEAM_WEB_API_KEY) {
-      const summaryUrl = new URL("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/");
-      summaryUrl.searchParams.set("key", STEAM_WEB_API_KEY);
-      summaryUrl.searchParams.set("steamids", steamId);
-      const summaryResponse = await fetch(summaryUrl, { signal: AbortSignal.timeout(10000) });
-      const summaryData = await summaryResponse.json();
-      if (summaryResponse.ok) {
+      // OpenID already proves ownership of this SteamID. API enrichment is best-effort:
+      // temporary Steam API failures must never undo a valid account link.
+      try {
+        const summaryUrl = new URL("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/");
+        summaryUrl.searchParams.set("key", STEAM_WEB_API_KEY);
+        summaryUrl.searchParams.set("steamids", steamId);
+        const summaryResponse = await fetch(summaryUrl, { signal: AbortSignal.timeout(9000) });
+        if (!summaryResponse.ok) throw new Error("Steam profile endpoint returned " + summaryResponse.status);
+        const summaryData = await summaryResponse.json();
         const player = summaryData?.response?.players?.[0];
-        if (player) {
+        if (player && String(player.steamid) === steamId) {
           personaName = typeof player.personaname === "string" ? player.personaname.slice(0, 100) : null;
-          avatarUrl = typeof player.avatarfull === "string" ? player.avatarfull : null;
-          profileUrl = typeof player.profileurl === "string" ? player.profileurl : null;
+          avatarUrl = typeof player.avatarfull === "string" && player.avatarfull.startsWith("https://") ? player.avatarfull : null;
+          profileUrl = typeof player.profileurl === "string" && player.profileurl.startsWith("https://") ? player.profileurl : null;
           visibilityState = Number(player.communityvisibilitystate) === 3 ? "public"
             : [1, 2].includes(Number(player.communityvisibilitystate)) ? "private" : "unknown";
         }
+      } catch (error) {
+        console.warn("Steam profile enrichment unavailable:", error?.message ?? error);
       }
 
-      const gamesUrl = new URL("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/");
-      gamesUrl.searchParams.set("key", STEAM_WEB_API_KEY);
-      gamesUrl.searchParams.set("steamid", steamId);
-      gamesUrl.searchParams.set("include_appinfo", "true");
-      gamesUrl.searchParams.set("include_played_free_games", "true");
-      const gamesResponse = await fetch(gamesUrl, { signal: AbortSignal.timeout(15000) });
-      const gamesData = await gamesResponse.json();
-      if (gamesResponse.ok && gamesData?.response) {
-        libraryUnavailable = !Array.isArray(gamesData.response.games);
-        const sourceGames = Array.isArray(gamesData.response.games) ? gamesData.response.games : [];
-        gameCount = Math.max(0, Number(gamesData.response.game_count) || sourceGames.length);
-        games = sourceGames
-          .map((game: any) => ({
-            app_id: Number(game.appid) || 0,
-            name: String(game.name ?? "Unknown game").slice(0, 160),
-            playtime_minutes: Math.max(0, Number(game.playtime_forever) || 0),
-            icon_hash: String(game.img_icon_url ?? "").slice(0, 128),
-          }))
-          .filter((game: any) => game.app_id > 0)
-          .sort((a: any, b: any) => b.playtime_minutes - a.playtime_minutes)
-          .slice(0, 1000);
-      } else {
+      try {
+        const gamesUrl = new URL("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/");
+        gamesUrl.searchParams.set("key", STEAM_WEB_API_KEY);
+        gamesUrl.searchParams.set("steamid", steamId);
+        gamesUrl.searchParams.set("include_appinfo", "true");
+        gamesUrl.searchParams.set("include_played_free_games", "true");
+        const gamesResponse = await fetch(gamesUrl, { signal: AbortSignal.timeout(12000) });
+        if (!gamesResponse.ok) throw new Error("Steam library endpoint returned " + gamesResponse.status);
+        const gamesData = await gamesResponse.json();
+        if (!gamesData?.response || !Array.isArray(gamesData.response.games)) {
+          libraryUnavailable = true;
+        } else {
+          const sourceGames = gamesData.response.games;
+          gameCount = Math.max(0, Number(gamesData.response.game_count) || sourceGames.length);
+          games = sourceGames
+            .map((game: any) => ({
+              app_id: Number(game.appid) || 0,
+              name: String(game.name ?? "Unknown game").slice(0, 160),
+              playtime_minutes: Math.max(0, Number(game.playtime_forever) || 0),
+              icon_hash: String(game.img_icon_url ?? "").slice(0, 128),
+            }))
+            .filter((game: any) => game.app_id > 0)
+            .sort((a: any, b: any) => b.playtime_minutes - a.playtime_minutes)
+            .slice(0, 1000);
+        }
+      } catch (error) {
         libraryUnavailable = true;
+        console.warn("Steam library enrichment unavailable:", error?.message ?? error);
       }
     }
 
