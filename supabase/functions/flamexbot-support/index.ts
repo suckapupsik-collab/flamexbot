@@ -1,0 +1,144 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
+const headers = { "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods":"POST, OPTIONS", "Content-Type":"application/json", "Cache-Control":"no-store" };
+const reply = (body: unknown, status=200) => new Response(JSON.stringify(body), { status, headers });
+const escapeHtml = (value: unknown) => String(value ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+async function telegram(method: string, payload: Record<string, unknown>) {
+  const response = await fetch("https://api.telegram.org/bot"+BOT_TOKEN+"/"+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||result?.ok!==true)throw new Error(String(result?.description||method+" failed"));
+  return result.result;
+}
+Deno.serve(async(req:Request)=>{
+  if(req.method==="OPTIONS")return new Response("ok",{headers});
+  if(req.method!=="POST")return reply({error:"method_not_allowed"},405);
+  const authorization=req.headers.get("Authorization")||"";
+  const token=authorization.startsWith("Bearer ")?authorization.slice(7):"";
+  if(!token||!SUPABASE_URL||!SUPABASE_ANON_KEY||!SERVICE_ROLE_KEY||!BOT_TOKEN)return reply({error:"unauthorized"},401);
+  try{
+    const caller=createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{global:{headers:{Authorization:authorization}},auth:{autoRefreshToken:false,persistSession:false}});
+    const {data:authData,error:authError}=await caller.auth.getUser(token);
+    if(authError||!authData.user)return reply({error:"unauthorized"},401);
+    const userId=authData.user.id;
+    const admin=createClient(SUPABASE_URL,SERVICE_ROLE_KEY,{auth:{autoRefreshToken:false,persistSession:false}});
+    const {data:ownerData,error:ownerError}=await admin.rpc("flamexbot_owner_identity_for_service_role");
+    if(ownerError)throw ownerError;
+    const owner=Array.isArray(ownerData)?ownerData[0]:ownerData;
+    const isOwner=String(owner?.profile_id||"")===userId;
+    const {data:staff,error:staffError}=await admin.from("flamexbot_support_staff").select("role,is_active").eq("profile_id",userId).maybeSingle();
+    if(staffError)throw staffError;
+    const isStaff=staff?.is_active===true;
+    if(!isOwner&&!isStaff)return reply({error:"forbidden"},403);
+    const body=await req.json().catch(()=>({}));
+    const action=String(body?.action||"list");
+    const isAgent= !isOwner && isStaff;
+    const ticketQuery=()=>admin.from("flamexbot_support_tickets");
+    const ensureTicketAccess=async(ticketId:string)=>{
+      const {data:ticket,error}=await ticketQuery().select("*").eq("id",ticketId).maybeSingle();
+      if(error)throw error;
+      if(!ticket)return {ticket:null,error:"not_found"};
+      if(isAgent&&ticket.assigned_to!==userId)return {ticket:null,error:"forbidden"};
+      return {ticket,error:null};
+    };
+    if(action==="list"){
+      let query=ticketQuery().select("id,ticket_number,profile_id,telegram_user_id,telegram_username,display_name,category,subject,status,assigned_to,created_at,updated_at,closed_at").order("updated_at",{ascending:false}).limit(100);
+      if(isAgent)query=query.eq("assigned_to",userId);
+      if(body?.status&&["open","in_progress","waiting_user","resolved","closed"].includes(String(body.status)))query=query.eq("status",String(body.status));
+      const search=String(body?.search||"").trim().slice(0,100);
+      if(search){
+        if(/^\d{1,12}$/.test(search))query=query.eq("ticket_number",Number(search));
+        else query=query.ilike("subject","%"+search.replace(/[%_,]/g," ")+"%");
+      }
+      const {data,error}=await query;
+      if(error)throw error;
+      return reply({ok:true,tickets:data||[],is_owner:isOwner});
+    }
+    if(action==="detail"){
+      const ticketId=String(body?.ticket_id||"");
+      const access=await ensureTicketAccess(ticketId);
+      if(!access.ticket)return reply({error:access.error},access.error==="forbidden"?403:404);
+      const {data:messages,error}=await admin.from("flamexbot_support_messages").select("id,ticket_id,author_profile_id,author_telegram_id,author_role,message_text,attachments,telegram_message_id,is_internal,created_at").eq("ticket_id",ticketId).order("created_at",{ascending:true});
+      if(error)throw error;
+      return reply({ok:true,ticket:access.ticket,messages:messages||[]});
+    }
+    if(action==="reply"||action==="internal_note"){
+      const ticketId=String(body?.ticket_id||"");
+      const access=await ensureTicketAccess(ticketId);
+      if(!access.ticket)return reply({error:access.error},access.error==="forbidden"?403:404);
+      const content=String(body?.content||"").trim();
+      if(!content||content.length>10000)return reply({error:"invalid_message"},400);
+      const internal=action==="internal_note";
+      let telegramMessageId:number|null=null;
+      if(!internal){
+        const sent=await telegram("sendMessage",{chat_id:Number(access.ticket.telegram_user_id),text:"Ответ поддержки по обращению #"+access.ticket.ticket_number+":\n\n"+content});
+        telegramMessageId=Number(sent?.message_id)||null;
+      }
+      const role=isOwner?"owner":"agent";
+      const {error:insertError}=await admin.from("flamexbot_support_messages").insert({
+        ticket_id:ticketId,author_profile_id:userId,author_role:internal?"internal":role,message_text:content,
+        attachments:[],telegram_message_id:telegramMessageId,is_internal:internal,
+      });
+      if(insertError)throw insertError;
+      const status=internal?access.ticket.status:"waiting_user";
+      await admin.from("flamexbot_support_tickets").update({status,updated_at:new Date().toISOString()}).eq("id",ticketId);
+      await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:userId,action:internal?"internal_note":"reply_sent",details:{}});
+      return reply({ok:true,telegram_delivered:!internal});
+    }
+    if(action==="status"){
+      const ticketId=String(body?.ticket_id||""),status=String(body?.status||"");
+      if(!["open","in_progress","waiting_user","resolved","closed"].includes(status))return reply({error:"invalid_status"},400);
+      const access=await ensureTicketAccess(ticketId);
+      if(!access.ticket)return reply({error:access.error},access.error==="forbidden"?403:404);
+      const now=new Date().toISOString();
+      const {error}=await ticketQuery().update({status,updated_at:now,closed_at:status==="closed"?now:null}).eq("id",ticketId);
+      if(error)throw error;
+      await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:userId,action:"status_changed",details:{status}});
+      return reply({ok:true,status});
+    }
+    if(action==="assign"){
+      if(!isOwner)return reply({error:"owner_required"},403);
+      const ticketId=String(body?.ticket_id||""),assignee=body?.assignee_profile_id?String(body.assignee_profile_id):null;
+      if(assignee){
+        const {data:target,error}=await admin.from("flamexbot_support_staff").select("profile_id,is_active").eq("profile_id",assignee).maybeSingle();
+        if(error)throw error;
+        if(!target?.is_active)return reply({error:"assignee_not_active"},404);
+      }
+      const {error}=await ticketQuery().update({assigned_to:assignee,updated_at:new Date().toISOString()}).eq("id",ticketId);
+      if(error)throw error;
+      await admin.from("flamexbot_support_audit").insert({ticket_id:ticketId,actor_profile_id:userId,action:"assigned",details:{assignee_profile_id:assignee}});
+      return reply({ok:true});
+    }
+    if(action==="staff_list"){
+      if(!isOwner)return reply({error:"owner_required"},403);
+      const {data,error}=await admin.from("flamexbot_support_staff").select("profile_id,role,is_active,created_at,profiles(display_name,username,telegram_id)").order("created_at",{ascending:true});
+      if(error)throw error;
+      return reply({ok:true,staff:data||[]});
+    }
+    if(action==="staff_add"||action==="staff_remove"){
+      if(!isOwner)return reply({error:"owner_required"},403);
+      const profileId=String(body?.profile_id||"");
+      if(!/^[0-9a-f-]{36}$/i.test(profileId))return reply({error:"invalid_profile_id"},400);
+      if(action==="staff_add"){
+        if(profileId===userId)return reply({error:"owner_already_has_access"},400);
+        const {data:profile,error}=await admin.from("profiles").select("id,telegram_id").eq("id",profileId).maybeSingle();
+        if(error)throw error;
+        if(!profile?.telegram_id)return reply({error:"telegram_account_required"},409);
+        const {error:upsertError}=await admin.from("flamexbot_support_staff").upsert({profile_id:profileId,role:"agent",is_active:true},{onConflict:"profile_id"});
+        if(upsertError)throw upsertError;
+      }else{
+        const {error:deleteError}=await admin.from("flamexbot_support_staff").delete().eq("profile_id",profileId);
+        if(deleteError)throw deleteError;
+        await ticketQuery().update({assigned_to:null}).eq("assigned_to",profileId);
+      }
+      return reply({ok:true});
+    }
+    return reply({error:"unknown_action"},400);
+  }catch(error){
+    console.error("flamexbot-support:",(error as any)?.message||error);
+    return reply({error:"request_failed",message:"Не удалось выполнить операцию поддержки."},500);
+  }
+});
