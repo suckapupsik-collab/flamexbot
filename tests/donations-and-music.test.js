@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = path => readFile(new URL(path, import.meta.url), "utf8");
+const [bot, main, donationInvoice, musicSearch, donationsSql, rateLimitSql] = await Promise.all([
+  read("../supabase/functions/flamexbot-bot/index.ts"),
+  read("../src/main.js"),
+  read("../supabase/functions/create-donation-invoice/index.ts"),
+  read("../supabase/functions/music-search/index.ts"),
+  read("../supabase/migrations/20270101205544_flamexbot_donations_core.sql"),
+  read("../supabase/migrations/20270101210406_music_search_rate_limit.sql"),
+]);
+
+test("Telegram Stars donations are fulfilled only after a validated successful payment", () => {
+  assert.match(bot, /async function sendDonationInvoice/);
+  assert.match(bot, /answerPreCheckoutQuery/);
+  assert.match(bot, /payload\.startsWith\("flamexbot_donation:"\)/);
+  assert.match(bot, /admin\.rpc\("apply_flamexbot_donation"/);
+  assert.match(bot, /telegram_payment_charge_id/);
+  assert.match(donationsSql, /telegram_payment_charge_id text unique/);
+  assert.match(donationsSql, /on conflict\(user_id,title_id\) do nothing/);
+});
+
+test("supporter title thresholds and privacy defaults are fixed server-side", () => {
+  for (const threshold of [10, 100, 500, 1000, 1500]) {
+    assert.match(donationsSql, new RegExp(`\\\\b${threshold}\\\\b`));
+  }
+  assert.match(donationsSql, /allow_public_name boolean not null default false/);
+  assert.match(donationsSql, /revoke insert, update, delete on public\.flamexbot_donations from anon, authenticated/);
+  assert.match(donationsSql, /get_flamexbot_donation_summary/);
+});
+
+test("Mini App donation UI reads the user's ledger and saves explicit public-name consent", () => {
+  assert.match(main, /async function renderWallet\(host\)/);
+  assert.match(main, /get_flamexbot_donation_summary/);
+  assert.match(main, /create-donation-invoice/);
+  assert.match(main, /allow_public_name:checkbox\.checked/);
+  assert.match(main, /donation-public-name/);
+});
+
+test("donation invoice endpoint verifies the session and creates an XTR invoice", () => {
+  assert.match(donationInvoice, /auth\.getUser\(token\)/);
+  assert.match(donationInvoice, /profile\.id,stars_amount: stars/);
+  assert.match(donationInvoice, /createInvoiceLink/);
+  assert.match(donationInvoice, /currency:\s*"XTR"/);
+  assert.doesNotMatch(donationInvoice, /provider_token/);
+});
+
+test("music discovery supports title, artist and lyric-fragment search without exposing the API key", () => {
+  assert.match(main, /async function renderMusic\(host\)/);
+  assert.match(main, /music-search/);
+  assert.match(musicSearch, /auth\.getUser\(token\)/);
+  assert.match(musicSearch, /q_lyrics/);
+  assert.match(musicSearch, /MUSIXMATCH_API_KEY/);
+  assert.match(musicSearch, /consume_flamexbot_music_search_limit/);
+  assert.doesNotMatch(main, /MUSIXMATCH_API_KEY/);
+});
+
+test("music search rate limiter caps bursts at twenty requests per minute", () => {
+  assert.match(rateLimitSql, /interval '1 minute'/);
+  assert.match(rateLimitSql, /least\(public\.flamexbot_music_search_limits\.request_count \+ 1,21\)/);
+  assert.match(rateLimitSql, /return v_count <= 20/);
+});
