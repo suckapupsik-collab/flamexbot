@@ -290,13 +290,15 @@ Deno.serve(async (req: Request) => {
         const triggerType = String(input.trigger_type || "keyword");
         const keywords = Array.isArray(input.keywords) ? [...new Set(input.keywords.map((item: unknown) => String(item).trim().toLocaleLowerCase()).filter((item: string) => item.length >= 2 && item.length <= 64))].slice(0, 20) : [];
         const cooldown = Number(input.cooldown_seconds ?? 60);
-        const priority = Number(input.priority ?? 100);\n        const deleteAfterSeconds = Number(input.delete_after_seconds ?? 0);
+        const priority = Number(input.priority ?? 100);
+        const deleteAfterSeconds = Number(input.delete_after_seconds ?? 0);
         const scheduleEnabled = input.schedule_enabled === true;
         const start = String(input.active_start || ""), end = String(input.active_end || "");
         if (name.length < 2 || name.length > 80 || replyText.length < 1 || replyText.length > 4000 ||
           !["any","keyword"].includes(triggerType) || (triggerType === "keyword" && !keywords.length) ||
           !Number.isInteger(cooldown) || cooldown < 0 || cooldown > 86400 ||
-          !Number.isInteger(priority) || priority < 0 || priority > 1000 ||\n          !Number.isInteger(deleteAfterSeconds) || deleteAfterSeconds < 0 || deleteAfterSeconds > 172800 ||
+          !Number.isInteger(priority) || priority < 0 || priority > 1000 ||
+          !Number.isInteger(deleteAfterSeconds) || deleteAfterSeconds < 0 || deleteAfterSeconds > 172800 ||
           (scheduleEnabled && (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end)))) {
           return reply({ error: "invalid_automation_rule" }, 400);
         }
