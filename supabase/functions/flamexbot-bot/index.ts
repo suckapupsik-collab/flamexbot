@@ -727,6 +727,13 @@ async function handleManagedGroupMessage(message: any) {
   }
   if (!reason) return false;
 
+  const { data: moderationClaim, error: moderationClaimError } = await admin.from("flamexbot_group_events").insert({
+    group_id: group.id, event_type: "moderation_processing", telegram_message_id: Number(message.message_id),
+    actor_telegram_id: "FLAMEXBOT", target_telegram_id: String(sender.id), details: { reason },
+  }).select("id").single();
+  if (moderationClaimError?.code === "23505") return true;
+  if (moderationClaimError) throw moderationClaimError;
+
   await telegram("deleteMessage", { chat_id: Number(chatId), message_id: message.message_id }).catch((error: any) => {
     console.warn("GROUP_MODERATION_DELETE_FAILED", JSON.stringify({ chat_id: chatId, message_id: message.message_id, error: error?.message || error }));
   });
@@ -763,11 +770,10 @@ async function handleManagedGroupMessage(message: any) {
       actor_telegram_id: "FLAMEXBOT", ends_at: new Date(until * 1000).toISOString(), telegram_applied: true,
     });
   }
-  await admin.from("flamexbot_group_events").insert({
-    group_id: group.id, event_type: punishment ? "member_punished" : "message_removed",
-    actor_telegram_id: "FLAMEXBOT", target_telegram_id: String(sender.id),
-    details: { reason, violations, punishment },
-  });
+  await admin.from("flamexbot_group_events").update({
+    event_type: punishment ? "member_punished" : "message_removed",
+    target_telegram_id: String(sender.id), details: { reason, violations, punishment },
+  }).eq("id", moderationClaim.id);
   const warningText = punishment
     ? "⛔ Нарушение: " + reason + ". " + punishment + "."
     : "⚠️ " + safeHtml(sender.first_name || "Участник") + ", " + reason + ". Предупреждение " + violations + "/" + banAt + ".";
