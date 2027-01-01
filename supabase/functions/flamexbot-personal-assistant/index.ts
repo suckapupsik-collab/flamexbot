@@ -35,6 +35,11 @@ Deno.serve(async(req:Request)=>{
    return reply({ok:true,rules:rules||[]});
   }
   if(action==="save_rule"){
+   const {data:connection,error:connectionError}=await admin.from("flamexbot_business_connections")
+    .select("is_enabled,rights").eq("profile_id",profileId).maybeSingle();
+   if(connectionError)throw connectionError;
+   if(connection?.is_enabled!==true||connection?.rights?.can_reply!==true)return reply({error:"business_connection_required",message:"Подключи Telegram Business и разреши FLAMEXBOT отправлять ответы."},409);
+
    const input=body?.rule&&typeof body.rule==="object"?body.rule:{};
    const name=String(input.name||"").trim(),replyText=String(input.reply_text||"").trim();
    const triggerType=String(input.trigger_type||"keyword");
