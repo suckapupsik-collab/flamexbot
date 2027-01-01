@@ -793,7 +793,7 @@ async function handleManagedGroupMessage(message: any) {
         .replace(/\\{username\\}/g, sender.username ? "@" + safeHtml(sender.username) : name).slice(0, 4000);
       try {
         const sentMessage = await telegram("sendMessage", { chat_id: Number(chatId), text: responseText, reply_to_message_id: message.message_id });
-        const deleteAfterSeconds = Math.max(0, Math.min(172800, Number(rule.delete_after_seconds) || 0));
+        const deleteAfterSeconds = Math.max(0, Math.min(169200, Number(rule.delete_after_seconds) || 0));
         if (deleteAfterSeconds > 0 && Number.isSafeInteger(Number(sentMessage?.message_id))) {
           const createdAt = new Date();
           const { error: cleanupError } = await admin.from("flamexbot_group_message_cleanup").insert({
