@@ -814,6 +814,11 @@ async function handleManagedGroupMessage(message: any) {
   }
   if (!sender?.id || sender.is_bot || settings?.moderation?.enabled !== true || group.bot_permissions?.can_delete_messages !== true) return false;
   const moderation = settings.moderation || {};
+  const { data: userExceptions, error: exceptionError } = await admin.from("flamexbot_group_moderation_exceptions")
+    .select("exception_type").eq("group_id", group.id).eq("telegram_user_id", String(sender.id));
+  if (exceptionError) throw exceptionError;
+  const exceptionTypes = new Set((userExceptions || []).map((item: any) => String(item.exception_type)));
+  if (exceptionTypes.has("all_moderation")) return false;
   if (moderation.admin_exempt !== false) {
     try {
       const member = await telegram("getChatMember", { chat_id: Number(chatId), user_id: Number(sender.id) });
@@ -828,15 +833,15 @@ async function handleManagedGroupMessage(message: any) {
   const invitePattern = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:joinchat\/|\+)[A-Za-z0-9_-]+/i;
   const linkPattern = /(?:https?:\/\/|www\.)\S+/i;
   let reason = "";
-  if (moderation.invites === true && invitePattern.test(text)) reason = "Telegram-приглашения запрещены";
-  else if (moderation.links === true && linkPattern.test(text)) reason = "Ссылки запрещены";
-  else if (moderation.forwards === true && (message.forward_origin || message.forward_from || message.forward_from_chat)) reason = "Пересылки запрещены";
-  else if (Array.isArray(moderation.bad_words) && moderation.bad_words.some((word: unknown) => {
+  if (moderation.invites === true && !exceptionTypes.has("link_filter") && invitePattern.test(text)) reason = "Telegram-приглашения запрещены";
+  else if (moderation.links === true && !exceptionTypes.has("link_filter") && linkPattern.test(text)) reason = "Ссылки запрещены";
+  else if (moderation.forwards === true && !exceptionTypes.has("forward_filter") && (message.forward_origin || message.forward_from || message.forward_from_chat)) reason = "Пересылки запрещены";
+  else if (!exceptionTypes.has("word_filter") && Array.isArray(moderation.bad_words) && moderation.bad_words.some((word: unknown) => {
     const normalized = String(word || "").trim().toLocaleLowerCase();
     return normalized.length >= 2 && text.toLocaleLowerCase().includes(normalized);
   })) reason = "Запрещённое слово";
 
-  if (!reason && moderation.anti_flood === true && text.trim()) {
+  if (!reason && moderation.anti_flood === true && !exceptionTypes.has("anti_flood") && text.trim()) {
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text.trim().toLocaleLowerCase())));
     const hash = Array.from(digest, value => value.toString(16).padStart(2, "0")).join("");
     const { data: flood, error: floodError } = await admin.rpc("record_flamexbot_group_message", {
