@@ -350,3 +350,16 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 
 .support-ticket-audit{display:grid;gap:5px;margin:10px 0;padding:10px;border:1px dashed rgba(190,166,235,.22);border-radius:10px;background:rgba(255,255,255,.02)}
 .support-ticket-audit b{font-size:10px}.support-ticket-audit small{font-size:9px;color:var(--muted)}
+
+
+.managed-group-members,.managed-group-restrictions{margin-top:16px;padding-top:13px;border-top:1px solid var(--line)}
+.managed-group-members h3,.managed-group-restrictions h3{margin:0 0 8px;font:800 13px Manrope}
+.managed-group-members>p{font-size:10px;line-height:1.55}
+#managed-group-member-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px}
+#managed-group-member-search input,#managed-group-punish input,#managed-group-punish select{min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:rgba(8,9,15,.55);color:var(--text);font:inherit}
+#managed-group-punish{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:15px;padding-top:13px;border-top:1px solid var(--line)}
+#managed-group-punish h3,#managed-group-punish button{grid-column:1/-1}
+#managed-group-punish input[name=target_telegram_id],#managed-group-punish input[name=reason]{grid-column:1/-1}
+#managed-group-members-results{margin-top:8px}
+.managed-group-restrictions .managed-group-event{align-items:center}
+@media(max-width:380px){#managed-group-punish{grid-template-columns:1fr}}
