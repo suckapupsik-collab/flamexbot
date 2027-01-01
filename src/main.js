@@ -2606,7 +2606,7 @@ async function renderGroups(host) {
       '<label class="managed-setting-row"><span><b>Автомодерация</b><small>Включить правила фильтрации</small></span><input type="checkbox" name="mod_enabled" '+(moderation.enabled?'checked':'')+' '+disabled+'></label>'+
       '<label class="managed-setting-row"><span><b>Фильтр ссылок</b><small>Удалять сообщения с внешними ссылками</small></span><input type="checkbox" name="links" '+(moderation.links?'checked':'')+' '+disabled+'></label>'+
       '<label class="managed-setting-row"><span><b>Фильтр приглашений</b><small>Удалять ссылки-приглашения Telegram</small></span><input type="checkbox" name="invites" '+(moderation.invites?'checked':'')+' '+disabled+'></label>'+
-      '<label class="managed-setting-row"><span><b>Антифлуд</b><small>Подготовка защиты от частых сообщений</small></span><input type="checkbox" name="anti_flood" '+(moderation.anti_flood?'checked':'')+' '+disabled+'></label>'+
+      '<label class="managed-setting-row"><span><b>Антифлуд</b><small>Удалять серии частых и повторяющихся сообщений</small></span><input type="checkbox" name="anti_flood" '+(moderation.anti_flood?'checked':'')+' '+disabled+'></label>'+
       '<label class="managed-setting-row"><span><b>Защита от пересылок</b><small>Фильтровать пересланные сообщения</small></span><input type="checkbox" name="forwards" '+(moderation.forwards?'checked':'')+' '+disabled+'></label>'+
       '<h3>Автоматические сообщения</h3>'+
       '<label class="managed-setting-row"><span><b>Приветствие новых участников</b><small>Отправлять сообщение при вступлении</small></span><input type="checkbox" name="welcome_enabled" '+(welcome.enabled?'checked':'')+' '+disabled+'></label>'+
