@@ -180,3 +180,12 @@ test('group add action opens Telegram natively instead of a browser tab',()=>{
   assert.match(main,/webApp\.openTelegramLink\(connectUrl\)/);
   assert.doesNotMatch(main,/<a class="primary managed-group-add"[^>]+target="_blank"/);
 });
+
+test('group owners can remove a group from the panel without kicking the bot from Telegram',()=>{
+  assert.match(manager,/action === "remove_group"/);
+  assert.match(manager,/telegram_bot_left: false/);
+  assert.match(manager,/eq\("owner_profile_id", profileId\)/);
+  assert.match(main,/data-managed-group-remove/);
+  assert.match(main,/action:'remove_group'/);
+  assert.match(main,/Бот останется в самой Telegram-группе/);
+});
