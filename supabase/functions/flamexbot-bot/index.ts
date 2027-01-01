@@ -4581,9 +4581,15 @@ async function handleSuccessfulPayment(message: any) {
       const titleLine = currentTitle ? `\nТекущий титул: <b>${currentTitle}</b>.` : "";
       const unlockedLine = Array.isArray(applied.unlocked_titles) && applied.unlocked_titles.length
         ? `\nОткрыто новых титулов: <b>${applied.unlocked_titles.length}</b>.` : "";
-      await sendRichTelegramMessage(message.chat.id,
+      const donationUserId = /^flamexbot_donation:([0-9a-f-]{36}):/i.exec(invoicePayload)?.[1] ?? "";
+      await sendPaymentNotificationOnce(
+        donationUserId,
+        "donation_received",
+        { donation_id: applied.donation_id },
+        message.chat.id,
         `⭐ <b>Спасибо за поддержку FLAMEXBOT!</b>\nЗачислено: <b>${Number(applied.stars_amount)} ⭐</b>.\nВсего: <b>${Number(applied.total_stars)} ⭐</b>.${titleLine}${unlockedLine}`,
-        "HTML", { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }]] });
+        { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }]] },
+      );
     } else {
       console.log("Donation payment update already applied", chargeId);
     }
@@ -4893,6 +4899,7 @@ async function handleSuccessfulPayment(message: any) {
 const TELEGRAM_DELIVERABLE_NOTIFICATION_TYPES = [
   "weekly_wheel_spins",
   "subscription_activated",
+  "donation_received",
   "wheel_prize",
   "referral_reward",
   "trial_activated",
