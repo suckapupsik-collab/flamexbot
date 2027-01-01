@@ -68,9 +68,9 @@ test("music search rate limiter caps bursts at twenty requests per minute", () =
 });
 
 test("Steam linking uses one-time OpenID state and verifies the response server-side", () => {
-  assert.match(steamStart, /auth\\.getUser\\(token\\)/);
-  assert.match(steamStart, /openid\\.mode/);
-  assert.match(steamStart, /steamcommunity\\.com\\/openid\\/login/);
+  assert.match(steamStart, /auth\.getUser\(token\)/);
+  assert.match(steamStart, /openid\.mode/);
+  assert.match(steamStart, /steamcommunity\.com\/openid\/login/);
   assert.match(steamCallback, /check_authentication/);
   assert.match(steamCallback, /is_valid:true/);
   assert.match(steamCallback, /consume_flamexbot_steam_link_session/);
@@ -78,6 +78,6 @@ test("Steam linking uses one-time OpenID state and verifies the response server-
   assert.match(steamCallback, /GetOwnedGames/);
   assert.match(steamSql, /steam_id text not null unique/);
   assert.match(steamSql, /Users view own Steam account/);
-  assert.match(main, /async function renderSteam\\(host\\)/);
+  assert.match(main, /async function renderSteam\(host\)/);
   assert.match(main, /steam-openid-start/);
 });
