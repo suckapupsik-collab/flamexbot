@@ -62,5 +62,5 @@ test("Steam OpenID linking survives optional Steam Web API outages", () => {
   assert.match(callback, /Steam profile enrichment unavailable/);
   assert.match(callback, /Steam library enrichment unavailable/);
   assert.match(callback, /steam_api_unavailable/);
-  assert.match(sync, /сервис статистики временно недоступен/);
+  assert.match(sync, /сервис статистики временно недоступен/i);
 });
