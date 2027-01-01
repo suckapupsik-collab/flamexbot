@@ -2748,7 +2748,7 @@ async function renderGroups(host) {
   if(selected){loadGroupModeration(selected.id);loadGroupModerationEvents(selected.id);loadGroupAutomations(selected.id);loadGroupStats(selected.id);}
   if(host.dataset.groupHandlersBound!=='true'){
     host.dataset.groupHandlersBound='true';
-    host.addEventListener('click',event=>{
+    host.addEventListener('click',async event=>{
       const removeGroup=event.target.closest('[data-managed-group-remove]');
       if(removeGroup){
         if(!confirm('Убрать эту группу из панели управления? Бот останется в самой Telegram-группе.'))return;
