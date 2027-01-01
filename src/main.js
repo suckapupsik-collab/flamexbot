@@ -2672,6 +2672,8 @@ async function renderGroups(host) {
       '<section class="managed-group-events"><div class="section-heading"><h3>Журнал модерации</h3><button type="button" class="outline small" data-group-events-refresh>Обновить</button></div><div id="managed-group-events-list">Загружаем журнал…</div></section>'+
       '<section class="managed-group-members"><h3>Участники группы</h3><p class="muted">Поиск работает по участникам, чьи сообщения FLAMEXBOT уже видел. Telegram Bot API не предоставляет полный список всех участников.</p><form id="managed-group-member-search" data-group-id="'+esc(group.id)+'"><input name="query" placeholder="Имя, @username или Telegram ID" maxlength="80"><button class="outline small" type="submit">Найти</button></form><div id="managed-group-members-results"></div></section>'+
       '<form id="managed-group-punish" data-group-id="'+esc(group.id)+'"><h3>Выдать наказание</h3><input name="target_telegram_id" inputmode="numeric" placeholder="Telegram ID участника" required><select name="kind"><option value="mute">Мут</option><option value="ban">Бан</option></select><select name="duration_seconds"><option value="3600">1 час</option><option value="86400">24 часа</option><option value="604800">7 дней</option><option value="2592000">30 дней</option><option value="0">Навсегда (только бан)</option></select><input name="reason" maxlength="500" placeholder="Причина (необязательно)"><button class="outline small" type="submit" '+disabled+'>Применить наказание</button></form>'+
+      '<form id="managed-group-exception" data-group-id="'+esc(group.id)+'"><h3>Исключение автомодерации</h3><input name="target_telegram_id" inputmode="numeric" placeholder="Telegram ID участника" required><select name="exception_type"><option value="all_moderation">Все правила автомодерации</option><option value="anti_flood">Антифлуд</option><option value="link_filter">Ссылки и приглашения</option><option value="word_filter">Запрещённые слова</option><option value="forward_filter">Пересылки</option></select><input name="reason" maxlength="300" placeholder="Причина (необязательно)"><button class="outline small" type="submit" '+disabled+'>Добавить исключение</button></form>'+
+      '<section class="managed-group-restrictions"><h3>Исключения участников</h3><div id="managed-group-exceptions-list">Загружаем…</div></section>'+
       '<form id="managed-group-warn" data-group-id="'+esc(group.id)+'"><h3>Выдать предупреждение</h3><input name="target_telegram_id" inputmode="numeric" placeholder="Telegram ID участника" required><input name="reason" maxlength="500" minlength="2" placeholder="Причина предупреждения" required><select name="expires_in_hours"><option value="24">1 день</option><option value="168" selected>7 дней</option><option value="720">30 дней</option><option value="2160">90 дней</option></select><button class="outline small" type="submit" '+disabled+'>Выдать предупреждение</button></form>'+
       '<section class="managed-group-restrictions"><h3>Активные наказания</h3><div id="managed-group-restrictions-list">Загружаем…</div><h3>Предупреждения</h3><div id="managed-group-warnings-list"></div></section></section>';
   };
@@ -2689,6 +2691,14 @@ async function renderGroups(host) {
       const data=await callGroup({action:'list_automations',group_id:groupId});
       root.innerHTML=(data.rules||[]).map(rule=>'<article class="assistant-rule-card"><div><b>'+esc(rule.name)+'</b><small>'+(rule.trigger_type==='any'?'Любое сообщение':'Ключи: '+esc((rule.keywords||[]).join(', ')))+' · Пауза '+Number(rule.cooldown_seconds||0)+' сек. · '+(Number(rule.delete_after_seconds||0)>0?'Удаление через '+Number(rule.delete_after_seconds)+' сек. · ':'')+(rule.schedule_enabled?esc(String(rule.active_start).slice(0,5))+'–'+esc(String(rule.active_end).slice(0,5))+' UTC':'Всегда')+'</small><p>'+esc(rule.reply_text)+'</p></div><div class="assistant-rule-actions"><label><input type="checkbox" data-group-automation-toggle="'+esc(rule.id)+'" '+(rule.enabled?'checked':'')+'> Вкл.</label><button type="button" class="outline small" data-group-automation-delete="'+esc(rule.id)+'">Удалить</button></div></article>').join('')||'<p class="muted">Автоматизаций пока нет.</p>';
     }catch(error){root.textContent=error.message||'Не удалось загрузить автоматизации.';}
+  };
+  const loadGroupExceptions=async groupId=>{
+    const root=host.querySelector('#managed-group-exceptions-list');if(!root)return;
+    try{
+      const data=await callGroup({action:'list_exceptions',group_id:groupId});
+      const labels={all_moderation:'Все правила автомодерации',anti_flood:'Антифлуд',link_filter:'Ссылки и приглашения',word_filter:'Запрещённые слова',forward_filter:'Пересылки'};
+      root.innerHTML=(data.exceptions||[]).map(item=>'<div class="managed-group-event"><span><b>'+esc(item.telegram_user_id)+' · '+esc(labels[item.exception_type]||item.exception_type)+'</b><small>'+esc(item.reason||'Причина не указана')+' · '+esc(formatMskDateTime(item.created_at))+'</small></span><button type="button" class="outline small" data-group-exception-remove="'+Number(item.id)+'">Удалить</button></div>').join('')||'<p class="muted">Исключений пока нет.</p>';
+    }catch(error){root.textContent=error.message||'Не удалось загрузить исключения.';}
   };
   const loadGroupModeration=async groupId=>{
     const root=host.querySelector('#managed-group-restrictions-list');if(!root)return;
@@ -2746,7 +2756,7 @@ async function renderGroups(host) {
   host.__loadGroupModeration=loadGroupModeration;
   host.__loadGroupModerationEvents=loadGroupModerationEvents;
   host.__loadGroupStats=loadGroupStats;
-  if(selected){loadGroupModeration(selected.id);loadGroupModerationEvents(selected.id);loadGroupAutomations(selected.id);loadGroupStats(selected.id);}
+  if(selected){loadGroupModeration(selected.id);loadGroupExceptions(selected.id);loadGroupModerationEvents(selected.id);loadGroupAutomations(selected.id);loadGroupStats(selected.id);}
   if(host.dataset.groupHandlersBound!=='true'){
     host.dataset.groupHandlersBound='true';
     host.addEventListener('click',async event=>{
@@ -2815,6 +2825,10 @@ async function renderGroups(host) {
           toast('Наказание применено через Telegram.');form.reset();await loadGroupModeration(form.dataset.groupId);await loadGroupModerationEvents(form.dataset.groupId);
         }catch(error){toast(error.message||'Не удалось применить наказание.');}
         finally{button.disabled=false;}
+      }else if(form.id==='managed-group-exception'){
+        event.preventDefault();const fd=new FormData(form),button=form.querySelector('button[type="submit"]');button.disabled=true;
+        try{await callGroup({action:'add_exception',group_id:form.dataset.groupId,target_telegram_id:String(fd.get('target_telegram_id')||''),exception_type:String(fd.get('exception_type')||'all_moderation'),reason:String(fd.get('reason')||'')});form.reset();toast('Исключение добавлено.');await loadGroupExceptions(form.dataset.groupId);await loadGroupModerationEvents(form.dataset.groupId);}
+        catch(error){toast(error.message||'Не удалось добавить исключение.');}finally{button.disabled=false;}
       }else if(form.id==='managed-group-warn'){
         event.preventDefault();const fd=new FormData(form),button=form.querySelector('button[type="submit"]');button.disabled=true;
         try{
@@ -2833,6 +2847,8 @@ async function renderGroups(host) {
         await loadGroupMembers(directory.groupId,directory.search,nextOffset);
         return;
       }
+      const exceptionRemove=event.target.closest('[data-group-exception-remove]');
+      if(exceptionRemove){if(!confirm('Удалить исключение для участника?'))return;try{await callGroup({action:'remove_exception',group_id:state.selectedManagedGroupId,exception_id:Number(exceptionRemove.dataset.groupExceptionRemove)});toast('Исключение удалено.');await loadGroupExceptions(state.selectedManagedGroupId);await loadGroupModerationEvents(state.selectedManagedGroupId);}catch(error){toast(error.message||'Не удалось удалить исключение.');}return;}
       const warningRevoke=event.target.closest('[data-group-warning-revoke]');
       if(warningRevoke){if(!confirm('Снять это предупреждение?'))return;try{await callGroup({action:'revoke_warning',group_id:state.selectedManagedGroupId,warning_id:Number(warningRevoke.dataset.groupWarningRevoke)});toast('Предупреждение снято.');await loadGroupModeration(state.selectedManagedGroupId);await loadGroupModerationEvents(state.selectedManagedGroupId);}catch(error){toast(error.message||'Не удалось снять предупреждение.');}return;}
       const eventsPage=event.target.closest('[data-group-events-page]');
