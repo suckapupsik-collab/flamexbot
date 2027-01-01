@@ -1015,7 +1015,7 @@ body{
     linear-gradient(180deg,#090d14 0%,#0c111a 48%,#090e16 100%);
   background-attachment:fixed;
 }
-#app{position:relative;isolation:isolate;min-height:var(--flamex-viewport-stable-height, 100dvh)}
+#app{position:relative;z-index:1;isolation:isolate;min-height:var(--flamex-viewport-stable-height, 100dvh)}
 #app::before{
   content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.24;
   background-image:
