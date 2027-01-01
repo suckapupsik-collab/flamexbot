@@ -45,11 +45,11 @@ Deno.serve(async(req:Request)=>{
    const triggerType=String(input.trigger_type||"keyword");
    if(name.length<2||name.length>80||replyText.length<1||replyText.length>2000||!["any","keyword","phrase","user","absence"].includes(triggerType))return reply({error:"invalid_rule"},400);
    const keywords=Array.isArray(input.keywords)?input.keywords.map((x:unknown)=>String(x).trim().slice(0,64)).filter((x:string)=>x.length>=2).slice(0,20):[];
-   const targetTelegramIds=Array.isArray(input.target_telegram_ids)?[...new Set(input.target_telegram_ids.map((x:unknown)=>String(x).trim()).filter((x:string)=>/^\\d{5,20}$/.test(x)))].slice(0,100):[];
+   const targetTelegramIds=Array.isArray(input.target_telegram_ids)?[...new Set(input.target_telegram_ids.map((x:unknown)=>String(x).trim()).filter((x:string)=>/^\d{5,20}$/.test(x)))].slice(0,100):[];
    if(["keyword","phrase"].includes(triggerType)&&!keywords.length)return reply({error:"keywords_required"},400);
    if(triggerType==="user"&&!targetTelegramIds.length)return reply({error:"target_users_required"},400);
    if(triggerType==="absence"&&input.schedule_enabled!==true)return reply({error:"absence_schedule_required",message:"Для режима отсутствия задай расписание активности."},400);
-   const excluded=Array.isArray(input.excluded_telegram_ids)?input.excluded_telegram_ids.map((x:unknown)=>String(x).trim()).filter((x:string)=>/^\\d{5,20}$/.test(x)).slice(0,100):[];
+   const excluded=Array.isArray(input.excluded_telegram_ids)?input.excluded_telegram_ids.map((x:unknown)=>String(x).trim()).filter((x:string)=>/^\d{5,20}$/.test(x)).slice(0,100):[];
    const cooldown=Number(input.cooldown_seconds??3600),maxReplies=Number(input.max_replies_per_chat??1),delay=Number(input.delay_seconds??0),priority=Number(input.priority??100);
    if(!Number.isInteger(cooldown)||cooldown<0||cooldown>86400||!Number.isInteger(maxReplies)||maxReplies<1||maxReplies>20||!Number.isInteger(delay)||delay<0||delay>30||!Number.isInteger(priority)||priority<0||priority>1000)return reply({error:"invalid_limits"},400);
    const scheduleEnabled=input.schedule_enabled===true;
