@@ -82,7 +82,7 @@ Deno.serve(async (req: Request) => {
       return reply({ ok: true, groups: items });
     }
 
-    if (action === "list_members" || action === "list_moderation" || action === "moderation_action" || action === "revoke_restriction" || action === "group_stats") {
+    if (action === "list_members" || action === "list_moderation" || action === "list_moderation_events" || action === "moderation_action" || action === "revoke_restriction" || action === "issue_warning" || action === "revoke_warning" || action === "group_stats") {
       const groupId = String(body?.group_id || "");
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId)) return reply({ error: "invalid_group_id" }, 400);
       const { data: group, error: groupError } = await admin.from("flamexbot_managed_groups")
@@ -146,6 +146,61 @@ Deno.serve(async (req: Request) => {
         if (restrictionsError) throw restrictionsError;
         if (warningsError) throw warningsError;
         return reply({ ok: true, restrictions: restrictions || [], warnings: warnings || [] });
+      }
+
+      if (action === "list_moderation_events") {
+        const limit = Math.max(1, Math.min(50, Number.isInteger(Number(body?.limit)) ? Number(body.limit) : 25));
+        const offset = Math.max(0, Math.min(100000, Number.isInteger(Number(body?.offset)) ? Number(body.offset) : 0));
+        const eventType = String(body?.event_type || "");
+        let query = admin.from("flamexbot_group_events")
+          .select("id,event_type,actor_telegram_id,target_telegram_id,details,created_at", { count: "exact" })
+          .eq("group_id", groupId).order("created_at", { ascending: false }).range(offset, offset + limit - 1);
+        if (eventType && /^[a-z_]{2,48}$/.test(eventType)) query = query.eq("event_type", eventType);
+        const { data, error, count } = await query;
+        if (error) throw error;
+        const total = count || 0;
+        return reply({ ok: true, events: data || [], total, offset, limit, has_more: offset + (data || []).length < total });
+      }
+
+      if (action === "issue_warning") {
+        const targetId = String(body?.target_telegram_id || "");
+        const reason = String(body?.reason || "").trim().slice(0, 500);
+        const expiresHours = Number(body?.expires_in_hours ?? 168);
+        if (!/^\\d{5,20}$/.test(targetId) || reason.length < 2 || !Number.isInteger(expiresHours) || expiresHours < 1 || expiresHours > 2160) {
+          return reply({ error: "invalid_warning", message: "Проверь Telegram ID, причину и срок предупреждения." }, 400);
+        }
+        const targetMember = await telegram("getChatMember", { chat_id: Number(group.telegram_chat_id), user_id: Number(targetId) });
+        if (isGroupAdmin(targetMember)) return reply({ error: "target_is_admin", message: "Нельзя выдать предупреждение администратору группы." }, 409);
+        if (["left", "kicked"].includes(String(targetMember?.status || ""))) return reply({ error: "target_not_in_group", message: "Участник больше не состоит в группе." }, 409);
+        const expiresAt = new Date(Date.now() + expiresHours * 3600000).toISOString();
+        const { data: warning, error } = await admin.from("flamexbot_group_warnings").insert({
+          group_id: groupId, telegram_user_id: targetId, reason,
+          actor_telegram_id: String(profile.telegram_id), expires_at: expiresAt,
+        }).select("*").single();
+        if (error) throw error;
+        const { error: eventError } = await admin.from("flamexbot_group_events").insert({
+          group_id: groupId, event_type: "member_warned", actor_telegram_id: String(profile.telegram_id),
+          target_telegram_id: targetId, details: { reason, expires_in_hours: expiresHours, warning_id: warning.id },
+        });
+        if (eventError) throw eventError;
+        return reply({ ok: true, warning });
+      }
+
+      if (action === "revoke_warning") {
+        const warningId = Number(body?.warning_id);
+        if (!Number.isSafeInteger(warningId) || warningId <= 0) return reply({ error: "invalid_warning_id" }, 400);
+        const { data: warning, error: warningError } = await admin.from("flamexbot_group_warnings")
+          .select("*").eq("id", warningId).eq("group_id", groupId).maybeSingle();
+        if (warningError) throw warningError;
+        if (!warning) return reply({ error: "warning_not_found" }, 404);
+        const { error: deleteError } = await admin.from("flamexbot_group_warnings").delete().eq("id", warningId).eq("group_id", groupId);
+        if (deleteError) throw deleteError;
+        const { error: eventError } = await admin.from("flamexbot_group_events").insert({
+          group_id: groupId, event_type: "warning_revoked", actor_telegram_id: String(profile.telegram_id),
+          target_telegram_id: String(warning.telegram_user_id), details: { warning_id: warningId, reason: warning.reason },
+        });
+        if (eventError) throw eventError;
+        return reply({ ok: true });
       }
 
       if (action === "moderation_action") {
