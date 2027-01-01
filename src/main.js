@@ -4449,7 +4449,7 @@ async function renderSteam(host) {
     window.history.replaceState(window.history.state,'',cleanUrl);
   }
   if(error){
-    host.innerHTML='<div class="page-heading"><div class="eyebrow">STEAM INTEGRATION</div><h1>Steam</h1></div><section class="business-card"><p class="business-warning">Не удалось загрузить данные Steam.</p><button class="outline" id="steam-retry">Повторить</button></section>';
+    host.innerHTML='<div class="page-heading"><h1>Steam</h1></div><section class="business-card"><p class="business-warning">Не удалось загрузить данные Steam.</p><button class="outline" id="steam-retry">Повторить</button></section>';
     host.querySelector('#steam-retry')?.addEventListener('click',()=>renderSteam(host));
     return;
   }
@@ -4467,11 +4467,11 @@ async function renderSteam(host) {
     const achievements=Array.isArray(item.achievements)?item.achievements:[];
     return '<article class="steam-achievement-card"><div><b>'+esc(item.game_name||'Игра')+'</b><small>'+Number(item.achievements_unlocked||0)+' из '+Number(item.achievements_available||0)+' достижений · '+(item.achievement_percent==null?'нет данных':Number(item.achievement_percent).toLocaleString('ru-RU')+'%')+'</small></div>'+(achievements.length?'<ul>'+achievements.slice(0,5).map(a=>'<li><b>'+esc(a.name||'Достижение')+'</b>'+(a.description?'<small>'+esc(a.description)+'</small>':'')+'</li>').join('')+'</ul>':'<small class="muted">Список достижений для этой игры недоступен.</small>')+'</article>';
   }).join('');
-  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · STEAM CONNECT</div><h1>Steam</h1><p class="muted">Подключение через официальный Steam OpenID. FLAMEXBOT не получает и не хранит пароль или Steam Guard.</p></div>
+  host.innerHTML=`<div class="page-heading"><h1>Steam</h1><p class="muted">Подключение через официальный Steam OpenID. FLAMEXBOT не получает и не хранит пароль или Steam Guard.</p></div>
     <section class="business-card steam-account-card">
-      ${account?`<div class="steam-profile-head">${avatarUrl?'<img src="'+avatarUrl+'" alt="" class="steam-avatar">':'<div class="steam-avatar-fallback">◉</div>'}<div class="steam-profile-copy"><b>${esc(account.persona_name||'Steam пользователь')}</b><small>SteamID64: ${esc(account.steam_id)}</small><small>${visibility}</small>${profileUrl?'<a href="'+profileUrl+'" target="_blank" rel="noopener noreferrer">Открыть профиль Steam ↗</a>':''}</div><span class="business-status is-connected">ПОДКЛЮЧЁН</span></div>
+      ${account?`<div class="steam-profile-head">${avatarUrl?'<img src="'+avatarUrl+'" alt="" class="steam-avatar">':'<div class="steam-avatar-fallback">◉</div>'}<div class="steam-profile-copy"><b>${esc(account.persona_name||'Steam пользователь')}</b><small>${visibility}</small>${profileUrl?'<a href="'+profileUrl+'" target="_blank" rel="noopener noreferrer">Открыть профиль Steam ↗</a>':''}</div><span class="business-status is-connected">ПОДКЛЮЧЁН</span></div>
         <div class="steam-stats"><div><b>${privateProfile||libraryUnavailable?'—':Number(account.game_count||games.length).toLocaleString('ru-RU')}</b><small>Игр в библиотеке</small></div><div><b>${privateProfile||libraryUnavailable?'—':(totalPlaytime/60).toLocaleString('ru-RU',{maximumFractionDigits:1})+' ч'}</b><small>Общее время</small></div><div><b>${privateProfile||libraryUnavailable?'—':achievementsUnlocked.toLocaleString('ru-RU')}</b><small>Открыто достижений</small></div><div><b>${privateProfile||account.steam_level==null?'—':Number(account.steam_level).toLocaleString('ru-RU')}</b><small>Уровень Steam</small></div></div>
-        ${privateProfile?'<div class="empty-state">Профиль Steam закрыт. Открой настройки приватности профиля и библиотеки, затем повтори синхронизацию.</div>':libraryUnavailable?'<div class="empty-state">Steam не предоставил список игр. Проверь отдельную настройку приватности библиотеки — она может быть закрыта даже при открытом профиле.</div>':games.length?'<div class="section-heading"><div><div class="eyebrow">STEAM LIBRARY</div><h3>Игры с наибольшим временем</h3></div><span class="payment-history-count">'+games.length+'</span></div><div class="steam-game-list">'+games.slice(0,30).map(game=>'<div class="steam-game-row"><div><b>'+esc(game.name||'Игра')+'</b><small>App ID: '+Number(game.app_id||0)+'</small></div><strong>'+(Math.max(0,Number(game.playtime_minutes)||0)/60).toLocaleString('ru-RU',{maximumFractionDigits:1})+' ч</strong></div>').join('')+'</div>':'<div class="empty-state">Библиотека ещё не синхронизирована. Нажми «Синхронизировать» после добавления STEAM_WEB_API_KEY.</div>'}
+        ${privateProfile?'<div class="empty-state">Профиль Steam закрыт. Открой настройки приватности профиля и библиотеки, затем повтори синхронизацию.</div>':libraryUnavailable?'<div class="empty-state">Steam не предоставил список игр. Проверь отдельную настройку приватности библиотеки — она может быть закрыта даже при открытом профиле.</div>':games.length?'<div class="section-heading"><div><div class="eyebrow">STEAM LIBRARY</div><h3>Игры с наибольшим временем</h3></div><span class="payment-history-count">'+games.length+'</span></div><div class="steam-game-list">'+games.slice(0,30).map(game=>'<div class="steam-game-row"><div><b>'+esc(game.name||'Игра')+'</b></div><strong>'+(Math.max(0,Number(game.playtime_minutes)||0)/60).toLocaleString('ru-RU',{maximumFractionDigits:1})+' ч</strong></div>').join('')+'</div>':'<div class="empty-state">Библиотека ещё не синхронизирована. Нажми «Синхронизировать» после добавления STEAM_WEB_API_KEY.</div>'}
         ${!privateProfile&&recentGames.length?'<div class="section-heading"><div><div class="eyebrow">RECENTLY PLAYED</div><h3>Недавно запущенные игры</h3></div></div><div class="steam-game-list">'+recentGames.slice(0,10).map(game=>'<div class="steam-game-row"><div><b>'+esc(game.name||'Игра')+'</b><small>'+Math.round(Math.max(0,Number(game.playtime_2weeks_minutes)||0)/60*10)/10+' ч за последние две недели</small></div><strong>'+(Math.round(Math.max(0,Number(game.playtime_forever_minutes)||0)/60*10)/10).toLocaleString('ru-RU')+' ч всего</strong></div>').join('')+'</div>':''}
         ${!privateProfile&&gameDetails.length?'<div class="section-heading"><div><div class="eyebrow">ACHIEVEMENTS & STATS</div><h3>Достижения и статистика</h3><small class="muted">Проверяются для пяти игр с наибольшим временем. Доступность зависит от игры и настроек Steam.</small></div></div><div class="steam-achievement-list">'+achievementHtml+'</div>':''}
         ${account.sync_error==='partial_game_details'?'<p class="muted">Часть игровых достижений или статистики недоступна у соответствующих игр.</p>':''}
@@ -4480,21 +4480,21 @@ async function renderSteam(host) {
         <button class="primary" id="steam-connect">${account?'Переподключить Steam':'Подключить Steam'}</button>
         ${account?'<button class="outline" id="steam-sync">Синхронизировать</button><button class="outline" id="steam-unlink">Отвязать Steam</button>':''}
       </div>
-      <small class="muted">Ключ STEAM_WEB_API_KEY хранится только на сервере Supabase. Доступ к библиотеке и достижениям зависит от публичности профиля.</small>
+      
     </section>`;
   host.querySelector('#steam-connect')?.addEventListener('click',async event=>{
     const button=event.currentTarget;button.disabled=true;button.textContent='Подготавливаем Steam…';
     try{
       const {data,error}=await supabase.functions.invoke('steam-openid-start',{body:{}});
-      if(error||data?.error||!data?.redirect_url)throw new Error(data?.error||error?.message||'Не удалось начать подключение Steam.');
+      if(error||data?.error||!data?.redirect_url)throw new Error('Не удалось начать подключение. Проверь интернет и попробуй ещё раз.');
       window.location.assign(data.redirect_url);
-    }catch(error){toast(error?.message||'Ошибка подключения Steam');button.disabled=false;button.textContent=account?'Переподключить Steam':'Подключить Steam';}
+    }catch(error){toast(error?.message?.includes('Не удалось начать')?error.message:'Не удалось связаться со Steam. Попробуй ещё раз.');button.disabled=false;button.textContent=account?'Переподключить Steam':'Подключить Steam';}
   });
   host.querySelector('#steam-sync')?.addEventListener('click',async event=>{
     const button=event.currentTarget;button.disabled=true;button.textContent='Синхронизируем…';
     try{
       const {data,error}=await supabase.functions.invoke('steam-sync',{body:{}});
-      if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'Синхронизация Steam не удалась.');
+      if(error||data?.error)throw new Error(data?.message||'Не удалось обновить профиль Steam. Попробуй ещё раз.');
       toast(data.private_profile?'Профиль Steam закрыт — библиотека недоступна.':data.library_unavailable?'Библиотека Steam скрыта настройками приватности.':data.partial?'Данные обновлены частично.':'Steam синхронизирован.');
       await renderSteam(host);
     }catch(error){toast(error?.message||'Не удалось синхронизировать Steam.');button.disabled=false;button.textContent='Синхронизировать';}
@@ -4504,7 +4504,7 @@ async function renderSteam(host) {
     const button=event.currentTarget;button.disabled=true;button.textContent='Отвязываем…';
     try{
       const {data,error}=await supabase.functions.invoke('steam-unlink',{body:{}});
-      if(error||data?.error)throw new Error(data?.message||data?.error||error?.message||'Не удалось отвязать Steam.');
+      if(error||data?.error)throw new Error('Не удалось отвязать Steam. Попробуй ещё раз.');
       toast('Steam отвязан.');await renderSteam(host);
     }catch(error){toast(error?.message||'Не удалось отвязать Steam.');button.disabled=false;button.textContent='Отвязать Steam';}
   });
