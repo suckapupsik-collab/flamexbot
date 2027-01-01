@@ -32,10 +32,106 @@ Deno.serve(async(req:Request)=>{
     const {data:staff,error:staffError}=await admin.from("flamexbot_support_staff").select("role,is_active").eq("profile_id",userId).maybeSingle();
     if(staffError)throw staffError;
     const isStaff=staff?.is_active===true;
-    if(!isOwner&&!isStaff)return reply({error:"forbidden"},403);
     const body=await req.json().catch(()=>({}));
     const action=String(body?.action||"list");
     const isAgent= !isOwner && isStaff;
+
+    // Customer self-service is deliberately separated from staff actions.
+    // Every ticket lookup is scoped to the authenticated Supabase profile.
+    if(action.startsWith("my_")){
+      const {data:customer,error:customerError}=await admin.from("profiles")
+        .select("id,telegram_id,is_banned").eq("id",userId).maybeSingle();
+      if(customerError)throw customerError;
+      if(!customer||customer.is_banned||!/^\\d{5,20}$/.test(String(customer.telegram_id||"")))return reply({error:"telegram_account_required"},403);
+      const ownedTicket=async(ticketId:string)=>{
+        if(!/^[0-9a-f-]{36}$/i.test(ticketId))return {ticket:null,error:"invalid_ticket_id"};
+        const {data:ticket,error}=await admin.from("flamexbot_support_tickets").select("*")
+          .eq("id",ticketId).eq("profile_id",userId).maybeSingle();
+        if(error)throw error;
+        return {ticket,error:ticket?null:"not_found"};
+      };
+      if(action==="my_list"){
+        const status=String(body?.status||"");
+        let query=admin.from("flamexbot_support_tickets")
+          .select("id,ticket_number,category,subject,status,created_at,updated_at,closed_at", {count:"exact"})
+          .eq("profile_id",userId).order("updated_at",{ascending:false});
+        if(["open","in_progress","waiting_user","resolved","closed"].includes(status))query=query.eq("status",status);
+        const search=String(body?.search||"").trim().slice(0,80).replace(/[%_,.()]/g," ");
+        if(search){
+          if(/^#?\\d{1,12}$/.test(search))query=query.eq("ticket_number",Number(search.replace(/^#/,"")));
+          else query=query.ilike("subject","%"+search+"%");
+        }
+        const limit=Math.max(1,Math.min(50,Number.isInteger(Number(body?.limit))?Number(body.limit):25));
+        const offset=Math.max(0,Math.min(100000,Number.isInteger(Number(body?.offset))?Number(body.offset):0));
+        const {data,error,count}=await query.range(offset,offset+limit-1);
+        if(error)throw error;
+        return reply({ok:true,tickets:data||[],total:count||0,offset,limit,has_more:offset+(data||[]).length<(count||0)});
+      }
+      if(action==="my_detail"){
+        const access=await ownedTicket(String(body?.ticket_id||""));
+        if(!access.ticket)return reply({error:access.error},access.error==="invalid_ticket_id"?400:404);
+        const {data:messages,error}=await admin.from("flamexbot_support_messages")
+          .select("id,author_telegram_id,author_role,message_text,attachments,created_at")
+          .eq("ticket_id",access.ticket.id).eq("is_internal",false).order("created_at",{ascending:true}).limit(300);
+        if(error)throw error;
+        return reply({ok:true,ticket:access.ticket,messages:messages||[]});
+      }
+      if(action==="my_reply"){
+        const access=await ownedTicket(String(body?.ticket_id||""));
+        if(!access.ticket)return reply({error:access.error},access.error==="invalid_ticket_id"?400:404);
+        if(access.ticket.status==="closed")return reply({error:"ticket_closed",message:"Обращение закрыто. Сначала открой его повторно."},409);
+        const content=String(body?.content||"").trim();
+        if(!content||content.length>10000)return reply({error:"invalid_message"},400);
+        const {error:insertError}=await admin.from("flamexbot_support_messages").insert({
+          ticket_id:access.ticket.id,author_profile_id:userId,author_telegram_id:String(customer.telegram_id),
+          author_role:"user",message_text:content,attachments:[],is_internal:false,
+        });
+        if(insertError)throw insertError;
+        const now=new Date().toISOString();
+        const {error:updateError}=await admin.from("flamexbot_support_tickets")
+          .update({status:"open",updated_at:now,closed_at:null}).eq("id",access.ticket.id).eq("profile_id",userId);
+        if(updateError)throw updateError;
+        await admin.from("flamexbot_support_audit").insert({
+          ticket_id:access.ticket.id,actor_profile_id:null,action:"user_reply",
+          details:{profile_id:userId,telegram_user_id:String(customer.telegram_id)},
+        });
+        const {data:staffRows}=await admin.from("flamexbot_support_staff")
+          .select("profiles(telegram_id)").eq("is_active",true);
+        const recipients=new Set((staffRows||[]).map((row:any)=>String(row?.profiles?.telegram_id||"")).filter((id:string)=>/^\\d{5,20}$/.test(id)));
+        const {data:ownerData}=await admin.rpc("flamexbot_owner_identity_for_service_role");
+        const owner=Array.isArray(ownerData)?ownerData[0]:ownerData;
+        if(owner?.profile_id){
+          const {data:ownerProfile}=await admin.from("profiles").select("telegram_id").eq("id",owner.profile_id).maybeSingle();
+          const ownerTelegramId=String(ownerProfile?.telegram_id||"");
+          if(/^\\d{5,20}$/.test(ownerTelegramId))recipients.add(ownerTelegramId);
+        }
+        await Promise.allSettled([...recipients].map(id=>telegram("sendMessage",{
+          chat_id:Number(id),text:"Новое сообщение от пользователя в обращении #"+access.ticket.ticket_number+": "+content.slice(0,700),
+        })));
+        return reply({ok:true,status:"open"});
+      }
+      if(action==="my_reopen"){
+        const access=await ownedTicket(String(body?.ticket_id||""));
+        if(!access.ticket)return reply({error:access.error},access.error==="invalid_ticket_id"?400:404);
+        if(!["closed","resolved"].includes(String(access.ticket.status)))return reply({error:"ticket_not_reopenable",message:"Это обращение уже открыто."},409);
+        const now=new Date().toISOString();
+        const {error}=await admin.from("flamexbot_support_tickets").update({status:"open",closed_at:null,updated_at:now})
+          .eq("id",access.ticket.id).eq("profile_id",userId);
+        if(error)throw error;
+        await admin.from("flamexbot_support_audit").insert({
+          ticket_id:access.ticket.id,actor_profile_id:null,action:"user_reopened",
+          details:{profile_id:userId,telegram_user_id:String(customer.telegram_id)},
+        });
+        const {data:staffRows}=await admin.from("flamexbot_support_staff").select("profiles(telegram_id)").eq("is_active",true);
+        await Promise.allSettled((staffRows||[]).map((row:any)=>{
+          const id=String(row?.profiles?.telegram_id||"");
+          return /^\\d{5,20}$/.test(id)?telegram("sendMessage",{chat_id:Number(id),text:"Пользователь повторно открыл обращение #"+access.ticket.ticket_number+"."}):Promise.resolve();
+        }));
+        return reply({ok:true,status:"open"});
+      }
+      return reply({error:"unknown_customer_action"},400);
+    }
+    if(!isOwner&&!isStaff)return reply({error:"forbidden"},403);
     if(action==="template_list"){
       const {data,error}=await admin.from("flamexbot_support_reply_templates")
         .select("id,title,content,updated_at").eq("is_active",true).order("updated_at",{ascending:false}).limit(100);
