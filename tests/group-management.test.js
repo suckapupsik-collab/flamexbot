@@ -94,6 +94,9 @@ test('raid protection counts join batches once and applies temporary Telegram re
   assert.match(manager,/raidProtection/);
   assert.match(main,/name="raid_enabled"/);
   assert.match(migration,/record_flamexbot_group_join_batch/);
+  assert.match(bot,/flamexbot_group_raid_members/);
+  assert.match(bot,/restricted_count: restrictedCount/);
+  assert.match(migration,/flamexbot_group_raid_members/);
 });
 
 test('raid protection cannot be enabled without Telegram restrict-members permission',async()=>{
