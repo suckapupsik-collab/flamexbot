@@ -1,7 +1,7 @@
 create table if not exists public.flamexbot_music_search_limits (
   user_id uuid primary key references public.profiles(id) on delete cascade,
   window_started_at timestamptz not null default now(),
-  request_count integer not null default 0 check (request_count between 0 and 20)
+  request_count integer not null default 0 check (request_count between 0 and 21)
 );
 alter table public.flamexbot_music_search_limits enable row level security;
 revoke all on public.flamexbot_music_search_limits from public, anon, authenticated;
@@ -20,7 +20,7 @@ begin
       else public.flamexbot_music_search_limits.window_started_at end,
     request_count = case
       when public.flamexbot_music_search_limits.window_started_at <= now() - interval '1 minute' then 1
-      else public.flamexbot_music_search_limits.request_count + 1 end
+      else least(public.flamexbot_music_search_limits.request_count + 1,21) end
   returning request_count into v_count;
   return v_count <= 20;
 end;
