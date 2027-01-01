@@ -25,7 +25,7 @@ const ILLUSTRATION_GLYPHS = {
   home:'✦',chats:'⌁','sticker-packs':'▣',sticker:'◇',groups:'♙',support:'✉',assistant:'✧',
   friends:'♧',directory:'◎',requests:'↗',developer:'⌘',premium:'✧',
   fire:'♨','year-recap':'✳',commands:'⌘',wheel:'◌',
-  tariffs:'◇',wallet:'◈',settings:'⚙',users:'◎',achievements:'✦',
+  tariffs:'◇',wallet:'◈',music:'♫',settings:'⚙',users:'◎',achievements:'✦',
   'daily-rewards':'✧',history:'⌁',quotes:'❞',shop:'◆',season:'✦',
 };
 function featureIllustration(name, alt, className = 'feature-illustration') {
@@ -595,7 +595,7 @@ async function notifyTelegramAboutAdminAction(targetUserId, action, badgeCode=nu
 }
 const PAGE_LABELS = {
   home:'Обзор', groups:'Группы', assistant:'Личный помощник', support_center:'Техподдержка', directory:'Все пользователи', year_recap:'Итоги 2026', sticker_pack:'Стикер пак', group_stickers:'Групповой стикер-пак', inbox:'Личные сообщения бота', messages:'Переписки', friends:'Друзья', tariffs:'Тарифы', streaks:'Огоньки',
-  missions:'Ежедневные задания', wallet:'Баланс', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
+  missions:'Ежедневные задания', wallet:'Баланс', music:'Музыка', season_hub:'Сезон', season:'Сезонный пропуск', banners:'Баннеры бота', profile:'Профиль', achievements:'Достижения',
   commands:'Все команды', leaderboard:'Рейтинг сезона', events:'Сезонные события', promos:'Промокоды сезона', promo_admin:'Управление промокодами', season_admin:'Редактор сезона', season_events_admin:'Управление событиями', users:'Управление пользователями', admin_user:'Карточка пользователя', admin:'Админ-панель', wheel_admin:'Колесо фортуны', payments_admin:'Платежи'
 };
 const BADGE_META = {
@@ -724,6 +724,7 @@ function renderApp() {
     ['missions',featureIllustration('daily-rewards','Ежедневные задания','menu-illustration'),'Ежедневные задания','Новые задания каждый день'],
     ['season_hub',featureIllustration('season','Сезон','menu-illustration'),'Сезон','Пропуск, рейтинг, события и промокоды'],
     ['wallet',featureIllustration('wallet','Баланс','menu-illustration'),'Баланс','Монеты и пополнение'],
+    ['music',featureIllustration('music','Музыка','menu-illustration'),'Музыка','Поиск по названию, исполнителю и тексту'],
     ['achievements',featureIllustration('achievements','Достижения','menu-illustration'),'Достижения','Коллекция наград'],
     ['commands',featureIllustration('tools','Все команды','menu-illustration'),'Все команды','Полный список команд'],
     ['tariffs',featureIllustration('tariffs','Тарифы','menu-illustration'),'Тарифы','Подписка и дополнения'],
@@ -876,6 +877,7 @@ async function loadPage() {
     else if(state.page==='directory') await renderPublicUsers(host);
     else if(state.page==='year_recap') await renderYearRecap(host);
     else if(state.page==='wallet') await renderWallet(host);
+    else if(state.page==='music') await renderMusic(host);
     else if(state.page==='season_hub') await renderSeasonHub(host);
     else if(state.page==='season') await renderSeasonPass(host);
     else if(state.page==='leaderboard') await renderSeasonLeaderboard(host);
@@ -4268,6 +4270,60 @@ async function renderWallet(host) {
     finally{button.disabled=false;}
   });
 }
+
+async function renderMusic(host) {
+  host.innerHTML=`<div class="page-heading"><div class="eyebrow">FLAMEXBOT · MUSIC DISCOVERY</div><h1>Музыка ♫</h1><p class="muted">Ищи треки по названию или исполнителю. Поиск по фрагменту текста доступен после подключения Musixmatch.</p></div>
+    <section class="business-card music-search-card">
+      <form id="music-search-form" class="music-search-form">
+        <label>Что ищем<input name="query" type="search" minlength="2" maxlength="120" placeholder="Название песни, исполнитель или строка из текста" autocomplete="off" required></label>
+        <label>Тип поиска<select name="mode"><option value="title">Название и альбом</option><option value="artist">Исполнитель</option><option value="lyrics">Фрагмент текста песни</option></select></label>
+        <button class="primary" type="submit">Найти музыку</button>
+      </form>
+      <div class="music-search-status" id="music-search-status" aria-live="polite">Введи запрос, чтобы найти музыку.</div>
+      <div class="music-results" id="music-results"></div>
+    </section>`;
+  const form=host.querySelector('#music-search-form');
+  const status=host.querySelector('#music-search-status');
+  const results=host.querySelector('#music-results');
+  form?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const query=String(new FormData(form).get('query')||'').trim();
+    const mode=String(new FormData(form).get('mode')||'title');
+    if(query.length<2){toast('Введи минимум два символа.');return;}
+    const button=form.querySelector('button[type="submit"]');
+    button.disabled=true;button.textContent='Ищем…';
+    status.textContent='Ищем подходящие треки…';results.innerHTML='';
+    try{
+      const {data,error}=await supabase.functions.invoke('music-search',{body:{query,mode}});
+      if(error||data?.error)throw new Error(data?.error||error?.message||'Музыкальный поиск недоступен');
+      if(data?.needs_api_key){
+        status.textContent=data.message||'Поиск по тексту пока не настроен.';
+        return;
+      }
+      const tracks=Array.isArray(data?.results)?data.results:[];
+      status.textContent=tracks.length?'Найдено: '+tracks.length+' · Источник: '+String(data.source||'музыкальный каталог'):'Ничего не найдено. Попробуй другое написание или запрос.';
+      const safeUrl=value=>/^https:\/\//i.test(String(value||''))?esc(String(value)):'';
+      results.innerHTML=tracks.map(track=>{
+        const artwork=safeUrl(track.artwork_url);
+        const preview=safeUrl(track.preview_url);
+        const trackUrl=safeUrl(track.track_url);
+        const duration=Number(track.duration_ms)>0?Math.floor(Number(track.duration_ms)/60000)+':'+String(Math.floor(Number(track.duration_ms)%60000/1000)).padStart(2,'0'):'';
+        return `<article class="music-result">
+          <div class="music-artwork">${artwork?'<img src="'+artwork+'" alt="" loading="lazy">':'<span>♫</span>'}</div>
+          <div class="music-track-copy"><b>${esc(track.title||'Без названия')}</b><span>${esc(track.artist||'Неизвестный исполнитель')}</span><small>${esc(track.album||'')}${duration?' · '+duration:''}</small>
+            <div class="music-track-actions">${preview?'<audio controls preload="none" src="'+preview+'" aria-label="Предпрослушивание '+esc(track.title||'трека')+'"></audio>':''}${trackUrl?'<a href="'+trackUrl+'" target="_blank" rel="noopener noreferrer">Открыть источник ↗</a>':''}</div>
+          </div>
+        </article>`;
+      }).join('');
+    }catch(error){
+      status.textContent=error?.message||'Не удалось выполнить поиск.';
+      toast('Ошибка музыкального поиска');
+    }finally{
+      button.disabled=false;button.textContent='Найти музыку';
+    }
+  });
+}
+
 
 function seasonLocalDateTime(value) {
   const date = new Date(value);
