@@ -438,3 +438,9 @@ button,.home-feature-card,.profile-menu-item,.chat-choice,.admin-action{-webkit-
 @media(max-width:600px){.assistant-quick-reply{flex-direction:column}.assistant-quick-reply-fields{grid-template-columns:1fr}}
 
 .telegram-return-link{display:flex;align-items:center;justify-content:center;min-height:44px;margin-top:12px;text-decoration:none}
+
+#my-support-rating{display:grid;gap:9px;padding:13px 0;border-top:1px solid var(--line)}
+#my-support-rating label{display:grid;gap:6px;font-size:11px;color:var(--muted)}
+#my-support-rating select,#my-support-rating textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:rgba(8,9,15,.55);color:var(--text);font:inherit}
+.my-support-rating{padding:12px 0;border-top:1px solid var(--line);font-size:12px}
+.my-support-rating p{color:var(--muted);white-space:pre-wrap}
