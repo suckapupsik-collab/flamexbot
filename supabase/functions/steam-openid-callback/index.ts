@@ -37,7 +37,7 @@ Deno.serve(async (req: Request) => {
     const openidEndpoint = url.searchParams.get("openid.op_endpoint") ?? "";
     const match = /^https?:\/\/steamcommunity\.com\/openid\/id\/(\d{17})\/?$/i.exec(claimedId);
     if (openidNamespace !== "http://specs.openid.net/auth/2.0"
-        || !/^https:\/\/steamcommunity\.com\/openid\/?$/i.test(openidEndpoint)
+        || !/^https:\/\/steamcommunity\.com\/openid\/login\/?$/i.test(openidEndpoint)
         || !match || identity !== claimedId) return redirect("error", "invalid_steam_identity");
 
     const returnTo = url.searchParams.get("openid.return_to") ?? "";
