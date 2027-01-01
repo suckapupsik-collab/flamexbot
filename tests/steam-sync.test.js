@@ -20,7 +20,10 @@ test("Steam sync authenticates the FLAMEXBOT user and only syncs their own linke
   assert.match(sync, /GetPlayerAchievements\/v1/);
   assert.match(sync, /GetUserStatsForGame\/v2/);
   assert.match(sync, /visibility !== "public"/);
+  assert.match(sync, /library_unavailable/);
   assert.match(sync, /games\.slice\(0, 5\)/);
+  assert.match(callback, /libraryUnavailable/);
+  assert.match(main, /libraryUnavailable/);
 });
 
 test("Steam sync never exposes the API key and clears stale library data for private profiles", () => {
