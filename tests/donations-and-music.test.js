@@ -3,13 +3,16 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [bot, main, donationInvoice, musicSearch, donationsSql, rateLimitSql] = await Promise.all([
+const [bot, main, donationInvoice, musicSearch, donationsSql, rateLimitSql, steamStart, steamCallback, steamSql] = await Promise.all([
   read("../supabase/functions/flamexbot-bot/index.ts"),
   read("../src/main.js"),
   read("../supabase/functions/create-donation-invoice/index.ts"),
   read("../supabase/functions/music-search/index.ts"),
   read("../supabase/migrations/20270101205544_flamexbot_donations_core.sql"),
   read("../supabase/migrations/20270101210406_music_search_rate_limit.sql"),
+  read("../supabase/functions/steam-openid-start/index.ts"),
+  read("../supabase/functions/steam-openid-callback/index.ts"),
+  read("../supabase/migrations/20270101210631_steam_openid_and_game_library.sql"),
 ]);
 
 test("Telegram Stars donations are fulfilled only after a validated successful payment", () => {
@@ -62,4 +65,19 @@ test("music search rate limiter caps bursts at twenty requests per minute", () =
   assert.match(rateLimitSql, /interval '1 minute'/);
   assert.match(rateLimitSql, /least\(public\.flamexbot_music_search_limits\.request_count \+ 1,21\)/);
   assert.match(rateLimitSql, /return v_count <= 20/);
+});
+
+test("Steam linking uses one-time OpenID state and verifies the response server-side", () => {
+  assert.match(steamStart, /auth\\.getUser\\(token\\)/);
+  assert.match(steamStart, /openid\\.mode/);
+  assert.match(steamStart, /steamcommunity\\.com\\/openid\\/login/);
+  assert.match(steamCallback, /check_authentication/);
+  assert.match(steamCallback, /is_valid:true/);
+  assert.match(steamCallback, /consume_flamexbot_steam_link_session/);
+  assert.match(steamCallback, /GetPlayerSummaries/);
+  assert.match(steamCallback, /GetOwnedGames/);
+  assert.match(steamSql, /steam_id text not null unique/);
+  assert.match(steamSql, /Users view own Steam account/);
+  assert.match(main, /async function renderSteam\\(host\\)/);
+  assert.match(main, /steam-openid-start/);
 });
