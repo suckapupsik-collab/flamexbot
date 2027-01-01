@@ -227,6 +227,15 @@ Deno.serve(async (req: Request) => {
       }
       const rulesText = incoming.rules_text === undefined ? String(current?.rules_text || "") : String(incoming.rules_text);
       if (rulesText.length > 4000) return reply({ error: "rules_too_long" }, 400);
+      const raidProtection = { ...(current?.raid_protection || {}), ...(incoming.raid_protection || {}) };
+      if (incoming.raid_protection?.enabled !== undefined && typeof incoming.raid_protection.enabled !== "boolean") return reply({ error: "invalid_raid_setting" }, 400);
+      for (const [key, min, max] of [["join_threshold",2,100],["window_seconds",5,120]] as const) {
+        if (incoming.raid_protection?.[key] !== undefined) {
+          const value = Number(incoming.raid_protection[key]);
+          if (!Number.isInteger(value) || value < min || value > max) return reply({ error: "invalid_raid_setting", field: key }, 400);
+          raidProtection[key] = value;
+        }
+      }
       const moderationActive = ["enabled","links","invites","anti_flood","anti_spam","forwards"].some(key => moderation[key] === true) || (Array.isArray(moderation.bad_words) && moderation.bad_words.length > 0);
       if (moderationActive && !botRights.can_delete_messages) {
         return reply({ error: "bot_delete_permission_required", message: "Для модерации выдай FLAMEXBOT право удалять сообщения." }, 409);
@@ -238,7 +247,7 @@ Deno.serve(async (req: Request) => {
       }
       const now = new Date().toISOString();
       const { error: saveError } = await admin.from("flamexbot_group_settings").upsert({
-        group_id: groupId, moderation, welcome, goodbye, rules_text: rulesText, updated_at: now,
+        group_id: groupId, moderation, welcome, goodbye, rules_text: rulesText, raid_protection: raidProtection, updated_at: now,
       }, { onConflict: "group_id" });
       if (saveError) throw saveError;
       const { error: groupUpdateError } = await admin.from("flamexbot_managed_groups")
@@ -249,7 +258,7 @@ Deno.serve(async (req: Request) => {
         group_id: groupId, event_type: "settings_updated", actor_telegram_id: String(profile.telegram_id),
         details: { moderation_enabled: moderationActive && moderation.enabled === true },
       });
-      return reply({ ok: true, settings: { moderation, welcome, goodbye, rules_text: rulesText } });
+      return reply({ ok: true, settings: { moderation, welcome, goodbye, rules_text: rulesText, raid_protection: raidProtection } });
     }
     return reply({ error: "unknown_action" }, 400);
   } catch (error) {
