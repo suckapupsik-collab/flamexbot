@@ -49,6 +49,14 @@ Deno.serve(async (req: Request) => {
     if (!profile?.telegram_id || profile.is_banned) {
       return reply({ error: "Привяжи Telegram к профилю. Заблокированным аккаунтам пожертвования недоступны." }, 403);
     }
+    const { data: donationInvoiceAllowed, error: donationLimitError } = await admin.rpc(
+      "consume_flamexbot_donation_invoice_limit",
+      { p_user_id: profile.id },
+    );
+    if (donationLimitError) throw donationLimitError;
+    if (donationInvoiceAllowed !== true) {
+      return reply({ error: "Слишком много счетов поддержки. Попробуй снова через 10 минут." }, 429);
+    }
 
     const payload = `flamexbot_donation:${profile.id}:${stars}:${crypto.randomUUID()}`;
     const { error: insertError } = await admin.from("flamexbot_donations").insert({
