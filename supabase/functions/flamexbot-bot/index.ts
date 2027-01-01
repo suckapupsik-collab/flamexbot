@@ -5983,6 +5983,16 @@ Deno.serve(async (req: Request) => {
       }));
     }
 
+    // Remove only expired, unpaid invoices and expired Steam link states.
+    // Paid donation history is permanent and is never part of this cleanup.
+    const stalePendingCutoff = new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString();
+    const [staleDonationCleanup, staleSteamSessionCleanup] = await Promise.all([
+      admin.from("flamexbot_donations").delete().eq("status", "pending").lt("created_at", stalePendingCutoff),
+      admin.from("flamexbot_steam_link_sessions").delete().lt("expires_at", stalePendingCutoff),
+    ]);
+    if (staleDonationCleanup.error) console.warn("STALE_DONATION_CLEANUP_FAILED", staleDonationCleanup.error.message);
+    if (staleSteamSessionCleanup.error) console.warn("STALE_STEAM_SESSION_CLEANUP_FAILED", staleSteamSessionCleanup.error.message);
+
     // Publish only owner-approved scheduled channel posts. A stale "publishing" row is
     // marked failed for manual inspection; it is never auto-retried because Telegram may
     // have accepted a sendMessage request whose response was lost.
