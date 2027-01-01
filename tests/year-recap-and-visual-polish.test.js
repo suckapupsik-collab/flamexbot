@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const main=await readFile(new URL("../src/main.js",import.meta.url),"utf8");
+const styles=await readFile(new URL("../src/style.css",import.meta.url),"utf8");
+const enhance=await readFile(new URL("../src/enhance.css",import.meta.url),"utf8");
+
+test("year recap stays available from Overview but is absent from the profile menu",()=>{
+  assert.match(main,/async function renderYearRecap\(host\)/);
+  assert.match(main,/id="home-year-recap"/);
+  assert.match(main,/state\.page='year_recap';loadPage\(\)/);
+  assert.doesNotMatch(main,/\['year_recap',featureIllustration\('year-recap'/);
+});
+
+test("year recap omits the three metrics that were never collected",()=>{
+  assert.match(main,/const metrics=\[/);
+  assert.doesNotMatch(main,/Использовано команд|Создано личных стикеров|Создано цитат/);
+  assert.doesNotMatch(main,/data\.commands_used|data\.personal_stickers_created|data\.quotes_created/);
+  assert.match(main,/Отправлено сообщений/);
+  assert.match(main,/Получено сообщений/);
+  assert.match(main,/Активных дней/);
+});
+
+test("year recap retains the share action and honest coverage notice",()=>{
+  assert.match(main,/year-recap-share/);
+  assert.match(main,/navigator\.share|telegram\.org\/share\/url|Поделиться итогами/);
+  assert.match(main,/Важно о полноте данных/);
+  assert.match(main,/Доступная история сообщений начинается/);
+});
+
+test("protected titles have independent animated palettes and respect reduced motion",()=>{
+  assert.match(styles,/\.title-developer\{/);
+  assert.match(styles,/\.title-developer-friend\{/);
+  assert.match(styles,/\.title-premium\{/);
+  assert.match(enhance,/@keyframes title-developer-flow/);
+  assert.match(enhance,/@keyframes title-friend-flow/);
+  assert.match(enhance,/@keyframes title-premium-flow/);
+  assert.match(enhance,/@media\(prefers-reduced-motion:reduce\)/);
+});
+
+test("glass surfaces have a fallback when backdrop-filter is unsupported",()=>{
+  assert.match(enhance,/@supports not \(\(backdrop-filter:blur\(1px\)\) or \(-webkit-backdrop-filter:blur\(1px\)\)\)/);
+});
