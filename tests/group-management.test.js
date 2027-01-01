@@ -161,3 +161,16 @@ test('group automation cleanup is limited to bot replies and uses the scheduled 
   assert.match(queue,/enable row level security/i);
   assert.match(setting,/delete_after_seconds/);
 });
+
+test('group panel supports manual warnings, revocation and paginated moderation audit',()=>{
+  assert.match(manager,/action === "issue_warning"/);
+  assert.match(manager,/action === "revoke_warning"/);
+  assert.match(manager,/action === "list_moderation_events"/);
+  assert.match(manager,/warning_revoked/);
+  assert.match(manager,/member_warned/);
+  assert.match(manager,/eq\("owner_profile_id", profileId\)/);
+  assert.match(main,/managed-group-warn/);
+  assert.match(main,/data-group-warning-revoke/);
+  assert.match(main,/loadGroupModerationEvents/);
+  assert.match(main,/data-group-events-page/);
+});
