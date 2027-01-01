@@ -62,14 +62,17 @@ test("donation invoice endpoint verifies the session and creates an XTR invoice"
   assert.doesNotMatch(donationInvoice, /provider_token/);
 });
 
-test("music discovery supports title, artist and lyric-fragment search without exposing the API key", () => {
+test("music discovery uses free no-key providers for title, artist and lyric-fragment search", () => {
   assert.match(main, /async function renderMusic\(host\)/);
   assert.match(main, /music-search/);
+  assert.match(main, /matched_lyrics/);
   assert.match(musicSearch, /auth\.getUser\(token\)/);
-  assert.match(musicSearch, /q_lyrics/);
-  assert.match(musicSearch, /MUSIXMATCH_API_KEY/);
+  assert.match(musicSearch, /itunes\.apple\.com\/search/);
+  assert.match(musicSearch, /music\.gru0\.dev\/api\/lyrics\/find/);
+  assert.match(musicSearch, /Lrclib|lrclib|LRCLIB/);
   assert.match(musicSearch, /consume_flamexbot_music_search_limit/);
-  assert.doesNotMatch(main, /MUSIXMATCH_API_KEY/);
+  assert.doesNotMatch(musicSearch, /MUSIXMATCH_API_KEY|api\.musixmatch\.com|q_lyrics/i);
+  assert.doesNotMatch(main, /MUSIXMATCH_API_KEY|Musixmatch/i);
 });
 
 test("music search rate limiter caps bursts at twenty requests per minute", () => {
