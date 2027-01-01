@@ -3946,6 +3946,15 @@ async function sendDonationInvoice(chatId: number, telegramUserId: number, stars
     await sendRichTelegramMessage(chatId, "⛔ Для заблокированного аккаунта поддержка через Stars недоступна.", "HTML");
     return;
   }
+  const { data: donationInvoiceAllowed, error: donationLimitError } = await admin.rpc(
+    "consume_flamexbot_donation_invoice_limit",
+    { p_user_id: profile.id },
+  );
+  if (donationLimitError) throw donationLimitError;
+  if (donationInvoiceAllowed !== true) {
+    await sendRichTelegramMessage(chatId, "Слишком много счетов поддержки. Попробуй снова через 10 минут.", "HTML");
+    return;
+  }
   const payload = `flamexbot_donation:${profile.id}:${starsAmount}:${crypto.randomUUID()}`;
   const { error: insertError } = await admin.from("flamexbot_donations").insert({
     user_id: profile.id, telegram_user_id: String(telegramUserId),
