@@ -2639,7 +2639,7 @@ async function renderUsernameFinder(host) {
     <section class="username-finder-controls"><div class="username-filter-grid">
       <label>Минимум символов<input id="username-min-length" type="number" min="5" max="32" value="5"></label>
       <label>Максимум символов<input id="username-max-length" type="number" min="5" max="32" value="16"></label>
-      <label>Стиль<select id="username-style"><option value="all">Все варианты</option><option value="short">Короткие</option><option value="rare">Редкие</option><option value="readable">Читаемые</option></select></label>
+      <label>Стиль<select id="username-style"><option value="all">Все варианты</option><option value="short">Короткие</option><option value="minimal">Минималистичные</option><option value="rare">Редкие</option><option value="readable">Читаемые</option></select></label>
       <label class="username-filter-check"><input id="username-allow-digits" type="checkbox"> Разрешить цифры</label>
       <label class="username-filter-check"><input id="username-allow-underscore" type="checkbox"> Разрешить подчёркивания</label>
     </div><div class="username-finder-actions"><button type="button" class="primary" id="username-search">Найти юзернейм</button><button type="button" class="outline" id="username-next">Следующий юзернейм</button></div></section>
