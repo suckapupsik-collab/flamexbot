@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
-const names=["achievements","bot-inbox","chats","developer","fire","premium","requests","directory","year-recap","friends","daily-rewards","history","home","profile","quotes","season","settings","shop","sticker-packs","sticker","streaks","tariffs","task-activity","task-bonus","task-command","task-photo","task-quote","task-referral","task-special","task-sticker","tools","username-finder","users","wallet","wheel"];
+const names=["achievements","assistant","bot-inbox","chats","developer","fire","premium","requests","directory","groups","support","year-recap","friends","daily-rewards","history","home","profile","quotes","season","settings","shop","sticker-packs","sticker","streaks","tariffs","task-activity","task-bonus","task-command","task-photo","task-quote","task-referral","task-special","task-sticker","tools","username-finder","users","wallet","wheel"];
 const read=name=>readFile(new URL("../public/illustrations/"+name+".svg",import.meta.url),"utf8");
 
 test("every declared FLAMEX illustration exists and has a unique SVG composition",async()=>{
