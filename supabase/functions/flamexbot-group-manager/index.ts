@@ -51,6 +51,19 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}));
     const action = String(body?.action || "list");
 
+    if (action === "remove_group") {
+      const groupId = String(body?.group_id || "");
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId)) return reply({ error: "invalid_group_id" }, 400);
+      const { data: group, error: groupError } = await admin.from("flamexbot_managed_groups")
+        .select("id,title").eq("id", groupId).eq("owner_profile_id", profileId).maybeSingle();
+      if (groupError) throw groupError;
+      if (!group) return reply({ error: "group_not_found" }, 404);
+      const { error: deleteError } = await admin.from("flamexbot_managed_groups")
+        .delete().eq("id", groupId).eq("owner_profile_id", profileId);
+      if (deleteError) throw deleteError;
+      return reply({ ok: true, removed_group_id: groupId, title: group.title, telegram_bot_left: false });
+    }
+
     if (action === "list") {
       const { data: groups, error: groupsError } = await admin.from("flamexbot_managed_groups")
         .select("id,telegram_chat_id,chat_type,title,username,bot_status,bot_permissions,member_count,moderation_enabled,updated_at")
