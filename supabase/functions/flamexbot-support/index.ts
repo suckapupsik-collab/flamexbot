@@ -76,6 +76,28 @@ Deno.serve(async(req:Request)=>{
         if(error)throw error;
         return reply({ok:true,ticket:access.ticket,messages:messages||[]});
       }
+      if(action==="my_download_attachment"){
+        const access=await ownedTicket(String(body?.ticket_id||""));
+        if(!access.ticket)return reply({error:access.error},access.error==="invalid_ticket_id"?400:404);
+        const messageId=String(body?.message_id||"");
+        const index=Number(body?.index||0);
+        if(!/^[0-9a-f-]{36}$/i.test(messageId)||!Number.isInteger(index)||index<0||index>4)return reply({error:"invalid_attachment_index"},400);
+        const {data:message,error:messageError}=await admin.from("flamexbot_support_messages")
+          .select("attachments,ticket_id,is_internal").eq("id",messageId).eq("ticket_id",access.ticket.id).eq("is_internal",false).maybeSingle();
+        if(messageError)throw messageError;
+        const attachment=Array.isArray(message?.attachments)?message.attachments[index]:null;
+        if(!attachment?.file_id)return reply({error:"attachment_not_found"},404);
+        const file=await telegram("getFile",{file_id:attachment.file_id});
+        if(!file?.file_path||Number(file.file_size||0)>10*1024*1024)return reply({error:"attachment_too_large"},413);
+        const downloaded=await fetch("https://api.telegram.org/file/bot"+BOT_TOKEN+"/"+file.file_path,{signal:AbortSignal.timeout(20000)});
+        if(!downloaded.ok||!downloaded.body)return reply({error:"attachment_download_failed"},502);
+        const mime=String(attachment.mime_type||downloaded.headers.get("content-type")||"application/octet-stream").split(";")[0];
+        const filename=String(attachment.file_name||"support-attachment").replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,100);
+        return new Response(downloaded.body,{status:200,headers:{
+          "Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type",
+          "Content-Type":mime,"Content-Disposition":'inline; filename="'+filename+'"',"Cache-Control":"private, no-store",
+        }});
+      }
       if(action==="my_reply"){
         const access=await ownedTicket(String(body?.ticket_id||""));
         if(!access.ticket)return reply({error:access.error},access.error==="invalid_ticket_id"?400:404);
