@@ -141,7 +141,7 @@ Deno.serve(async (req: Request) => {
       owned_games: games,
       total_playtime_minutes: totalPlaytimeMinutes,
       game_achievements: [],
-      sync_error: !STEAM_WEB_API_KEY ? "api_key_missing" : visibilityState !== "public" ? "private_profile" : libraryUnavailable ? "library_unavailable" : null,
+      sync_error: !STEAM_WEB_API_KEY ? "api_key_missing" : visibilityState !== "public" ? "private_profile" : libraryUnavailable ? "library_unavailable" : !personaName ? "steam_api_unavailable" : null,
       last_synced_at: syncedAt,
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
