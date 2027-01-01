@@ -4442,7 +4442,7 @@ async function renderSteam(host) {
   const params=new URLSearchParams(window.location.search);
   const steamStatus=params.get('steam'),steamReason=params.get('steam_reason');
   if(steamStatus){
-    if(steamStatus==='linked')toast(steamReason==='api_key_missing'?'Steam подключён. Добавь STEAM_WEB_API_KEY, чтобы синхронизировать библиотеку.':'Steam успешно подключён.');
+    if(steamStatus==='linked')toast(steamReason==='api_key_missing'?'Steam подключён. Профиль готов, библиотека пока не загружена.':'Steam успешно подключён.');
     else toast(steamReason==='steam_auth_cancelled'?'Подключение Steam отменено.':'Не удалось подключить Steam. Попробуй ещё раз.');
     params.delete('steam');params.delete('steam_reason');
     const cleanUrl=window.location.pathname+(params.toString()?'?'+params.toString():'')+window.location.hash;
@@ -5237,7 +5237,7 @@ async function boot(session) {
 }
 
 if (!supabase) {
-  app.innerHTML = `<main class="config-screen"><div class="brand"><span class="brand-mark">✦</span> FLAMEXBOT</div><h1>Почти готово.</h1><p>Добавь переменные окружения Supabase в настройках Cloudflare Pages:</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_PUBLISHABLE_KEY</code><p class="muted">Используй publishable key проекта FLAMEXBOT. Никогда не добавляй service_role key во фронтенд.</p></main>`;
+  app.innerHTML = `<main class="config-screen"><div class="brand"><span class="brand-mark">✦</span> FLAMEXBOT</div><h1>Сервис временно недоступен.</h1><p>Не удалось запустить приложение. Обнови страницу или попробуй немного позже.</p></main>`;
 } else {
   supabase.auth.onAuthStateChange((event,session)=>{
     const nextId=session?.user?.id||null;
