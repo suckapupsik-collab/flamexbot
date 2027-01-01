@@ -144,3 +144,19 @@ test('group activity statistics are owner-scoped and shown in the group control 
   assert.match(main,/managed-group-stats-content/);
   assert.match(main,/data-group-stats-refresh/);
 });
+
+test('group automation cleanup is limited to bot replies and uses the scheduled time tick',async()=>{
+  const manager=await readFile(new URL('../supabase/functions/flamexbot-group-manager/index.ts',import.meta.url),'utf8');
+  const bot=await readFile(new URL('../supabase/functions/flamexbot-bot/index.ts',import.meta.url),'utf8');
+  const queue=await readFile(new URL('../supabase/migrations/20270101200000_group_automation_cleanup_queue.sql',import.meta.url),'utf8');
+  const setting=await readFile(new URL('../supabase/migrations/20270101201000_group_automation_delete_after.sql',import.meta.url),'utf8');
+  assert.match(manager,/delete_after_seconds/);
+  assert.match(manager,/bot_delete_permission_required/);
+  assert.match(bot,/flamexbot_group_message_cleanup/);
+  assert.match(bot,/telegram\("deleteMessage"/);
+  assert.match(bot,/GROUP_MESSAGE_CLEANUP/);
+  assert.match(bot,/Math\.min\(169200/);
+  assert.match(queue,/unique \(telegram_chat_id, telegram_message_id\)/);
+  assert.match(queue,/enable row level security/i);
+  assert.match(setting,/delete_after_seconds/);
+});
