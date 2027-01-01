@@ -522,8 +522,8 @@ async function telegramAuthFlow({ linkCurrent = false } = {}) {
       token_hash: data.token_hash,
       type: 'magiclink',
     });
-    if (authError) throw new Error('Telegram подтвердил аккаунт, но Supabase не завершил вход: ' + (authError.message || 'ошибка проверки токена'));
-    if (!authData.session) throw new Error('Supabase не вернул активную сессию. Закрой и заново открой FLAMEXBOT из Telegram.');
+    if (authError) throw new Error('Не удалось завершить вход. Повтори авторизацию через Telegram.');
+    if (!authData.session) throw new Error('Не удалось открыть сессию. Закрой и заново открой FLAMEXBOT из Telegram.');
     await boot(authData.session);
   } catch (error) {
     const target = document.querySelector('#auth-error');
