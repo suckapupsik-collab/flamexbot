@@ -3929,6 +3929,42 @@ function parseWheelPayload(payload: string) {
   const match = /^flamexbot_wheel:([0-9a-f-]{36}):([0-9a-f-]{36})$/i.exec(payload);
   return match?.[1] ?? null;
 }
+async function sendDonationInvoice(chatId: number, telegramUserId: number, starsAmount: number) {
+  if (!admin) throw new Error("Database is unavailable");
+  if (!Number.isSafeInteger(starsAmount) || starsAmount < 1 || starsAmount > 10000) {
+    await sendRichTelegramMessage(chatId, "Укажи сумму от 1 до 10 000 ⭐. Например: <code>/donate 100</code>.", "HTML");
+    return;
+  }
+  const { data: profile, error } = await admin.from("profiles")
+    .select("id,telegram_id,is_banned").eq("telegram_id", String(telegramUserId)).maybeSingle();
+  if (error) throw error;
+  if (!profile?.id || profile.telegram_id !== String(telegramUserId)) {
+    await sendRichTelegramMessage(chatId, "Сначала привяжи Telegram к аккаунту FLAMEXBOT в Mini App.", "HTML");
+    return;
+  }
+  if (profile.is_banned) {
+    await sendRichTelegramMessage(chatId, "⛔ Для заблокированного аккаунта поддержка через Stars недоступна.", "HTML");
+    return;
+  }
+  const payload = `flamexbot_donation:${profile.id}:${starsAmount}:${crypto.randomUUID()}`;
+  const { error: insertError } = await admin.from("flamexbot_donations").insert({
+    user_id: profile.id, telegram_user_id: String(telegramUserId),
+    invoice_payload: payload, stars_amount: starsAmount, currency: "XTR", status: "pending",
+  });
+  if (insertError) throw insertError;
+  try {
+    await telegram("sendInvoice", {
+      chat_id: chatId, title: "Поддержка FLAMEXBOT",
+      description: "Добровольная поддержка проекта. Спасибо за вклад в развитие FLAMEXBOT!",
+      payload, currency: "XTR",
+      prices: [{ label: `Поддержка · ${starsAmount} ⭐`, amount: starsAmount }],
+    });
+  } catch (error) {
+    await admin.from("flamexbot_donations").delete().eq("invoice_payload", payload).eq("status", "pending");
+    throw error;
+  }
+}
+
 async function sendTierInvoice(chatId: number, telegramUserId: number) {
   if (!admin) throw new Error("Database is unavailable");
   const { data: profile, error } = await admin.from("profiles").select("id,telegram_id,is_banned").eq("telegram_id", String(telegramUserId)).maybeSingle();
@@ -4309,7 +4345,21 @@ async function handlePreCheckout(query: any) {
   try {
     if (admin && query.currency === "XTR") {
       const payload = String(query.invoice_payload ?? "");
-      if (payload.startsWith("flamexbot_sticker_attribution:") && query.total_amount === 30) {
+      if (payload.startsWith("flamexbot_donation:")) {
+        const { data: order, error: orderError } = await admin.from("flamexbot_donations")
+          .select("user_id,telegram_user_id,stars_amount,currency,status,created_at")
+          .eq("invoice_payload", payload).maybeSingle();
+        if (orderError) throw orderError;
+        if (order && order.currency === "XTR" && order.status === "pending"
+            && order.stars_amount === query.total_amount
+            && new Date(order.created_at).getTime() > Date.now() - 30 * 60 * 1000
+            && order.telegram_user_id === String(query.from?.id)) {
+          const { data: profile, error: profileError } = await admin.from("profiles")
+            .select("id,telegram_id,is_banned").eq("id", order.user_id).maybeSingle();
+          if (profileError) throw profileError;
+          ok = Boolean(profile && profile.telegram_id === String(query.from?.id) && !profile.is_banned);
+        }
+      } else if (payload.startsWith("flamexbot_sticker_attribution:") && query.total_amount === 30) {
         const { data: order, error: orderError } = await admin.from("flamexbot_sticker_pack_payments")
           .select("user_id,telegram_user_id,sticker_pack_id,currency,total_amount,status,valid_until")
           .eq("invoice_payload", payload).maybeSingle();
@@ -4512,6 +4562,32 @@ async function handleSuccessfulPayment(message: any) {
       console.log("Resumed previously recorded Stars refund", chargeId);
       return;
     }
+  }
+  if (invoicePayload.startsWith("flamexbot_donation:")) {
+    if (payment.currency !== "XTR" || !chargeId || !Number.isSafeInteger(payment.total_amount)) {
+      throw new Error("Donation Stars payment is malformed");
+    }
+    const { data: applied, error: applyError } = await admin.rpc("apply_flamexbot_donation", {
+      p_invoice_payload: invoicePayload, p_telegram_user_id: String(message.from.id),
+      p_telegram_payment_charge_id: chargeId,
+      p_provider_payment_charge_id: payment.provider_payment_charge_id ?? null,
+      p_currency: payment.currency, p_total_amount: payment.total_amount,
+    });
+    if (applyError) throw applyError;
+    if (applied?.applied === true) {
+      const currentTitle = applied.current_title ? String(applied.current_title).replace(/[&<>"]/g, (c: string) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;",
+      }[c] as string)) : null;
+      const titleLine = currentTitle ? `\\nТекущий титул: <b>${currentTitle}</b>.` : "";
+      const unlockedLine = Array.isArray(applied.unlocked_titles) && applied.unlocked_titles.length
+        ? `\\nОткрыто новых титулов: <b>${applied.unlocked_titles.length}</b>.` : "";
+      await sendRichTelegramMessage(message.chat.id,
+        `⭐ <b>Спасибо за поддержку FLAMEXBOT!</b>\\nЗачислено: <b>${Number(applied.stars_amount)} ⭐</b>.\\nВсего: <b>${Number(applied.total_stars)} ⭐</b>.${titleLine}${unlockedLine}`,
+        "HTML", { inline_keyboard: [[{ text: "Открыть FLAMEXBOT", web_app: { url: APP_URL } }]] });
+    } else {
+      console.log("Donation payment update already applied", chargeId);
+    }
+    return;
   }
   if (invoicePayload.startsWith("flamexbot_sticker_attribution:")) {
     if (payment.currency !== "XTR" || payment.total_amount !== 30 || !chargeId) {
@@ -5293,6 +5369,17 @@ async function processTelegramUpdate(update: any) {
     if (update.message?.chat?.type === "private" && update.message.from?.id
         && /^\/premium(?:@\w+)?(?:\s|$)/i.test((update.message.text ?? "").trim())) {
       await sendTierInvoice(update.message.chat.id, update.message.from.id);
+    }
+    if (update.message?.chat?.type === "private" && update.message.from?.id
+        && /^\\/donate(?:@\\w+)?(?:\\s|$)/i.test(String(update.message.text ?? "").trim())) {
+      const match = /^\\/donate(?:@\\w+)?(?:\\s+(\\d+))?\\s*$/i.exec(String(update.message.text ?? "").trim());
+      if (!match?.[1]) {
+        await sendRichTelegramMessage(update.message.chat.id,
+          "Поддержать FLAMEXBOT можно через Telegram Stars.\\nУкажи сумму от 1 до 10 000 ⭐. Например: <code>/donate 100</code>.\\nПожертвование добровольное.",
+          "HTML");
+      } else {
+        await sendDonationInvoice(update.message.chat.id, update.message.from.id, Number(match[1]));
+      }
     }
     if (update.message?.chat?.type === "private" && update.message.from?.id
         && /^\/(?:stickers|stickerpack)(?:@\w+)?(?:\s|$)/i.test(String(update.message.text ?? "").trim())) {
