@@ -95,7 +95,7 @@ Deno.serve(async (req: Request) => {
       return reply({ ok: true, groups: items });
     }
 
-    if (action === "list_members" || action === "list_moderation" || action === "list_moderation_events" || action === "moderation_action" || action === "revoke_restriction" || action === "issue_warning" || action === "revoke_warning" || action === "group_stats" || action === "group_export") {
+    if (action === "list_members" || action === "list_moderation" || action === "list_moderation_events" || action === "moderation_action" || action === "revoke_restriction" || action === "issue_warning" || action === "revoke_warning" || action === "group_stats" || action === "group_export || action === "list_exceptions" || action === "add_exception" || action === "remove_exception") {
       const groupId = String(body?.group_id || "");
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId)) return reply({ error: "invalid_group_id" }, 400);
       const { data: group, error: groupError } = await admin.from("flamexbot_managed_groups")
@@ -174,6 +174,46 @@ Deno.serve(async (req: Request) => {
         const total = count || 0;
         return reply({ ok: true, members: data || [], total, offset, limit, has_more: offset + (data || []).length < total,
           directory_scope: "observed_members_only" });
+      }
+
+      if (action === "list_exceptions") {
+        const { data, error } = await admin.from("flamexbot_group_moderation_exceptions").select("id,telegram_user_id,exception_type,reason,created_at").eq("group_id", groupId).order("created_at", { ascending: false }).limit(200);
+        if (error) throw error;
+        return reply({ ok: true, exceptions: data || [] });
+      }
+      if (action === "add_exception") {
+        const targetId = String(body?.target_telegram_id || ""), exceptionType = String(body?.exception_type || "all_moderation");
+        const reason = String(body?.reason || "").trim().slice(0, 300);
+        const allowed = ["all_moderation","anti_flood","link_filter","word_filter","forward_filter"];
+        if (!/^\\d{5,20}$/.test(targetId) || !allowed.includes(exceptionType)) return reply({ error: "invalid_exception" }, 400);
+        const targetMember = await telegram("getChatMember", { chat_id: Number(group.telegram_chat_id), user_id: Number(targetId) });
+        if (["left","kicked"].includes(String(targetMember?.status || ""))) return reply({ error: "target_not_in_group" }, 409);
+        if (isGroupAdmin(targetMember)) return reply({ error: "target_is_admin" }, 409);
+        const { data, error } = await admin.from("flamexbot_group_moderation_exceptions").upsert({
+          group_id: groupId, telegram_user_id: targetId, exception_type: exceptionType, reason, created_by_telegram_id: String(profile.telegram_id)
+        }, { onConflict: "group_id,telegram_user_id,exception_type" }).select("id,telegram_user_id,exception_type,reason,created_at").single();
+        if (error) throw error;
+        const { error: eventError } = await admin.from("flamexbot_group_events").insert({
+          group_id: groupId, event_type: "moderation_exception_added", actor_telegram_id: String(profile.telegram_id), target_telegram_id: targetId,
+          details: { exception_type: exceptionType, reason }
+        });
+        if (eventError) throw eventError;
+        return reply({ ok: true, exception: data });
+      }
+      if (action === "remove_exception") {
+        const exceptionId = Number(body?.exception_id);
+        if (!Number.isSafeInteger(exceptionId) || exceptionId <= 0) return reply({ error: "invalid_exception_id" }, 400);
+        const { data: existing, error: existingError } = await admin.from("flamexbot_group_moderation_exceptions").select("id,telegram_user_id,exception_type,reason").eq("id", exceptionId).eq("group_id", groupId).maybeSingle();
+        if (existingError) throw existingError;
+        if (!existing) return reply({ error: "exception_not_found" }, 404);
+        const { error } = await admin.from("flamexbot_group_moderation_exceptions").delete().eq("id", exceptionId).eq("group_id", groupId);
+        if (error) throw error;
+        const { error: eventError } = await admin.from("flamexbot_group_events").insert({
+          group_id: groupId, event_type: "moderation_exception_removed", actor_telegram_id: String(profile.telegram_id),
+          target_telegram_id: String(existing.telegram_user_id), details: { exception_type: existing.exception_type, reason: existing.reason }
+        });
+        if (eventError) throw eventError;
+        return reply({ ok: true });
       }
 
       if (action === "list_moderation") {
