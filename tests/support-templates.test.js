@@ -20,4 +20,12 @@ test('support reply templates are owner-managed and available to support agents'
   assert.match(main, /\{ticket_number\}/);
   assert.match(migration, /enable row level security/i);
   assert.match(migration, /revoke all on public\.flamexbot_support_reply_templates/);
+  assert.match(support, /action==="category_list"/);
+  assert.match(support, /action==="category_save"/);
+  assert.match(support, /action==="category_disable"/);
+  assert.match(bot, /getSupportCategories\(\)/);
+  assert.match(bot, /flamexbot_support_categories/);
+  assert.match(bot, /categories\.map\(category/);
+  assert.match(categoriesMigration, /flamexbot_support_categories/);
+  assert.match(categoriesMigration, /on conflict \(slug\) do nothing/i);
 });
