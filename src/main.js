@@ -2602,6 +2602,7 @@ async function renderGroups(host) {
     const moderation=settings.moderation||{};
     const welcome=settings.welcome||{};
     const goodbye=settings.goodbye||{};
+    const raid=settings.raid_protection||{};
     const disabled=group.manageable?'':'disabled';
     return '<section class="managed-group-detail"><div class="managed-group-detail-head"><div><div class="eyebrow">GROUP CONTROL</div><h2>'+esc(group.title)+'</h2><p class="muted">'+(group.manageable?'Права администратора подтверждены через Telegram.':'Нет подтверждённых прав управления. Верни боту и аккаунту права администратора.')+'</p></div><span class="managed-group-status '+(group.manageable?'is-online':'is-warning')+'">'+(group.manageable?'Подключена':'Нет доступа')+'</span></div>'+
       '<div class="managed-group-metrics"><div><b>'+(group.member_count==null?'—':Number(group.member_count).toLocaleString('ru-RU'))+'</b><small>Участники</small></div><div><b>'+Number(group.warnings_count||0)+'</b><small>Предупреждения</small></div><div><b>'+Number(group.active_restrictions||0)+'</b><small>Активные наказания</small></div></div>'+
@@ -2612,6 +2613,9 @@ async function renderGroups(host) {
       '<label class="managed-setting-row"><span><b>Фильтр приглашений</b><small>Удалять ссылки-приглашения Telegram</small></span><input type="checkbox" name="invites" '+(moderation.invites?'checked':'')+' '+disabled+'></label>'+
       '<label class="managed-setting-row"><span><b>Антифлуд</b><small>Удалять серии частых и повторяющихся сообщений</small></span><input type="checkbox" name="anti_flood" '+(moderation.anti_flood?'checked':'')+' '+disabled+'></label>'+
       '<label class="managed-setting-row"><span><b>Защита от пересылок</b><small>Фильтровать пересланные сообщения</small></span><input type="checkbox" name="forwards" '+(moderation.forwards?'checked':'')+' '+disabled+'></label>'+
+      '<h3>Защита от рейдов</h3>'+
+      '<label class="managed-setting-row"><span><b>Автоматически ограничивать новых участников</b><small>Срабатывает при резком росте числа вступлений</small></span><input type="checkbox" name="raid_enabled" '+(raid.enabled?'checked':'')+' '+disabled+'></label>'+
+      '<div class="managed-group-number-row"><label>Порог вступлений<input type="number" name="raid_join_threshold" min="2" max="100" value="'+Number(raid.join_threshold||8)+'" '+disabled+'></label><label>Окно, сек.<input type="number" name="raid_window_seconds" min="5" max="120" value="'+Number(raid.window_seconds||20)+'" '+disabled+'></label></div>'+
       '<h3>Автоматические сообщения</h3>'+
       '<label class="managed-setting-row"><span><b>Приветствие новых участников</b><small>Отправлять сообщение при вступлении</small></span><input type="checkbox" name="welcome_enabled" '+(welcome.enabled?'checked':'')+' '+disabled+'></label>'+
       '<label class="managed-group-text">Текст приветствия<textarea name="welcome_text" maxlength="1000" '+disabled+'>'+esc(welcome.text||'')+'</textarea></label>'+
@@ -2666,7 +2670,8 @@ async function renderGroups(host) {
           moderation:{enabled:fd.has('mod_enabled'),links:fd.has('links'),invites:fd.has('invites'),anti_flood:fd.has('anti_flood'),forwards:fd.has('forwards'),bad_words:String(fd.get('bad_words')||'').split('\n').map(x=>x.trim()).filter(Boolean),warnings_before_mute:Number(fd.get('warnings_before_mute')||3),warnings_before_ban:Number(fd.get('warnings_before_ban')||4),warning_expiry_hours:Number(fd.get('warning_expiry_hours')||168)},
           welcome:{enabled:fd.has('welcome_enabled'),text:String(fd.get('welcome_text')||'')},
           goodbye:{enabled:fd.has('goodbye_enabled'),text:String(fd.get('goodbye_text')||'')},
-          rules_text:String(fd.get('rules_text')||'')
+          rules_text:String(fd.get('rules_text')||''),
+          raid_protection:{enabled:fd.has('raid_enabled'),join_threshold:Number(fd.get('raid_join_threshold')||8),window_seconds:Number(fd.get('raid_window_seconds')||20)}
         };
         try{await callGroup({action:'update_settings',group_id:form.dataset.groupId,settings});toast('Настройки группы сохранены.');await renderGroups(host);}
         catch(error){toast(error?.message||'Не удалось сохранить настройки.');if(button){button.disabled=false;button.textContent='Сохранить настройки';}}
