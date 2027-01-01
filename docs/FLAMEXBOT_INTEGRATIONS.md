@@ -2,20 +2,24 @@
 
 This file documents the server-side settings required by the new features. Secret values must be added in Supabase Edge Function Secrets; never commit them to Git or send them in chat.
 
-## Supabase Edge Function Secrets
+## External services
 
-Open the FLAMEXBOT Supabase project → **Edge Functions → Secrets** and add:
+No external API key is required for music search.
 
-| Secret | Required for | Notes |
+| Service | Purpose | Authentication |
 |---|---|---|
-| `MUSIXMATCH_API_KEY` | Search by a fragment of song lyrics | Title and artist search work without this key through the Apple iTunes Search API. Lyrics-fragment search returns a clear setup message until the key is configured. |
-| `STEAM_WEB_API_KEY` | Steam profile details and owned-games library | Steam OpenID account linking can complete without this key, but profile metadata and the game library will remain unavailable. |
+| Apple iTunes Search API | Search by track title or artist; album artwork and store links | No API key |
+| LRCLIB | Free community lyrics database for track lyrics | No API key |
+| music-utils public API | Search by a remembered lyric line against its already-indexed lyrics catalog | No API key |
 
-Official key pages:
-- Musixmatch developer portal: https://developer.musixmatch.com/
-- Steam Web API key: https://steamcommunity.com/dev/apikey
+The lyric-line endpoint is `https://music.gru0.dev/api/lyrics/find`. It searches the provider's existing index and does not initiate upstream lookups for the lyric query. Coverage is not exhaustive; songs not yet indexed may not appear. FLAMEXBOT does not use a paid lyrics API or require a music API secret.
 
-The keys are read only by Edge Functions and are never sent to the Mini App.
+## Steam Web API Key
+
+Get the Steam key from the official page:
+https://steamcommunity.com/dev/apikey
+
+Add it as `STEAM_WEB_API_KEY` in Supabase → Edge Functions → Secrets. The key stays server-side and is never sent to the Mini App. Steam OpenID account linking itself does not require the key; profile metadata and owned-game library sync do.
 
 ## Edge Function deployment settings
 
